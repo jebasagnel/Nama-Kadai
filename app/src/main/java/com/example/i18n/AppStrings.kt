@@ -243,7 +243,6 @@ data class UiStrings(
     val upiIdPlaceholder: String,
     val upiIdHelperText: String,
     val errUpiIdInvalid: String,
-    val dynamicQrForBill: String,
     val saveUpiIdButton: String,
     val enterUpiIdQuickPrompt: String,
     val forgotGooglePassword: String,
@@ -269,7 +268,10 @@ data class UiStrings(
     val fromDateLabel: String,
     val toDateLabel: String,
     val vsPreviousPeriod: String,
-    val selectedRangeDaysTitle: String
+    val selectedRangeDaysTitle: String,
+    val generatedQrToggle: String,
+    val backupQrImageToggle: String,
+    val noBackupQrHint: String
 )
 
 object AppStrings {
@@ -510,7 +512,6 @@ object AppStrings {
         upiIdPlaceholder = "e.g. kadai@okicici",
         upiIdHelperText = "Used to generate exact bill-amount UPI QR codes automatically during payment.",
         errUpiIdInvalid = "Enter a valid UPI ID (e.g. name@bank).",
-        dynamicQrForBill = "Dynamic UPI QR for %1\$s",
         saveUpiIdButton = "Save UPI ID",
         enterUpiIdQuickPrompt = "Enter your Merchant UPI ID to auto-generate exact bill QR codes, or upload a QR in Settings.",
         forgotGooglePassword = "Forgot Google password?",
@@ -536,7 +537,10 @@ object AppStrings {
         fromDateLabel = "From",
         toDateLabel = "To",
         vsPreviousPeriod = "vs previous period",
-        selectedRangeDaysTitle = "Daily breakdown"
+        selectedRangeDaysTitle = "Daily breakdown",
+        generatedQrToggle = "Generated QR",
+        backupQrImageToggle = "Backup QR Image",
+        noBackupQrHint = "No backup QR image saved yet. Upload one from your gallery."
     )
 
     private val tanglish = UiStrings(
@@ -770,7 +774,6 @@ object AppStrings {
         upiIdPlaceholder = "உதாரணம்: kadai@okicici",
         upiIdHelperText = "பில் தொகைக்கு ஏற்ப தானாக யுபிஐ க்யூஆர் உருவாக்க பயன்படும்.",
         errUpiIdInvalid = "சரியான யுபிஐ ஐடி உள்ளிடவும் (உ-ம்: name@bank).",
-        dynamicQrForBill = "%1\$s தொகைக்கான யுபிஐ க்யூஆர்",
         saveUpiIdButton = "யுபிஐ ஐடி சேவ்",
         enterUpiIdQuickPrompt = "பில் தொகைக்கான க்யூஆர் தானாக உருவாக்க யுபிஐ ஐடி உள்ளிடவும்.",
         forgotGooglePassword = "கூகுள் பாஸ்வேர்ட் மறந்துவிட்டதா?",
@@ -796,7 +799,10 @@ object AppStrings {
         fromDateLabel = "முதல்",
         toDateLabel = "வரை",
         vsPreviousPeriod = "முந்தைய காலம் ஒப்பீடு",
-        selectedRangeDaysTitle = "தினசரி விற்பனை"
+        selectedRangeDaysTitle = "தினசரி விற்பனை",
+        generatedQrToggle = "ஆட்டோ க்யூஆர்",
+        backupQrImageToggle = "பேக்கப் க்யூஆர் படம்",
+        noBackupQrHint = "பேக்கப் க்யூஆர் படம் சேமிக்கப்படவில்லை. கேலரியில் இருந்து சேர்க்கவும்."
     )
 
     private val hinglish = UiStrings(
@@ -1030,7 +1036,6 @@ object AppStrings {
         upiIdPlaceholder = "उदाहरण: kadai@okicici",
         upiIdHelperText = "पेमेंट पर सटीक बिल राशि का यूपीआई क्यूआर अपने आप बनाने के लिए उपयोग होगा।",
         errUpiIdInvalid = "सही यूपीआई आईडी डालें (जैसे name@bank)।",
-        dynamicQrForBill = "%1\$s के लिए डायनामिक यूपीआई क्यूआर",
         saveUpiIdButton = "यूपीआई आईडी सेव करें",
         enterUpiIdQuickPrompt = "बिल राशि का ऑटो क्यूआर बनाने के लिए अपना मर्चेंट यूपीआई आईडी डालें।",
         forgotGooglePassword = "गूगल पासवर्ड भूल गए?",
@@ -1056,6 +1061,9 @@ object AppStrings {
         fromDateLabel = "कब से",
         toDateLabel = "कब तक",
         vsPreviousPeriod = "पिछली अवधि से",
-        selectedRangeDaysTitle = "दैनिक बिक्री"
+        selectedRangeDaysTitle = "दैनिक बिक्री",
+        generatedQrToggle = "जनरेटेड क्यूआर",
+        backupQrImageToggle = "बैकअप क्यूआर इमेज",
+        noBackupQrHint = "अभी कोई बैकअप क्यूआर इमेज सेव नहीं है। गैलरी से चुनें।"
     )
 }

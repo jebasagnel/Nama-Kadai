@@ -92,8 +92,11 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.credentials.CredentialManager
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.navigation.NavType
@@ -133,6 +136,7 @@ import com.example.ui.theme.KolamWhite
 import com.example.ui.theme.Steel
 import com.example.ui.theme.SurfaceWhite
 import com.example.ui.theme.Turmeric
+import com.example.util.BackgroundLockGuard
 import com.example.util.BiometricHelper
 import com.example.util.BusinessDayUtils
 import com.example.util.ConnectivityObserver
@@ -166,6 +170,19 @@ fun KadaiOrderApp(
         if (showSplash) {
             delay(680L)
             showSplash = false
+        }
+    }
+
+    val rootLifecycleOwner = LocalLifecycleOwner.current
+    DisposableEffect(rootLifecycleOwner) {
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_RESUME) {
+                BackgroundLockGuard.suppressNextStopLock = false
+            }
+        }
+        rootLifecycleOwner.lifecycle.addObserver(observer)
+        onDispose {
+            rootLifecycleOwner.lifecycle.removeObserver(observer)
         }
     }
 
@@ -272,7 +289,7 @@ fun KadaiOrderApp(
                         is AppUiState.Success -> {
                             val snapshot = state.data
                             val profile = snapshot.profile
-                            LaunchedEffect(profile?.appLockEnabled, profile?.setupCompleted) {
+                            LaunchedEffect(profile?.effectiveAppLockEnabled, profile?.setupCompleted) {
                                 viewModel.initializeAppLockIfNeeded(profile)
                             }
                             if (profile == null || !profile.setupCompleted) {
@@ -285,12 +302,14 @@ fun KadaiOrderApp(
                                     )
                                 }
                             } else {
+                                val appLockActive = isAppLocked && profile.effectiveAppLockEnabled
                                 Box(modifier = Modifier.fillMaxSize()) {
                                     AuthenticatedNavRoot(
                                         snapshot = snapshot,
                                         strings = strings,
                                         isOnline = isOnline,
                                         isSettingsUnlocked = isSettingsUnlocked,
+                                        isAppLocked = appLockActive,
                                         viewModel = viewModel,
                                         onLogOut = {
                                             viewModel.lockSettings()
@@ -300,10 +319,11 @@ fun KadaiOrderApp(
                                         }
                                     )
 
-                                    if (isAppLocked && profile.appLockEnabled) {
+                                    if (appLockActive) {
                                         AppLockOverlay(
                                             profile = profile,
                                             strings = strings,
+                                            isSplashVisible = showSplash,
                                             onUnlocked = { viewModel.unlockApp() },
                                             onLogOut = {
                                                 viewModel.unlockApp()
@@ -398,21 +418,46 @@ private fun SplashOverlay() {
 private fun AppLockOverlay(
     profile: RestaurantProfile,
     strings: UiStrings,
+    isSplashVisible: Boolean,
     onUnlocked: () -> Unit,
     onLogOut: () -> Unit
 ) {
     val context = LocalContext.current
+    val lifecycleOwner = LocalLifecycleOwner.current
     val biometricAvailable = remember(context) { BiometricHelper.isBiometricAvailable(context) }
     val canUseBiometric = biometricAvailable && profile.biometricEnabled
     val hasPasscode = profile.settingsPinHash.isNotBlank()
 
     var pinInput by remember { mutableStateOf("") }
     var errorMsg by remember { mutableStateOf<String?>(null) }
+    var isResumed by remember {
+        mutableStateOf(lifecycleOwner.lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED))
+    }
+    var hasPromptedThisCycle by remember { mutableStateOf(false) }
 
     BackHandler(enabled = true) { /* Keep locked */ }
 
-    LaunchedEffect(canUseBiometric) {
-        if (canUseBiometric) {
+    DisposableEffect(lifecycleOwner) {
+        val observer = LifecycleEventObserver { _, event ->
+            when (event) {
+                Lifecycle.Event.ON_RESUME -> isResumed = true
+                Lifecycle.Event.ON_PAUSE -> isResumed = false
+                Lifecycle.Event.ON_STOP -> {
+                    isResumed = false
+                    hasPromptedThisCycle = false
+                }
+                else -> Unit
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose {
+            lifecycleOwner.lifecycle.removeObserver(observer)
+        }
+    }
+
+    LaunchedEffect(canUseBiometric, isResumed, isSplashVisible, hasPromptedThisCycle) {
+        if (canUseBiometric && isResumed && !isSplashVisible && !hasPromptedThisCycle) {
+            hasPromptedThisCycle = true
             BiometricHelper.showBiometricPrompt(
                 context = context,
                 title = strings.biometricPromptTitle,
@@ -548,6 +593,7 @@ private fun AuthenticatedNavRoot(
     strings: UiStrings,
     isOnline: Boolean,
     isSettingsUnlocked: Boolean,
+    isAppLocked: Boolean,
     viewModel: MainViewModel,
     onLogOut: () -> Unit
 ) {
@@ -579,6 +625,7 @@ private fun AuthenticatedNavRoot(
                 ordersCompletedTab = ordersCompletedTab,
                 selectedOrderId = selectedOrderId,
                 isSettingsUnlocked = isSettingsUnlocked,
+                isAppLocked = isAppLocked,
                 snackbarHostState = snackbarHostState,
                 viewModel = viewModel,
                 onSelectTab = navigateTab,
@@ -661,6 +708,7 @@ private fun AdaptiveMainShell(
     ordersCompletedTab: Boolean,
     selectedOrderId: String?,
     isSettingsUnlocked: Boolean,
+    isAppLocked: Boolean,
     snackbarHostState: SnackbarHostState,
     viewModel: MainViewModel,
     onSelectTab: (TopTab) -> Unit,
@@ -782,6 +830,7 @@ private fun AdaptiveMainShell(
                                         snapshot = snapshot,
                                         strings = strings,
                                         isUnlocked = isSettingsUnlocked,
+                                        isAppLocked = isAppLocked,
                                         viewModel = viewModel,
                                         onLogOut = onLogOut,
                                         onShowMessage = onShowMessage

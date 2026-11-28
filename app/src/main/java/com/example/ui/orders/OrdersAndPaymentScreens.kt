@@ -1,7 +1,11 @@
 package com.example.ui.orders
 
 import android.app.DatePickerDialog
+import android.net.Uri
 import androidx.activity.compose.BackHandler
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.PickVisualMediaRequest
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.Image
@@ -77,6 +81,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.example.data.model.OrderLine
 import com.example.data.model.OrderStatus
@@ -97,7 +102,9 @@ import com.example.ui.theme.FilterCoffeeMuted
 import com.example.ui.theme.KolamWhite
 import com.example.ui.theme.Steel
 import com.example.ui.theme.SurfaceWhite
+import com.example.util.BackgroundLockGuard
 import com.example.util.BusinessDayUtils
+import com.example.util.ImageEncodeResult
 import com.example.util.ImageUtils
 import com.example.util.QrCodeUtils
 import java.util.Calendar
@@ -758,6 +765,27 @@ fun PaymentScreen(
     var quickUpiInput by remember(savedUpiId) { mutableStateOf(savedUpiId) }
     var upiInputError by remember { mutableStateOf<String?>(null) }
     var isEditingUpi by remember { mutableStateOf(false) }
+    var useBackupQrImage by remember { mutableStateOf(false) }
+    val paymentContext = LocalContext.current
+
+    val backupQrPickerLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.PickVisualMedia()
+    ) { uri: Uri? ->
+        if (uri != null) {
+            scope.launch {
+                errorMsg = null
+                when (val result = ImageUtils.processQrImage(paymentContext, uri)) {
+                    is ImageEncodeResult.Success -> {
+                        viewModel.updateUpiQr(result.base64) { res ->
+                            res.onFailure { errorMsg = it.localizedMessage }
+                        }
+                    }
+                    ImageEncodeResult.TooLarge -> errorMsg = strings.errImageTooLarge
+                    ImageEncodeResult.InvalidImage -> errorMsg = strings.errImageInvalid
+                }
+            }
+        }
+    }
 
     val cashBringIntoView = remember { BringIntoViewRequester() }
     val upiBringIntoView = remember { BringIntoViewRequester() }
@@ -985,7 +1013,7 @@ fun PaymentScreen(
                         }
                         val uploadedQrBase64 = snapshot.profile?.upiQrBase64.orEmpty()
                         val uploadedQrBitmap = remember(uploadedQrBase64) {
-                            if (dynamicQrBitmap == null) ImageUtils.decodeCachedBitmap(uploadedQrBase64) else null
+                            ImageUtils.decodeCachedBitmap(uploadedQrBase64)
                         }
 
                         Surface(
@@ -999,14 +1027,89 @@ fun PaymentScreen(
                                 horizontalAlignment = Alignment.CenterHorizontally,
                                 verticalArrangement = Arrangement.spacedBy(12.dp)
                             ) {
-                                if (dynamicQrBitmap != null && !isEditingUpi) {
-                                    Text(
-                                        text = strings.dynamicQrForBill.format(BusinessDayUtils.formatRupees(order.totalPaise)),
-                                        style = MaterialTheme.typography.titleMedium,
-                                        fontWeight = FontWeight.Bold,
-                                        color = BananaLeaf,
-                                        textAlign = TextAlign.Center
+                                Row(
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                    modifier = Modifier.fillMaxWidth()
+                                ) {
+                                    FilterChip(
+                                        selected = !useBackupQrImage,
+                                        onClick = { useBackupQrImage = false },
+                                        label = {
+                                            Text(
+                                                text = strings.generatedQrToggle,
+                                                maxLines = 1,
+                                                overflow = TextOverflow.Ellipsis,
+                                                textAlign = TextAlign.Center,
+                                                modifier = Modifier.fillMaxWidth()
+                                            )
+                                        },
+                                        colors = FilterChipDefaults.filterChipColors(
+                                            selectedContainerColor = BananaLeafSoft,
+                                            selectedLabelColor = BananaLeaf
+                                        ),
+                                        modifier = Modifier
+                                            .weight(1f)
+                                            .testTag("upi_toggle_generated_qr")
                                     )
+                                    FilterChip(
+                                        selected = useBackupQrImage,
+                                        onClick = { useBackupQrImage = true },
+                                        label = {
+                                            Text(
+                                                text = strings.backupQrImageToggle,
+                                                maxLines = 1,
+                                                overflow = TextOverflow.Ellipsis,
+                                                textAlign = TextAlign.Center,
+                                                modifier = Modifier.fillMaxWidth()
+                                            )
+                                        },
+                                        colors = FilterChipDefaults.filterChipColors(
+                                            selectedContainerColor = BananaLeafSoft,
+                                            selectedLabelColor = BananaLeaf
+                                        ),
+                                        modifier = Modifier
+                                            .weight(1f)
+                                            .testTag("upi_toggle_backup_qr")
+                                    )
+                                }
+
+                                if (useBackupQrImage) {
+                                    if (uploadedQrBitmap != null) {
+                                        Image(
+                                            bitmap = uploadedQrBitmap.asImageBitmap(),
+                                            contentDescription = strings.upiLabel,
+                                            contentScale = ContentScale.Fit,
+                                            modifier = Modifier
+                                                .size(220.dp)
+                                                .clip(RoundedCornerShape(12.dp))
+                                                .testTag("backup_upi_qr_image")
+                                        )
+                                    } else {
+                                        Icon(
+                                            imageVector = AppIcons.QrCode2,
+                                            contentDescription = null,
+                                            tint = BananaLeaf,
+                                            modifier = Modifier.size(44.dp)
+                                        )
+                                        Text(
+                                            text = strings.noBackupQrHint,
+                                            style = MaterialTheme.typography.bodyMedium,
+                                            color = FilterCoffeeMuted,
+                                            textAlign = TextAlign.Center
+                                        )
+                                    }
+                                    OutlinedButton(
+                                        onClick = {
+                                            BackgroundLockGuard.suppressNextStopLock = true
+                                            backupQrPickerLauncher.launch(
+                                                PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)
+                                            )
+                                        },
+                                        modifier = Modifier.testTag("pick_backup_qr_button")
+                                    ) {
+                                        Text(if (uploadedQrBitmap == null) strings.uploadQrButton else strings.replaceQrButton)
+                                    }
+                                } else if (dynamicQrBitmap != null && !isEditingUpi) {
                                     Image(
                                         bitmap = dynamicQrBitmap.asImageBitmap(),
                                         contentDescription = strings.upiLabel,
@@ -1027,23 +1130,12 @@ fun PaymentScreen(
                                         Text(strings.edit)
                                     }
                                 } else {
-                                    if (uploadedQrBitmap != null && !isEditingUpi) {
-                                        Image(
-                                            bitmap = uploadedQrBitmap.asImageBitmap(),
-                                            contentDescription = strings.upiLabel,
-                                            contentScale = ContentScale.Fit,
-                                            modifier = Modifier
-                                                .size(200.dp)
-                                                .clip(RoundedCornerShape(12.dp))
-                                        )
-                                    } else {
-                                        Icon(
-                                            imageVector = AppIcons.QrCode2,
-                                            contentDescription = null,
-                                            tint = BananaLeaf,
-                                            modifier = Modifier.size(44.dp)
-                                        )
-                                    }
+                                    Icon(
+                                        imageVector = AppIcons.QrCode2,
+                                        contentDescription = null,
+                                        tint = BananaLeaf,
+                                        modifier = Modifier.size(44.dp)
+                                    )
                                     Text(
                                         text = strings.enterUpiIdQuickPrompt,
                                         style = MaterialTheme.typography.bodyMedium,

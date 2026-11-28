@@ -18,6 +18,7 @@ import com.example.data.model.RestaurantOrder
 import com.example.data.model.RestaurantProfile
 import com.example.data.repository.RestaurantRepository
 import com.example.data.repository.SeatConflictException
+import com.example.util.BackgroundLockGuard
 import com.example.util.BusinessDayUtils
 import com.example.util.ConnectivityObserver
 import com.google.firebase.Timestamp
@@ -178,16 +179,20 @@ class MainViewModel(
     fun initializeAppLockIfNeeded(profile: RestaurantProfile?) {
         if (!appLockInitialized && profile != null) {
             appLockInitialized = true
-            if (profile.appLockEnabled && profile.setupCompleted) {
+            if (profile.effectiveAppLockEnabled && profile.setupCompleted) {
                 _isAppLocked.value = true
             }
         }
     }
 
     fun onAppBackgrounded() {
+        if (BackgroundLockGuard.suppressNextStopLock) {
+            BackgroundLockGuard.suppressNextStopLock = false
+            return
+        }
         _isSettingsUnlocked.value = false
         val profile = (uiState.value as? AppUiState.Success)?.data?.profile
-        if (profile?.appLockEnabled == true && profile.setupCompleted) {
+        if (profile?.effectiveAppLockEnabled == true && profile.setupCompleted) {
             _isAppLocked.value = true
         }
     }
@@ -241,7 +246,7 @@ class MainViewModel(
                 upiQrBase64 = existing?.upiQrBase64.orEmpty(),
                 upiId = upiId,
                 biometricEnabled = existing?.biometricEnabled ?: true,
-                appLockEnabled = existing?.appLockEnabled ?: false
+                appLockEnabled = existing?.appLockEnabled ?: true
             )
             onResult(result)
         }
@@ -276,7 +281,8 @@ class MainViewModel(
                 repository.patchProfile(
                     mapOf(
                         "biometricEnabled" to biometricEnabled,
-                        "appLockEnabled" to appLockEnabled
+                        "appLockEnabled" to appLockEnabled,
+                        "appLockConfigured" to true
                     )
                 )
             )

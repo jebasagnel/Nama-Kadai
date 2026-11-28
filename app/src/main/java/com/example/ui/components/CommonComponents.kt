@@ -83,6 +83,7 @@ import com.example.data.model.RestaurantOrder
 import com.example.i18n.UiStrings
 import com.example.ui.theme.BananaLeaf
 import com.example.ui.theme.BananaLeafSoft
+import com.example.util.BackgroundLockGuard
 import com.example.ui.theme.Chilli
 import com.example.ui.theme.ChilliSoft
 import com.example.ui.theme.FilterCoffee
@@ -762,6 +763,7 @@ fun ItemEditorDialog(
                     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                         OutlinedButton(
                             onClick = {
+                                BackgroundLockGuard.suppressNextStopLock = true
                                 photoPickerLauncher.launch(
                                     PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)
                                 )

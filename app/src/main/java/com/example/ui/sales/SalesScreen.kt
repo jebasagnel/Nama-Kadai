@@ -2,9 +2,11 @@ package com.example.ui.sales
 
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -18,6 +20,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.DateRange
@@ -37,16 +40,22 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.example.data.model.CategorySalesStat
 import com.example.data.model.DayBarStat
+import com.example.data.model.ItemSalesStat
 import com.example.i18n.UiStrings
 import com.example.ui.MainViewModel
 import com.example.ui.RestaurantSnapshot
@@ -60,6 +69,7 @@ import com.example.ui.theme.Steel
 import com.example.ui.theme.SurfaceWhite
 import com.example.ui.theme.Turmeric
 import com.example.util.BusinessDayUtils
+import kotlin.math.roundToInt
 
 @Composable
 fun SalesScreen(
@@ -361,85 +371,19 @@ fun SalesScreen(
 
             if (analytics.categorySales.isNotEmpty()) {
                 item {
-                    Surface(
-                        shape = MaterialTheme.shapes.medium,
-                        color = SurfaceWhite,
-                        border = BorderStroke(1.dp, Steel),
-                        modifier = Modifier.fillMaxWidth()
-                    ) {
-                        Column(
-                            modifier = Modifier.padding(16.dp),
-                            verticalArrangement = Arrangement.spacedBy(10.dp)
-                        ) {
-                            Text(
-                                text = strings.salesByCategoryTitle,
-                                style = MaterialTheme.typography.titleLarge,
-                                fontWeight = FontWeight.Bold
-                            )
-                            analytics.categorySales.forEachIndexed { idx, cat ->
-                                if (idx > 0) HorizontalDivider(color = Steel)
-                                Row(
-                                    modifier = Modifier.fillMaxWidth(),
-                                    horizontalArrangement = Arrangement.SpaceBetween,
-                                    verticalAlignment = Alignment.CenterVertically
-                                ) {
-                                    Text(
-                                        text = "${cat.categoryName} (${cat.quantity})",
-                                        style = MaterialTheme.typography.bodyLarge,
-                                        modifier = Modifier.weight(1f)
-                                    )
-                                    Text(
-                                        text = BusinessDayUtils.formatRupees(cat.totalPaise),
-                                        style = MaterialTheme.typography.titleMedium.copy(fontFeatureSettings = "tnum"),
-                                        fontWeight = FontWeight.Bold,
-                                        color = BananaLeaf
-                                    )
-                                }
-                            }
-                        }
-                    }
+                    CategoryShareGraphCard(
+                        title = strings.salesByCategoryTitle,
+                        categories = analytics.categorySales
+                    )
                 }
             }
 
             if (analytics.itemSales.isNotEmpty()) {
                 item {
-                    Surface(
-                        shape = MaterialTheme.shapes.medium,
-                        color = SurfaceWhite,
-                        border = BorderStroke(1.dp, Steel),
-                        modifier = Modifier.fillMaxWidth()
-                    ) {
-                        Column(
-                            modifier = Modifier.padding(16.dp),
-                            verticalArrangement = Arrangement.spacedBy(10.dp)
-                        ) {
-                            Text(
-                                text = strings.itemsSoldTitle,
-                                style = MaterialTheme.typography.titleLarge,
-                                fontWeight = FontWeight.Bold
-                            )
-                            analytics.itemSales.forEachIndexed { idx, item ->
-                                if (idx > 0) HorizontalDivider(color = Steel)
-                                Row(
-                                    modifier = Modifier.fillMaxWidth(),
-                                    horizontalArrangement = Arrangement.SpaceBetween,
-                                    verticalAlignment = Alignment.CenterVertically
-                                ) {
-                                    Text(
-                                        text = "${item.itemName} × ${item.quantity}",
-                                        style = MaterialTheme.typography.bodyLarge,
-                                        modifier = Modifier.weight(1f)
-                                    )
-                                    Text(
-                                        text = BusinessDayUtils.formatRupees(item.totalPaise),
-                                        style = MaterialTheme.typography.titleMedium.copy(fontFeatureSettings = "tnum"),
-                                        fontWeight = FontWeight.Bold,
-                                        color = FilterCoffee
-                                    )
-                                }
-                            }
-                        }
-                    }
+                    TopItemsBarGraphCard(
+                        title = strings.itemsSoldTitle,
+                        items = analytics.itemSales
+                    )
                 }
             }
         }
@@ -629,6 +573,238 @@ private fun SplitCard(
                             style = MaterialTheme.typography.titleLarge.copy(fontFeatureSettings = "tnum"),
                             fontWeight = FontWeight.Bold,
                             color = FilterCoffee
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
+private val GraphPalette = listOf(
+    BananaLeaf,
+    Turmeric,
+    FilterCoffee,
+    Chilli,
+    Color(0xFF3E7B8C),
+    Color(0xFF7B5EA7)
+)
+
+@Composable
+private fun CategoryShareGraphCard(
+    title: String,
+    categories: List<CategorySalesStat>
+) {
+    val totalPaise = categories.sumOf { it.totalPaise }.coerceAtLeast(1L)
+    val maxCatPaise = (categories.maxOfOrNull { it.totalPaise } ?: 1L).coerceAtLeast(1L)
+    val topCategory = categories.firstOrNull()
+    val topSharePct = if (topCategory != null) {
+        ((topCategory.totalPaise.toDouble() / totalPaise.toDouble()) * 100.0).roundToInt()
+    } else {
+        0
+    }
+
+    Surface(
+        shape = MaterialTheme.shapes.medium,
+        color = SurfaceWhite,
+        border = BorderStroke(1.dp, Steel),
+        modifier = Modifier
+            .fillMaxWidth()
+            .testTag("sales_category_graph_card")
+    ) {
+        Column(
+            modifier = Modifier.padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(14.dp)
+        ) {
+            Text(
+                text = title,
+                style = MaterialTheme.typography.titleLarge,
+                fontWeight = FontWeight.Bold,
+                color = FilterCoffee
+            )
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(16.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Box(
+                    contentAlignment = Alignment.Center,
+                    modifier = Modifier.size(124.dp)
+                ) {
+                    Canvas(modifier = Modifier.fillMaxSize()) {
+                        val strokeWidth = 18.dp.toPx()
+                        val inset = strokeWidth / 2f
+                        val arcSize = Size(size.width - strokeWidth, size.height - strokeWidth)
+                        var startAngle = -90f
+                        categories.forEachIndexed { idx, cat ->
+                            val sweep = (cat.totalPaise.toFloat() / totalPaise.toFloat()) * 360f
+                            val gap = if (categories.size > 1) 2.5f else 0f
+                            if (sweep > 0f) {
+                                drawArc(
+                                    color = GraphPalette[idx % GraphPalette.size],
+                                    startAngle = startAngle,
+                                    sweepAngle = (sweep - gap).coerceAtLeast(1f),
+                                    useCenter = false,
+                                    topLeft = Offset(inset, inset),
+                                    size = arcSize,
+                                    style = Stroke(width = strokeWidth, cap = StrokeCap.Butt)
+                                )
+                                startAngle += sweep
+                            }
+                        }
+                    }
+                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                        Text(
+                            text = "$topSharePct%",
+                            style = MaterialTheme.typography.titleLarge.copy(fontFeatureSettings = "tnum"),
+                            fontWeight = FontWeight.Bold,
+                            color = BananaLeaf
+                        )
+                        Text(
+                            text = topCategory?.categoryName.orEmpty(),
+                            style = MaterialTheme.typography.labelSmall,
+                            color = FilterCoffeeMuted,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.width(72.dp),
+                            textAlign = TextAlign.Center
+                        )
+                    }
+                }
+
+                Column(
+                    modifier = Modifier.weight(1f),
+                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    categories.forEachIndexed { idx, cat ->
+                        val color = GraphPalette[idx % GraphPalette.size]
+                        val sharePct = ((cat.totalPaise.toDouble() / totalPaise.toDouble()) * 100.0).roundToInt()
+                        val barFraction = (cat.totalPaise.toFloat() / maxCatPaise.toFloat()).coerceIn(0.04f, 1f)
+                        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                    modifier = Modifier.weight(1f)
+                                ) {
+                                    Box(
+                                        modifier = Modifier
+                                            .size(9.dp)
+                                            .clip(CircleShape)
+                                            .background(color)
+                                    )
+                                    Text(
+                                        text = "${cat.categoryName} (${cat.quantity})",
+                                        style = MaterialTheme.typography.bodyMedium,
+                                        color = FilterCoffee,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                }
+                                Text(
+                                    text = "$sharePct% · ${BusinessDayUtils.formatRupees(cat.totalPaise)}",
+                                    style = MaterialTheme.typography.labelMedium.copy(fontFeatureSettings = "tnum"),
+                                    fontWeight = FontWeight.Bold,
+                                    color = FilterCoffee
+                                )
+                            }
+                            Canvas(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .height(7.dp)
+                            ) {
+                                drawRoundRect(
+                                    color = Steel.copy(alpha = 0.45f),
+                                    size = size,
+                                    cornerRadius = CornerRadius(4.dp.toPx(), 4.dp.toPx())
+                                )
+                                drawRoundRect(
+                                    color = color,
+                                    size = Size(size.width * barFraction, size.height),
+                                    cornerRadius = CornerRadius(4.dp.toPx(), 4.dp.toPx())
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun TopItemsBarGraphCard(
+    title: String,
+    items: List<ItemSalesStat>
+) {
+    val displayed = items.take(8)
+    val maxPaise = (displayed.maxOfOrNull { it.totalPaise } ?: 1L).coerceAtLeast(1L)
+
+    Surface(
+        shape = MaterialTheme.shapes.medium,
+        color = SurfaceWhite,
+        border = BorderStroke(1.dp, Steel),
+        modifier = Modifier
+            .fillMaxWidth()
+            .testTag("sales_items_graph_card")
+    ) {
+        Column(
+            modifier = Modifier.padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            Text(
+                text = title,
+                style = MaterialTheme.typography.titleLarge,
+                fontWeight = FontWeight.Bold,
+                color = FilterCoffee
+            )
+
+            displayed.forEachIndexed { idx, item ->
+                val barColor = if (idx == 0) BananaLeaf else if (idx == 1) Turmeric else FilterCoffee.copy(alpha = 0.78f)
+                val fraction = (item.totalPaise.toFloat() / maxPaise.toFloat()).coerceIn(0.05f, 1f)
+                Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(
+                            text = "${item.itemName} × ${item.quantity}",
+                            style = MaterialTheme.typography.bodyLarge,
+                            fontWeight = if (idx < 3) FontWeight.SemiBold else FontWeight.Normal,
+                            color = FilterCoffee,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier
+                                .weight(1f)
+                                .padding(end = 8.dp)
+                        )
+                        Text(
+                            text = BusinessDayUtils.formatRupees(item.totalPaise),
+                            style = MaterialTheme.typography.titleMedium.copy(fontFeatureSettings = "tnum"),
+                            fontWeight = FontWeight.Bold,
+                            color = if (idx == 0) BananaLeaf else FilterCoffee
+                        )
+                    }
+                    Canvas(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(10.dp)
+                    ) {
+                        drawRoundRect(
+                            color = Steel.copy(alpha = 0.45f),
+                            size = size,
+                            cornerRadius = CornerRadius(5.dp.toPx(), 5.dp.toPx())
+                        )
+                        drawRoundRect(
+                            color = barColor,
+                            size = Size(size.width * fraction, size.height),
+                            cornerRadius = CornerRadius(5.dp.toPx(), 5.dp.toPx())
                         )
                     }
                 }

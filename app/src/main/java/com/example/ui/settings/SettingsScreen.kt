@@ -63,6 +63,8 @@ import androidx.compose.material3.TextButton
 import androidx.compose.material3.TimePicker
 import androidx.compose.material3.rememberTimePickerState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -85,6 +87,9 @@ import androidx.credentials.CredentialManager
 import androidx.credentials.CustomCredential
 import androidx.credentials.GetCredentialRequest
 import androidx.credentials.exceptions.GetCredentialCancellationException
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.R
 import com.example.data.model.AppLanguage
@@ -108,6 +113,7 @@ import com.example.ui.theme.FilterCoffeeMuted
 import com.example.ui.theme.Steel
 import com.example.ui.theme.SurfaceWhite
 import com.example.ui.theme.TurmericSoft
+import com.example.util.BackgroundLockGuard
 import com.example.util.BiometricHelper
 import com.example.util.BusinessDayUtils
 import com.example.util.ImageEncodeResult
@@ -143,6 +149,7 @@ fun SettingsScreen(
     snapshot: RestaurantSnapshot,
     strings: UiStrings,
     isUnlocked: Boolean,
+    isAppLocked: Boolean = false,
     viewModel: MainViewModel,
     onLogOut: () -> Unit,
     onShowMessage: (String) -> Unit
@@ -157,6 +164,7 @@ fun SettingsScreen(
             hasExistingPin = existingPinHash.isNotBlank(),
             expectedPinHash = existingPinHash,
             biometricEnabled = profile?.biometricEnabled != false,
+            isAppLocked = isAppLocked,
             strings = strings,
             onSetNewPin = { hash ->
                 viewModel.updateSettingsPasscode(hash) { res ->
@@ -264,23 +272,62 @@ private fun SettingsPasscodeGate(
     hasExistingPin: Boolean,
     expectedPinHash: String,
     biometricEnabled: Boolean,
+    isAppLocked: Boolean,
     strings: UiStrings,
     onSetNewPin: (String) -> Unit,
     onUnlockSuccess: () -> Unit
 ) {
     val context = LocalContext.current
+    val lifecycleOwner = LocalLifecycleOwner.current
     val scope = rememberCoroutineScope()
     val biometricAvailable = remember(context) { BiometricHelper.isBiometricAvailable(context) }
+    val canUseBiometric = hasExistingPin && biometricAvailable && biometricEnabled
 
     var input by remember { mutableStateOf("") }
     var confirmInput by remember { mutableStateOf("") }
     var errorMsg by remember { mutableStateOf<String?>(null) }
+    var isResumed by remember {
+        mutableStateOf(lifecycleOwner.lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED))
+    }
+    var hasPromptedThisCycle by remember { mutableStateOf(false) }
 
     var isVerifyingReset by remember { mutableStateOf(false) }
     var showResetPinDialog by remember { mutableStateOf(false) }
     var resetPinInput by remember { mutableStateOf("") }
     var resetPinConfirm by remember { mutableStateOf("") }
     var resetPinError by remember { mutableStateOf<String?>(null) }
+
+    DisposableEffect(lifecycleOwner) {
+        val observer = LifecycleEventObserver { _, event ->
+            when (event) {
+                Lifecycle.Event.ON_RESUME -> isResumed = true
+                Lifecycle.Event.ON_PAUSE -> isResumed = false
+                Lifecycle.Event.ON_STOP -> {
+                    isResumed = false
+                    hasPromptedThisCycle = false
+                }
+                else -> Unit
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose {
+            lifecycleOwner.lifecycle.removeObserver(observer)
+        }
+    }
+
+    LaunchedEffect(canUseBiometric, isResumed, isAppLocked, hasPromptedThisCycle) {
+        if (canUseBiometric && isResumed && !isAppLocked && !hasPromptedThisCycle) {
+            hasPromptedThisCycle = true
+            BiometricHelper.showBiometricPrompt(
+                context = context,
+                title = strings.biometricPromptTitle,
+                subtitle = strings.biometricPromptSubtitle,
+                negativeButtonText = strings.biometricUsePasscode,
+                onSuccess = onUnlockSuccess,
+                onError = { errorMsg = it }
+            )
+        }
+    }
 
     Box(
         modifier = Modifier
@@ -399,6 +446,7 @@ private fun SettingsPasscodeGate(
                                     val credentialManager = CredentialManager.create(context)
                                     val option = GetSignInWithGoogleOption.Builder(serverClientId = clientId).build()
                                     val req = GetCredentialRequest.Builder().addCredentialOption(option).build()
+                                    BackgroundLockGuard.suppressNextStopLock = true
                                     val cred = credentialManager.getCredential(activity, req).credential
                                     if (cred is CustomCredential && cred.type == TYPE_GOOGLE_ID_TOKEN_CREDENTIAL) {
                                         val token = GoogleIdTokenCredential.createFrom(cred.data).idToken
@@ -632,7 +680,7 @@ private fun SecuritySettingsPane(
     val profile = snapshot.profile
     val currentHash = profile?.settingsPinHash.orEmpty()
     val biometricEnabled = profile?.biometricEnabled ?: true
-    val appLockEnabled = profile?.appLockEnabled ?: false
+    val appLockEnabled = profile?.effectiveAppLockEnabled ?: true
 
     var currentPin by remember { mutableStateOf("") }
     var newPin by remember { mutableStateOf("") }
@@ -1250,20 +1298,6 @@ private fun PaymentsSettingsPane(
     val qrBitmap = remember(qrBase64) { ImageUtils.decodeCachedBitmap(qrBase64) }
     var errorMsg by remember { mutableStateOf<String?>(null) }
 
-    val sampleDynamicQr = remember(savedUpiId, snapshot.profile?.restaurantName) {
-        if (QrCodeUtils.isValidUpiId(savedUpiId)) {
-            val uri = QrCodeUtils.buildUpiPaymentUri(
-                upiId = savedUpiId,
-                merchantName = snapshot.profile?.restaurantName.orEmpty(),
-                totalPaise = 25000L,
-                orderNote = "Sample Bill"
-            )
-            QrCodeUtils.generateQrBitmap(uri, 440)
-        } else {
-            null
-        }
-    }
-
     val qrPickerLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.PickVisualMedia()
     ) { uri: Uri? ->
@@ -1344,24 +1378,6 @@ private fun PaymentsSettingsPane(
                 ) {
                     Text(strings.saveUpiIdButton)
                 }
-
-                if (sampleDynamicQr != null) {
-                    HorizontalDivider(color = Steel)
-                    Text(
-                        text = strings.dynamicQrForBill.format("₹250"),
-                        style = MaterialTheme.typography.labelLarge,
-                        color = BananaLeaf,
-                        fontWeight = FontWeight.Bold
-                    )
-                    Image(
-                        bitmap = sampleDynamicQr.asImageBitmap(),
-                        contentDescription = strings.upiLabel,
-                        contentScale = ContentScale.Fit,
-                        modifier = Modifier
-                            .size(180.dp)
-                            .clip(RoundedCornerShape(12.dp))
-                    )
-                }
             }
         }
 
@@ -1381,6 +1397,7 @@ private fun PaymentsSettingsPane(
         if (errorMsg != null) Text(errorMsg.orEmpty(), color = Chilli)
         OutlinedButton(
             onClick = {
+                BackgroundLockGuard.suppressNextStopLock = true
                 qrPickerLauncher.launch(
                     PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)
                 )
@@ -1654,6 +1671,7 @@ private fun BackupSettingsPane(
                     putExtra(Intent.EXTRA_TEXT, backupJson)
                 }
                 runCatching {
+                    BackgroundLockGuard.suppressNextStopLock = true
                     context.startActivity(Intent.createChooser(sendIntent, strings.settingsBackup))
                 }.onFailure {
                     statusError = it.localizedMessage
