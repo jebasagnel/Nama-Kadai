@@ -1,0 +1,6 @@
+{
+  "name": "KadaiOrder",
+  "description": "Restaurant order taking, table seat tracking, Cash and UPI payments, and daily sales analytics for small restaurants in English, Tanglish, and Hinglish.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

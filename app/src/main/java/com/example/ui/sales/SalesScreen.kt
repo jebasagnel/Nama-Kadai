@@ -1,0 +1,648 @@
+package com.example.ui.sales
+
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.DateRange
+import com.example.ui.theme.AppIcons
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.FilterChipDefaults
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import com.example.data.model.DayBarStat
+import com.example.i18n.UiStrings
+import com.example.ui.MainViewModel
+import com.example.ui.RestaurantSnapshot
+import com.example.ui.orders.showDatePicker
+import com.example.ui.theme.BananaLeaf
+import com.example.ui.theme.BananaLeafSoft
+import com.example.ui.theme.Chilli
+import com.example.ui.theme.FilterCoffee
+import com.example.ui.theme.FilterCoffeeMuted
+import com.example.ui.theme.Steel
+import com.example.ui.theme.SurfaceWhite
+import com.example.ui.theme.Turmeric
+import com.example.util.BusinessDayUtils
+
+@Composable
+fun SalesScreen(
+    snapshot: RestaurantSnapshot,
+    strings: UiStrings,
+    viewModel: MainViewModel
+) {
+    val context = LocalContext.current
+    val todayBizDate = remember(snapshot.profile) { BusinessDayUtils.currentBusinessDate(snapshot.profile) }
+    val yesterdayBizDate = remember(todayBizDate) { BusinessDayUtils.previousBusinessDate(todayBizDate) }
+
+    var selectedDate by remember(todayBizDate) { mutableStateOf(todayBizDate) }
+    var isCustomRange by remember { mutableStateOf(false) }
+    var rangeStartDate by remember(todayBizDate) {
+        mutableStateOf(BusinessDayUtils.shiftBusinessDate(todayBizDate, -6))
+    }
+    var rangeEndDate by remember(todayBizDate) { mutableStateOf(todayBizDate) }
+
+    val effectiveStart = if (isCustomRange) minOf(rangeStartDate, rangeEndDate) else selectedDate
+    val effectiveEnd = if (isCustomRange) maxOf(rangeStartDate, rangeEndDate) else selectedDate
+    val isSingleDay = effectiveStart == effectiveEnd
+    val deltaSuffix = if (isSingleDay) strings.vsYesterday else strings.vsPreviousPeriod
+
+    val analytics = remember(snapshot.orders, effectiveStart, effectiveEnd) {
+        viewModel.computeAnalyticsForRange(snapshot.orders, effectiveStart, effectiveEnd)
+    }
+
+    BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
+        val isWide = maxWidth >= 700.dp
+
+        LazyColumn(
+            modifier = Modifier.fillMaxSize(),
+            contentPadding = PaddingValues(16.dp),
+            verticalArrangement = Arrangement.spacedBy(16.dp)
+        ) {
+            item {
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Row(
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .horizontalScroll(rememberScrollState())
+                    ) {
+                        FilterChip(
+                            selected = !isCustomRange && selectedDate == todayBizDate,
+                            onClick = {
+                                isCustomRange = false
+                                selectedDate = todayBizDate
+                            },
+                            label = { Text(strings.todayLabel) },
+                            colors = FilterChipDefaults.filterChipColors(
+                                selectedContainerColor = BananaLeafSoft,
+                                selectedLabelColor = BananaLeaf
+                            ),
+                            modifier = Modifier.testTag("sales_chip_today")
+                        )
+                        FilterChip(
+                            selected = !isCustomRange && selectedDate == yesterdayBizDate,
+                            onClick = {
+                                isCustomRange = false
+                                selectedDate = yesterdayBizDate
+                            },
+                            label = { Text(strings.yesterdayLabel) },
+                            colors = FilterChipDefaults.filterChipColors(
+                                selectedContainerColor = BananaLeafSoft,
+                                selectedLabelColor = BananaLeaf
+                            ),
+                            modifier = Modifier.testTag("sales_chip_yesterday")
+                        )
+                        FilterChip(
+                            selected = !isCustomRange && selectedDate != todayBizDate && selectedDate != yesterdayBizDate,
+                            onClick = {
+                                showDatePicker(context, selectedDate) {
+                                    isCustomRange = false
+                                    selectedDate = it
+                                }
+                            },
+                            leadingIcon = { Icon(AppIcons.CalendarMonth, contentDescription = null, modifier = Modifier.size(18.dp)) },
+                            label = {
+                                Text(
+                                    if (!isCustomRange && selectedDate != todayBizDate && selectedDate != yesterdayBizDate) {
+                                        BusinessDayUtils.formatDisplayDate(selectedDate)
+                                    } else {
+                                        strings.pickDateLabel
+                                    }
+                                )
+                            },
+                            colors = FilterChipDefaults.filterChipColors(
+                                selectedContainerColor = BananaLeafSoft,
+                                selectedLabelColor = BananaLeaf
+                            ),
+                            modifier = Modifier.testTag("sales_chip_pick_date")
+                        )
+                        FilterChip(
+                            selected = isCustomRange,
+                            onClick = { isCustomRange = true },
+                            leadingIcon = { Icon(Icons.Rounded.DateRange, contentDescription = null, modifier = Modifier.size(18.dp)) },
+                            label = { Text(strings.customRangeLabel) },
+                            colors = FilterChipDefaults.filterChipColors(
+                                selectedContainerColor = BananaLeafSoft,
+                                selectedLabelColor = BananaLeaf
+                            ),
+                            modifier = Modifier.testTag("sales_chip_custom_range")
+                        )
+                    }
+
+                    if (isCustomRange) {
+                        Row(
+                            horizontalArrangement = Arrangement.spacedBy(10.dp),
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            OutlinedButton(
+                                onClick = {
+                                    showDatePicker(context, rangeStartDate) { picked ->
+                                        rangeStartDate = picked
+                                        if (picked > rangeEndDate) rangeEndDate = picked
+                                    }
+                                },
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .testTag("sales_range_from_button")
+                            ) {
+                                Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                                    Text(strings.fromDateLabel, style = MaterialTheme.typography.labelSmall, color = FilterCoffeeMuted)
+                                    Text(
+                                        BusinessDayUtils.formatDisplayDate(effectiveStart),
+                                        style = MaterialTheme.typography.labelLarge,
+                                        color = BananaLeaf
+                                    )
+                                }
+                            }
+                            OutlinedButton(
+                                onClick = {
+                                    showDatePicker(context, rangeEndDate) { picked ->
+                                        rangeEndDate = picked
+                                        if (picked < rangeStartDate) rangeStartDate = picked
+                                    }
+                                },
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .testTag("sales_range_to_button")
+                            ) {
+                                Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                                    Text(strings.toDateLabel, style = MaterialTheme.typography.labelSmall, color = FilterCoffeeMuted)
+                                    Text(
+                                        BusinessDayUtils.formatDisplayDate(effectiveEnd),
+                                        style = MaterialTheme.typography.labelLarge,
+                                        color = BananaLeaf
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+
+            item {
+                val salesDelta = analytics.totalSalesPaise - analytics.previousSalesPaise
+                val ordersDelta = analytics.ordersCompleted - analytics.previousOrdersCompleted
+                val guestsDelta = analytics.guestsServed - analytics.previousGuestsServed
+                val avgDelta = analytics.averageBillPaise - analytics.previousAverageBillPaise
+
+                if (isWide) {
+                    Row(
+                        horizontalArrangement = Arrangement.spacedBy(12.dp),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        SalesKpiCard(
+                            label = strings.totalSalesLabel,
+                            value = BusinessDayUtils.formatRupees(analytics.totalSalesPaise),
+                            deltaText = formatRupeeDelta(salesDelta, deltaSuffix),
+                            isPositive = salesDelta >= 0,
+                            modifier = Modifier.weight(1f)
+                        )
+                        SalesKpiCard(
+                            label = strings.kpiOrdersCompleted,
+                            value = analytics.ordersCompleted.toString(),
+                            deltaText = formatIntDelta(ordersDelta, deltaSuffix),
+                            isPositive = ordersDelta >= 0,
+                            modifier = Modifier.weight(1f)
+                        )
+                        SalesKpiCard(
+                            label = strings.guestsServedLabel,
+                            value = analytics.guestsServed.toString(),
+                            deltaText = formatIntDelta(guestsDelta, deltaSuffix),
+                            isPositive = guestsDelta >= 0,
+                            modifier = Modifier.weight(1f)
+                        )
+                        SalesKpiCard(
+                            label = strings.averageBillLabel,
+                            value = BusinessDayUtils.formatRupees(analytics.averageBillPaise),
+                            deltaText = formatRupeeDelta(avgDelta, deltaSuffix),
+                            isPositive = avgDelta >= 0,
+                            modifier = Modifier.weight(1f)
+                        )
+                    }
+                } else {
+                    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                        Row(
+                            horizontalArrangement = Arrangement.spacedBy(10.dp),
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            SalesKpiCard(
+                                label = strings.totalSalesLabel,
+                                value = BusinessDayUtils.formatRupees(analytics.totalSalesPaise),
+                                deltaText = formatRupeeDelta(salesDelta, deltaSuffix),
+                                isPositive = salesDelta >= 0,
+                                modifier = Modifier.weight(1f)
+                            )
+                            SalesKpiCard(
+                                label = strings.kpiOrdersCompleted,
+                                value = analytics.ordersCompleted.toString(),
+                                deltaText = formatIntDelta(ordersDelta, deltaSuffix),
+                                isPositive = ordersDelta >= 0,
+                                modifier = Modifier.weight(1f)
+                            )
+                        }
+                        Row(
+                            horizontalArrangement = Arrangement.spacedBy(10.dp),
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            SalesKpiCard(
+                                label = strings.guestsServedLabel,
+                                value = analytics.guestsServed.toString(),
+                                deltaText = formatIntDelta(guestsDelta, deltaSuffix),
+                                isPositive = guestsDelta >= 0,
+                                modifier = Modifier.weight(1f)
+                            )
+                            SalesKpiCard(
+                                label = strings.averageBillLabel,
+                                value = BusinessDayUtils.formatRupees(analytics.averageBillPaise),
+                                deltaText = formatRupeeDelta(avgDelta, deltaSuffix),
+                                isPositive = avgDelta >= 0,
+                                modifier = Modifier.weight(1f)
+                            )
+                        }
+                    }
+                }
+            }
+
+            item {
+                Last7DaysBarChartCard(
+                    title = if (isSingleDay) {
+                        strings.last7DaysTitle
+                    } else {
+                        strings.selectedRangeDaysTitle.format(analytics.last7Days.size)
+                    },
+                    bars = analytics.last7Days,
+                    selectedDate = if (isCustomRange) "" else selectedDate,
+                    onSelectBarDate = { picked ->
+                        isCustomRange = false
+                        selectedDate = picked
+                    }
+                )
+            }
+
+            item {
+                if (analytics.ordersCompleted == 0) {
+                    Surface(
+                        shape = MaterialTheme.shapes.medium,
+                        color = SurfaceWhite,
+                        border = BorderStroke(1.dp, Steel),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Text(
+                            text = strings.noSalesForDay,
+                            style = MaterialTheme.typography.bodyLarge,
+                            color = FilterCoffeeMuted,
+                            modifier = Modifier.padding(20.dp),
+                            textAlign = TextAlign.Center
+                        )
+                    }
+                }
+            }
+
+            item {
+                Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    SplitCard(
+                        title = strings.paymentSplitTitle,
+                        leftLabel = strings.cashLabel,
+                        leftAmount = BusinessDayUtils.formatRupees(analytics.cashSalesPaise),
+                        leftCount = analytics.cashOrdersCount,
+                        rightLabel = strings.upiLabel,
+                        rightAmount = BusinessDayUtils.formatRupees(analytics.upiSalesPaise),
+                        rightCount = analytics.upiOrdersCount
+                    )
+                    SplitCard(
+                        title = strings.typeSplitTitle,
+                        leftLabel = strings.dineInLabel,
+                        leftAmount = BusinessDayUtils.formatRupees(analytics.dineInSalesPaise),
+                        leftCount = analytics.dineInOrdersCount,
+                        rightLabel = strings.takeawayLabel,
+                        rightAmount = BusinessDayUtils.formatRupees(analytics.takeawaySalesPaise),
+                        rightCount = analytics.takeawayOrdersCount
+                    )
+                }
+            }
+
+            if (analytics.categorySales.isNotEmpty()) {
+                item {
+                    Surface(
+                        shape = MaterialTheme.shapes.medium,
+                        color = SurfaceWhite,
+                        border = BorderStroke(1.dp, Steel),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Column(
+                            modifier = Modifier.padding(16.dp),
+                            verticalArrangement = Arrangement.spacedBy(10.dp)
+                        ) {
+                            Text(
+                                text = strings.salesByCategoryTitle,
+                                style = MaterialTheme.typography.titleLarge,
+                                fontWeight = FontWeight.Bold
+                            )
+                            analytics.categorySales.forEachIndexed { idx, cat ->
+                                if (idx > 0) HorizontalDivider(color = Steel)
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Text(
+                                        text = "${cat.categoryName} (${cat.quantity})",
+                                        style = MaterialTheme.typography.bodyLarge,
+                                        modifier = Modifier.weight(1f)
+                                    )
+                                    Text(
+                                        text = BusinessDayUtils.formatRupees(cat.totalPaise),
+                                        style = MaterialTheme.typography.titleMedium.copy(fontFeatureSettings = "tnum"),
+                                        fontWeight = FontWeight.Bold,
+                                        color = BananaLeaf
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+
+            if (analytics.itemSales.isNotEmpty()) {
+                item {
+                    Surface(
+                        shape = MaterialTheme.shapes.medium,
+                        color = SurfaceWhite,
+                        border = BorderStroke(1.dp, Steel),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Column(
+                            modifier = Modifier.padding(16.dp),
+                            verticalArrangement = Arrangement.spacedBy(10.dp)
+                        ) {
+                            Text(
+                                text = strings.itemsSoldTitle,
+                                style = MaterialTheme.typography.titleLarge,
+                                fontWeight = FontWeight.Bold
+                            )
+                            analytics.itemSales.forEachIndexed { idx, item ->
+                                if (idx > 0) HorizontalDivider(color = Steel)
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Text(
+                                        text = "${item.itemName} × ${item.quantity}",
+                                        style = MaterialTheme.typography.bodyLarge,
+                                        modifier = Modifier.weight(1f)
+                                    )
+                                    Text(
+                                        text = BusinessDayUtils.formatRupees(item.totalPaise),
+                                        style = MaterialTheme.typography.titleMedium.copy(fontFeatureSettings = "tnum"),
+                                        fontWeight = FontWeight.Bold,
+                                        color = FilterCoffee
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun SalesKpiCard(
+    label: String,
+    value: String,
+    deltaText: String,
+    isPositive: Boolean,
+    modifier: Modifier = Modifier
+) {
+    Surface(
+        shape = MaterialTheme.shapes.medium,
+        color = SurfaceWhite,
+        border = BorderStroke(1.dp, Steel),
+        modifier = modifier
+    ) {
+        Column(
+            modifier = Modifier.padding(14.dp),
+            verticalArrangement = Arrangement.spacedBy(4.dp)
+        ) {
+            Text(
+                text = label,
+                style = MaterialTheme.typography.bodyMedium,
+                color = FilterCoffeeMuted,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+            Text(
+                text = value,
+                style = MaterialTheme.typography.headlineMedium.copy(fontFeatureSettings = "tnum"),
+                fontWeight = FontWeight.Bold,
+                color = FilterCoffee,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+            Text(
+                text = deltaText,
+                style = MaterialTheme.typography.bodyMedium.copy(fontFeatureSettings = "tnum"),
+                color = if (isPositive) BananaLeaf else Chilli,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+        }
+    }
+}
+
+@Composable
+private fun Last7DaysBarChartCard(
+    title: String,
+    bars: List<DayBarStat>,
+    selectedDate: String,
+    onSelectBarDate: (String) -> Unit
+) {
+    val maxSales = (bars.maxOfOrNull { it.totalSalesPaise } ?: 0L).coerceAtLeast(1L)
+    val useHorizontalScroll = bars.size > 7
+
+    Surface(
+        shape = MaterialTheme.shapes.medium,
+        color = SurfaceWhite,
+        border = BorderStroke(1.dp, Steel),
+        modifier = Modifier.fillMaxWidth()
+    ) {
+        Column(
+            modifier = Modifier.padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            Text(
+                text = title,
+                style = MaterialTheme.typography.titleLarge,
+                fontWeight = FontWeight.Bold,
+                color = FilterCoffee
+            )
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .then(
+                        if (useHorizontalScroll) Modifier.horizontalScroll(rememberScrollState())
+                        else Modifier
+                    ),
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                verticalAlignment = Alignment.Bottom
+            ) {
+                bars.forEach { bar ->
+                    val isSelected = selectedDate.isNotEmpty() && bar.businessDate == selectedDate
+                    val ratio = (bar.totalSalesPaise.toFloat() / maxSales.toFloat()).coerceIn(0f, 1f)
+                    val colModifier = if (useHorizontalScroll) {
+                        Modifier.width(52.dp)
+                    } else {
+                        Modifier.weight(1f)
+                    }
+                    Column(
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.spacedBy(4.dp),
+                        modifier = colModifier
+                            .clickable { onSelectBarDate(bar.businessDate) }
+                            .padding(vertical = 4.dp)
+                    ) {
+                        Text(
+                            text = if (bar.totalSalesPaise > 0) BusinessDayUtils.formatRupees(bar.totalPaiseForDisplay) else "₹0",
+                            style = MaterialTheme.typography.bodyMedium.copy(fontFeatureSettings = "tnum"),
+                            color = if (isSelected) BananaLeaf else FilterCoffeeMuted,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                        Canvas(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(100.dp)
+                        ) {
+                            val barWidth = size.width * 0.56f
+                            val x = (size.width - barWidth) / 2f
+                            val minBarHeight = 6.dp.toPx()
+                            val barHeight = (size.height * ratio).coerceAtLeast(minBarHeight)
+                            drawRoundRect(
+                                color = if (isSelected) BananaLeaf else Turmeric,
+                                topLeft = Offset(x, size.height - barHeight),
+                                size = Size(barWidth, barHeight),
+                                cornerRadius = CornerRadius(6.dp.toPx(), 6.dp.toPx())
+                            )
+                        }
+                        Text(
+                            text = bar.label,
+                            style = MaterialTheme.typography.bodyMedium,
+                            fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Normal,
+                            color = if (isSelected) BananaLeaf else FilterCoffee
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
+private val DayBarStat.totalPaiseForDisplay: Long
+    get() = totalSalesPaise
+
+@Composable
+private fun SplitCard(
+    title: String,
+    leftLabel: String,
+    leftAmount: String,
+    leftCount: Int,
+    rightLabel: String,
+    rightAmount: String,
+    rightCount: Int
+) {
+    Surface(
+        shape = MaterialTheme.shapes.medium,
+        color = SurfaceWhite,
+        border = BorderStroke(1.dp, Steel),
+        modifier = Modifier.fillMaxWidth()
+    ) {
+        Column(
+            modifier = Modifier.padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            Text(title, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
+            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                Surface(
+                    shape = RoundedCornerShape(12.dp),
+                    color = BananaLeafSoft,
+                    modifier = Modifier.weight(1f)
+                ) {
+                    Column(modifier = Modifier.padding(12.dp)) {
+                        Text("$leftLabel ($leftCount)", style = MaterialTheme.typography.bodyMedium, color = FilterCoffeeMuted)
+                        Text(
+                            leftAmount,
+                            style = MaterialTheme.typography.titleLarge.copy(fontFeatureSettings = "tnum"),
+                            fontWeight = FontWeight.Bold,
+                            color = BananaLeaf
+                        )
+                    }
+                }
+                Surface(
+                    shape = RoundedCornerShape(12.dp),
+                    color = BananaLeafSoft.copy(alpha = 0.5f),
+                    modifier = Modifier.weight(1f)
+                ) {
+                    Column(modifier = Modifier.padding(12.dp)) {
+                        Text("$rightLabel ($rightCount)", style = MaterialTheme.typography.bodyMedium, color = FilterCoffeeMuted)
+                        Text(
+                            rightAmount,
+                            style = MaterialTheme.typography.titleLarge.copy(fontFeatureSettings = "tnum"),
+                            fontWeight = FontWeight.Bold,
+                            color = FilterCoffee
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
+private fun formatRupeeDelta(deltaPaise: Long, suffix: String): String {
+    val prefix = if (deltaPaise >= 0) "+" else ""
+    return "$prefix${BusinessDayUtils.formatRupees(deltaPaise)} $suffix"
+}
+
+private fun formatIntDelta(delta: Int, suffix: String): String {
+    val prefix = if (delta >= 0) "+" else ""
+    return "$prefix$delta $suffix"
+}

@@ -1,0 +1,128 @@
+{
+  "entities": {
+    "RestaurantProfile": {
+      "title": "RestaurantProfile",
+      "description": "Owner and restaurant settings, language, business day end time, and UPI QR.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "description": "Authenticated Firebase UID" },
+        "ownerName": { "type": "string", "description": "Owner display name (1-60 chars)" },
+        "restaurantName": { "type": "string", "description": "Restaurant name (0-80 chars)" },
+        "mobileNumber": { "type": "string", "description": "10-digit Indian mobile number or empty" },
+        "language": { "type": "string", "enum": ["ENGLISH", "TANGLISH", "HINGLISH"] },
+        "businessDayEndMinutes": { "type": "integer", "description": "Minutes past midnight (0-1439)" },
+        "pendingBusinessDayEndMinutes": { "type": "integer", "description": "Next-day business day end time" },
+        "pendingBusinessDayEffectiveDate": { "type": "string", "description": "YYYY-MM-DD when pending end time applies" },
+        "setupCompleted": { "type": "boolean" },
+        "settingsPinHash": { "type": "string", "description": "SHA-256 hash of settings passcode" },
+        "upiQrBase64": { "type": "string", "description": "Compressed UPI QR image in Base64" },
+        "upiId": { "type": "string", "description": "Merchant UPI VPA for dynamic amount QR codes" },
+        "biometricEnabled": { "type": "boolean", "description": "Whether fingerprint unlock is enabled" },
+        "appLockEnabled": { "type": "boolean", "description": "Whether app lock is active on launch" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "userId", "ownerName", "restaurantName", "mobileNumber", "language",
+        "businessDayEndMinutes", "pendingBusinessDayEndMinutes",
+        "pendingBusinessDayEffectiveDate", "setupCompleted", "settingsPinHash",
+        "upiQrBase64", "createdAt", "updatedAt"
+      ]
+    },
+    "MenuCategory": {
+      "title": "MenuCategory",
+      "description": "Custom menu category created by the owner.",
+      "type": "object",
+      "properties": {
+        "name": { "type": "string" },
+        "sortOrder": { "type": "integer" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["name", "sortOrder", "createdAt", "updatedAt"]
+    },
+    "MenuItem": {
+      "title": "MenuItem",
+      "description": "Menu item with category, price in paise, active flag, archive flag, and optional 300px thumbnail.",
+      "type": "object",
+      "properties": {
+        "categoryId": { "type": "string" },
+        "name": { "type": "string" },
+        "pricePaise": { "type": "integer" },
+        "active": { "type": "boolean" },
+        "archived": { "type": "boolean" },
+        "photoBase64": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["categoryId", "name", "pricePaise", "active", "archived", "photoBase64", "createdAt", "updatedAt"]
+    },
+    "DiningTable": {
+      "title": "DiningTable",
+      "description": "Custom dining table with seat count and live occupied seat count.",
+      "type": "object",
+      "properties": {
+        "name": { "type": "string" },
+        "totalSeats": { "type": "integer" },
+        "occupiedSeats": { "type": "integer" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["name", "totalSeats", "occupiedSeats", "createdAt", "updatedAt"]
+    },
+    "RestaurantOrder": {
+      "title": "RestaurantOrder",
+      "description": "Dine-in or Takeaway order with line items, status, and payment metadata.",
+      "type": "object",
+      "properties": {
+        "requestId": { "type": "string" },
+        "orderType": { "type": "string", "enum": ["DINE_IN", "TAKEAWAY"] },
+        "status": { "type": "string", "enum": ["ORDERED", "COMPLETED", "CANCELLED"] },
+        "tableId": { "type": "string" },
+        "tableName": { "type": "string" },
+        "peopleCount": { "type": "integer" },
+        "takeawayCode": { "type": "string" },
+        "takeawayNumber": { "type": "integer" },
+        "customerName": { "type": "string" },
+        "businessDate": { "type": "string" },
+        "lines": { "type": "array" },
+        "totalPaise": { "type": "integer" },
+        "paymentMethod": { "type": "string", "enum": ["", "CASH", "UPI"] },
+        "amountReceivedPaise": { "type": "integer" },
+        "paymentRequestId": { "type": "string" },
+        "collected": { "type": "boolean" },
+        "paidAt": { "type": "string", "format": "date-time" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "requestId", "orderType", "status", "tableId", "tableName", "peopleCount",
+        "takeawayCode", "takeawayNumber", "customerName", "businessDate", "lines",
+        "totalPaise", "paymentMethod", "amountReceivedPaise", "paymentRequestId",
+        "collected", "createdAt", "updatedAt"
+      ]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": "RestaurantProfile",
+      "description": "Restaurant owner account profile and shop configuration."
+    },
+    "/users/{userId}/categories/{categoryId}": {
+      "schema": "MenuCategory",
+      "description": "Ordered list of menu categories."
+    },
+    "/users/{userId}/items/{itemId}": {
+      "schema": "MenuItem",
+      "description": "Menu items belonging to the restaurant."
+    },
+    "/users/{userId}/tables/{tableId}": {
+      "schema": "DiningTable",
+      "description": "Dining tables and seat occupancy."
+    },
+    "/users/{userId}/orders/{orderId}": {
+      "schema": "RestaurantOrder",
+      "description": "Dine-in and takeaway orders."
+    }
+  }
+}
