@@ -414,8 +414,14 @@ internal fun TablesSettingsPane(
                 contentType = { "table_row" }
             ) { table ->
                 val activeForTable = snapshot.activeOrders
-                    .filter { it.typeEnum == OrderType.DINE_IN && it.tableId == table.id }
-                val usedSeats = activeForTable.sumOf { it.peopleCount.toInt() }.coerceAtLeast(table.occupiedSeats.toInt())
+                    .filter { it.typeEnum == OrderType.DINE_IN }
+                    .mapNotNull { order ->
+                        val seats = order.effectiveAllocations()
+                            .filter { it.tableId == table.id }
+                            .sumOf { it.seatsCount.toInt() }
+                        if (seats > 0) seats else null
+                    }
+                val usedSeats = activeForTable.sum().coerceAtLeast(table.occupiedSeats.toInt())
                 Surface(
                     shape = MaterialTheme.shapes.medium,
                     color = SurfaceWhite,
@@ -452,8 +458,12 @@ internal fun TablesSettingsPane(
 
     editingTable?.let { tbl ->
         val usedSeats = snapshot.activeOrders
-            .filter { it.typeEnum == OrderType.DINE_IN && it.tableId == tbl.id }
-            .sumOf { it.peopleCount.toInt() }
+            .filter { it.typeEnum == OrderType.DINE_IN }
+            .sumOf { order ->
+                order.effectiveAllocations()
+                    .filter { it.tableId == tbl.id }
+                    .sumOf { it.seatsCount.toInt() }
+            }
             .coerceAtLeast(tbl.occupiedSeats.toInt())
         var editName by remember(tbl) { mutableStateOf(tbl.name) }
         var editSeats by remember(tbl) { mutableIntStateOf(tbl.totalSeats.toInt()) }

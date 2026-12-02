@@ -75,8 +75,9 @@ service cloud.firestore {
              data.orderType in ['DINE_IN', 'TAKEAWAY'] &&
              data.status in ['ORDERED', 'COMPLETED', 'CANCELLED'] &&
              data.tableId is string && data.tableId.size() <= 128 &&
-             data.tableName is string && data.tableName.size() <= 20 &&
-             data.peopleCount is int && data.peopleCount >= 0 && data.peopleCount <= 20 &&
+             data.tableName is string && data.tableName.size() <= 100 &&
+             data.peopleCount is int && data.peopleCount >= 0 && data.peopleCount <= 100 &&
+             (!('seatAllocations' in data) || (data.seatAllocations is list && data.seatAllocations.size() <= 20 && (data.seatAllocations.size() == 0 || data.seatAllocations[0] is map))) &&
              data.takeawayCode is string && data.takeawayCode.size() <= 40 &&
              data.takeawayNumber is int && data.takeawayNumber >= 0 && data.takeawayNumber <= 9999 &&
              data.customerName is string && data.customerName.size() <= 30 &&
@@ -201,9 +202,10 @@ service cloud.firestore {
                          ]) &&
                          incoming().keys().hasOnly([
                            'requestId', 'orderType', 'status', 'tableId', 'tableName', 'peopleCount',
-                           'takeawayCode', 'takeawayNumber', 'customerName', 'businessDate', 'lines',
-                           'totalPaise', 'paymentMethod', 'amountReceivedPaise', 'paymentRequestId',
-                           'collected', 'paidAt', 'createdAt', 'updatedAt'
+                           'seatAllocations', 'takeawayCode', 'takeawayNumber', 'customerName',
+                           'businessDate', 'lines', 'totalPaise', 'paymentMethod',
+                           'amountReceivedPaise', 'paymentRequestId', 'collected', 'paidAt',
+                           'createdAt', 'updatedAt'
                          ]) &&
                          isValidOrder(incoming());
 
@@ -217,6 +219,7 @@ service cloud.firestore {
                          isValidOrder(incoming()) && (
                            (incoming().status == 'ORDERED' && incoming().diff(existing()).affectedKeys().hasOnly(['lines', 'totalPaise', 'updatedAt'])) ||
                            (incoming().status == 'ORDERED' && incoming().orderType == 'DINE_IN' && incoming().diff(existing()).affectedKeys().hasOnly(['tableId', 'tableName', 'updatedAt'])) ||
+                           (incoming().status == 'ORDERED' && incoming().orderType == 'DINE_IN' && incoming().diff(existing()).affectedKeys().hasOnly(['tableId', 'tableName', 'peopleCount', 'seatAllocations', 'updatedAt'])) ||
                            (incoming().status == 'COMPLETED' && incoming().paymentMethod in ['CASH', 'UPI'] && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'paymentMethod', 'amountReceivedPaise', 'paymentRequestId', 'collected', 'paidAt', 'updatedAt'])) ||
                            (incoming().status == 'CANCELLED' && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt']))
                          );

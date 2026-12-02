@@ -3,6 +3,8 @@ package com.example.ui.orders
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -46,9 +48,11 @@ import com.example.data.model.OrderStatus
 import com.example.data.model.OrderType
 import com.example.data.model.PaymentMethod
 import com.example.data.model.RestaurantOrder
+import com.example.data.model.TableSeatAllocation
 import com.example.i18n.UiStrings
 import com.example.ui.MainViewModel
 import com.example.ui.RestaurantSnapshot
+import com.example.ui.components.MergeTablesDialog
 import com.example.ui.components.QuantityStepper
 import com.example.ui.theme.AppIcons
 import com.example.ui.theme.BananaLeaf
@@ -60,6 +64,7 @@ import com.example.ui.theme.Steel
 import com.example.ui.theme.SurfaceWhite
 import com.example.util.BusinessDayUtils
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun OrderDetailPane(
     order: RestaurantOrder,
@@ -82,6 +87,7 @@ fun OrderDetailPane(
 
     var showCancelDialog by remember { mutableStateOf(false) }
     var showAddItemsDialog by remember { mutableStateOf(false) }
+    var showMergeTablesDialog by remember { mutableStateOf(false) }
     var actionError by remember { mutableStateOf<String?>(null) }
 
     Column(modifier = Modifier.fillMaxSize()) {
@@ -137,8 +143,10 @@ fun OrderDetailPane(
                             text = headerTitle,
                             style = MaterialTheme.typography.titleLarge,
                             fontWeight = FontWeight.Bold,
-                            color = FilterCoffee
+                            color = FilterCoffee,
+                            modifier = Modifier.weight(1f)
                         )
+                        Spacer(Modifier.width(8.dp))
                         Surface(
                             shape = RoundedCornerShape(8.dp),
                             color = if (isActive) BananaLeafSoft else Steel
@@ -171,6 +179,29 @@ fun OrderDetailPane(
                         color = FilterCoffeeMuted
                     )
 
+                    if (!isTakeaway && order.isMergedTableOrder) {
+                        FlowRow(
+                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                            verticalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            order.effectiveAllocations().forEach { alloc ->
+                                Surface(
+                                    shape = RoundedCornerShape(6.dp),
+                                    color = BananaLeafSoft,
+                                    border = BorderStroke(1.dp, BananaLeaf.copy(alpha = 0.35f))
+                                ) {
+                                    Text(
+                                        text = "${alloc.tableName.ifBlank { alloc.tableId }} (${alloc.seatsCount})",
+                                        style = MaterialTheme.typography.labelMedium,
+                                        fontWeight = FontWeight.SemiBold,
+                                        color = BananaLeaf,
+                                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
+                                    )
+                                }
+                            }
+                        }
+                    }
+
                     if (!isActive) {
                         val paidMethodText = when (order.paymentEnum) {
                             PaymentMethod.CASH -> strings.paidViaCash
@@ -189,16 +220,41 @@ fun OrderDetailPane(
             }
 
             if (isActive) {
-                OutlinedButton(
-                    onClick = { showAddItemsDialog = true },
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(48.dp)
-                        .testTag("detail_add_items_button")
+                val hasAnyFreeSeats = !isTakeaway && snapshot.tables.any { snapshot.freeSeatsForTable(it) > 0 }
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    modifier = Modifier.fillMaxWidth()
                 ) {
-                    Icon(Icons.Rounded.Add, contentDescription = null)
-                    Spacer(Modifier.width(6.dp))
-                    Text(strings.addItems)
+                    OutlinedButton(
+                        onClick = { showAddItemsDialog = true },
+                        modifier = Modifier
+                            .weight(1f)
+                            .height(48.dp)
+                            .testTag("detail_add_items_button")
+                    ) {
+                        Icon(Icons.Rounded.Add, contentDescription = null)
+                        Spacer(Modifier.width(6.dp))
+                        Text(strings.addItems)
+                    }
+                    if (hasAnyFreeSeats) {
+                        OutlinedButton(
+                            onClick = { showMergeTablesDialog = true },
+                            border = BorderStroke(1.dp, BananaLeaf),
+                            modifier = Modifier
+                                .weight(1f)
+                                .height(48.dp)
+                                .testTag("detail_merge_table_button")
+                        ) {
+                            Icon(
+                                imageVector = AppIcons.TableRestaurant,
+                                contentDescription = null,
+                                tint = BananaLeaf,
+                                modifier = Modifier.size(18.dp)
+                            )
+                            Spacer(Modifier.width(6.dp))
+                            Text(strings.mergeTableButton, color = BananaLeaf)
+                        }
+                    }
                 }
             }
 
@@ -387,6 +443,35 @@ fun OrderDetailPane(
                 viewModel.updateOrderLines(order.id, merged) { res ->
                     res.onSuccess { showAddItemsDialog = false }
                     res.onFailure { actionError = it.localizedMessage }
+                }
+            }
+        )
+    }
+
+    if (showMergeTablesDialog && isActive && !isTakeaway) {
+        MergeTablesDialog(
+            tables = snapshot.tables,
+            freeSeatsForTable = { snapshot.freeSeatsForTable(it) },
+            baseAllocations = order.effectiveAllocations(),
+            initialExtraSeatsByTable = emptyMap(),
+            excludedTableIds = emptySet(),
+            strings = strings,
+            onDismiss = { showMergeTablesDialog = false },
+            onApply = { selectedMap ->
+                val additions = snapshot.tables.mapNotNull { tbl ->
+                    val count = selectedMap[tbl.id]?.size ?: 0
+                    if (count > 0) TableSeatAllocation(tbl.id, tbl.name, count.toLong()) else null
+                }
+                if (additions.isNotEmpty()) {
+                    viewModel.mergeSeatsIntoOrder(order, additions) { res ->
+                        res.onSuccess { showMergeTablesDialog = false }
+                        res.onFailure { err ->
+                            showMergeTablesDialog = false
+                            actionError = err.localizedMessage ?: strings.seatConflictMsg
+                        }
+                    }
+                } else {
+                    showMergeTablesDialog = false
                 }
             }
         )

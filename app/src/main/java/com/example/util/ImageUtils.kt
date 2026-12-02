@@ -71,6 +71,10 @@ object ImageUtils {
         }
     }
 
+    fun clearMemoryCache() {
+        bitmapCache.evictAll()
+    }
+
     suspend fun processSquareThumbnail(
         context: Context,
         uri: Uri,

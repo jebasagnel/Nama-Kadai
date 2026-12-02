@@ -1,5 +1,9 @@
 package com.example
 
+import android.content.SharedPreferences
+import com.example.data.firebase.AccountScopeTracker
+import com.example.data.firebase.SyncFreshnessPolicy
+import com.example.data.firebase.SyncTrigger
 import com.example.data.model.DiningTable
 import com.example.data.model.OrderLine
 import com.example.data.model.OrderStatus
@@ -7,6 +11,9 @@ import com.example.data.model.OrderType
 import com.example.data.model.PaymentMethod
 import com.example.data.model.RestaurantOrder
 import com.example.data.model.RestaurantProfile
+import com.example.data.model.TableSeatAllocation
+import com.example.data.model.buildCombinedTableName
+import com.example.data.model.mergeSeatAllocations
 import com.example.security.AuthSessionCoordinator
 import com.example.security.PinSecurity
 import com.example.security.SettingsSessionManager
@@ -227,5 +234,189 @@ class AuthAndSessionTest {
         assertEquals(2L, snapshot.nextTakeawayNumber("2026-12-01"))
         assertEquals("₹250", BusinessDayUtils.formatRupees(25000L))
         assertEquals(12550L, BusinessDayUtils.parseRupeesToPaise("125.50"))
+        assertFalse(snapshot.isProfileFromCache)
+        assertFalse(snapshot.hasPendingWrites)
+
+        val pendingSnapshot = snapshot.copy(isProfileFromCache = true, hasPendingWrites = true)
+        assertTrue(pendingSnapshot.isProfileFromCache)
+        assertTrue(pendingSnapshot.hasPendingWrites)
+    }
+
+    @Test
+    fun `ISOLATION-01 to ISOLATION-03 AccountScopeTracker preserves same-UID offline cache and resets cross-UID switches`() {
+        val prefs = InMemorySharedPreferences()
+        val tracker = AccountScopeTracker(prefs)
+
+        // Fresh install: no cache wipe needed before User A logs in
+        assertFalse(tracker.needsCacheResetForUser("uid-A"))
+        tracker.setLastActiveUid("uid-A")
+        assertEquals("uid-A", tracker.getLastActiveUid())
+
+        // Same User A reopens app (even offline): must keep local SQLite cache & pending queue
+        assertFalse(tracker.needsCacheResetForUser("uid-A"))
+
+        // If User B somehow enters without clean logout cache clear -> MUST reset cache first
+        assertTrue(tracker.needsCacheResetForUser("uid-B"))
+
+        // Clean logout clears lastActiveUid; subsequent User B login starts clean
+        tracker.setLastActiveUid(null)
+        assertEquals(null, tracker.getLastActiveUid())
+        assertFalse(tracker.needsCacheResetForUser("uid-B"))
+        tracker.setLastActiveUid("uid-B")
+        assertEquals("uid-B", tracker.getLastActiveUid())
+
+        // Logout with unsynced offline mutations triggers user confirmation guard
+        assertTrue(tracker.shouldWarnBeforeLogout(hasPendingWrites = true))
+        assertFalse(tracker.shouldWarnBeforeLogout(hasPendingWrites = false))
+    }
+
+    @Test
+    fun `SYNC-01 to SYNC-04 SyncFreshnessPolicy auto-verifies on open & reconnect while skipping redundant foreground resumes`() {
+        var nowMs = 10_000L
+        val policy = SyncFreshnessPolicy(clockMs = { nowMs }, cooldownMs = 5L * 60L * 1000L)
+
+        // App opens offline: skipped cleanly and stays dirty
+        assertFalse(policy.tryBegin(SyncTrigger.APP_OPEN, isOnline = false))
+
+        // App reconnects to internet -> triggers auto-sync
+        assertTrue(policy.tryBegin(SyncTrigger.NETWORK_RECONNECT, isOnline = true))
+        // Concurrent resume while in-flight is skipped
+        assertFalse(policy.tryBegin(SyncTrigger.FOREGROUND_RESUME, isOnline = true))
+        policy.finish(success = true)
+
+        // Rapid background/foreground resume within cooldown when already synced -> skipped (no redundant call)
+        nowMs += 30_000L
+        assertFalse(policy.tryBegin(SyncTrigger.FOREGROUND_RESUME, isOnline = true, hasLocalPendingOrCached = false))
+
+        // Pending offline writes or cached-only profile still forces verification when online
+        assertTrue(policy.tryBegin(SyncTrigger.FOREGROUND_RESUME, isOnline = true, hasLocalPendingOrCached = true))
+        policy.finish(success = true)
+
+        // After 5-minute cooldown expires, foreground resume refreshes automatically
+        nowMs += 5L * 60L * 1000L
+        assertTrue(policy.tryBegin(SyncTrigger.FOREGROUND_RESUME, isOnline = true))
+        policy.finish(success = true)
+
+        // Manual fallback button always runs even immediately after a successful sync
+        assertTrue(policy.tryBegin(SyncTrigger.MANUAL, isOnline = true))
+        policy.finish(success = true)
+    }
+
+    @Test
+    fun `MERGE-01 merged table allocations track per-table occupied seats and keep legacy single-table orders compatible`() {
+        val t1 = DiningTable(id = "t1", name = "Table 1", totalSeats = 3, occupiedSeats = 0)
+        val t3 = DiningTable(id = "t3", name = "Table 3", totalSeats = 4, occupiedSeats = 0)
+        val t4 = DiningTable(id = "t4", name = "Table 4", totalSeats = 4, occupiedSeats = 0)
+
+        val mergedAllocs = mergeSeatAllocations(
+            listOf(
+                TableSeatAllocation("t1", "Table 1", 3L),
+                TableSeatAllocation("t3", "Table 3", 2L),
+                TableSeatAllocation("t4", "Table 4", 1L),
+                TableSeatAllocation("t4", "Table 4", 0L)
+            )
+        )
+        assertEquals(3, mergedAllocs.size)
+        assertEquals("Table 1 + Table 3 + Table 4", buildCombinedTableName(mergedAllocs))
+
+        val mergedOrder = RestaurantOrder(
+            id = "ord_merged",
+            orderType = OrderType.DINE_IN.name,
+            status = OrderStatus.ORDERED.name,
+            tableId = "t1",
+            tableName = buildCombinedTableName(mergedAllocs),
+            peopleCount = 6L,
+            seatAllocations = mergedAllocs,
+            businessDate = "2026-12-01"
+        )
+        assertTrue(mergedOrder.isMergedTableOrder)
+        assertEquals("Table 1 (3) + Table 3 (2) + Table 4 (1)", mergedOrder.formattedTableDisplay())
+
+        // Legacy single-table order without seatAllocations falls back seamlessly
+        val legacySingle = RestaurantOrder(
+            id = "ord_legacy",
+            orderType = OrderType.DINE_IN.name,
+            status = OrderStatus.ORDERED.name,
+            tableId = "t4",
+            tableName = "Table 4",
+            peopleCount = 1L,
+            businessDate = "2026-12-01"
+        )
+        assertFalse(legacySingle.isMergedTableOrder)
+        assertEquals(1, legacySingle.effectiveAllocations().size)
+        assertEquals(1L, legacySingle.effectiveAllocations().first().seatsCount)
+
+        val snapshot = RestaurantSnapshot(
+            profile = RestaurantProfile(userId = "u1", ownerName = "Owner", restaurantName = "Cafe"),
+            categories = emptyList(),
+            items = emptyList(),
+            tables = listOf(t1, t3, t4),
+            orders = listOf(mergedOrder, legacySingle)
+        )
+
+        assertEquals(11, snapshot.totalSeats)
+        assertEquals(7, snapshot.occupiedSeats)
+        assertEquals(4, snapshot.freeSeats)
+        assertEquals(0, snapshot.freeSeatsForTable(t1)) // 3 total - 3 merged
+        assertEquals(2, snapshot.freeSeatsForTable(t3)) // 4 total - 2 merged
+        assertEquals(2, snapshot.freeSeatsForTable(t4)) // 4 total - (1 merged + 1 legacy)
+        assertEquals(2, snapshot.activeOrderLabelsForTable("t4").size)
+        assertEquals(emptyMap<String, Int>(), snapshot.activeOrderLabelsForTable("t1"))
+    }
+
+    private class InMemorySharedPreferences : SharedPreferences {
+        private val map = linkedMapOf<String, Any?>()
+
+        override fun getAll(): MutableMap<String, *> = map.toMutableMap()
+        override fun getString(key: String?, defValue: String?): String? =
+            (map[key] as? String) ?: defValue
+        override fun getStringSet(key: String?, defValues: MutableSet<String>?): MutableSet<String>? = defValues
+        override fun getInt(key: String?, defValue: Int): Int = (map[key] as? Int) ?: defValue
+        override fun getLong(key: String?, defValue: Long): Long = (map[key] as? Long) ?: defValue
+        override fun getFloat(key: String?, defValue: Float): Float = (map[key] as? Float) ?: defValue
+        override fun getBoolean(key: String?, defValue: Boolean): Boolean = (map[key] as? Boolean) ?: defValue
+        override fun contains(key: String?): Boolean = map.containsKey(key)
+
+        override fun edit(): SharedPreferences.Editor = object : SharedPreferences.Editor {
+            private val pending = linkedMapOf<String, Any?>()
+            private val removals = mutableSetOf<String>()
+            private var clearAll = false
+
+            override fun putString(key: String?, value: String?) = apply {
+                if (key != null) {
+                    removals.remove(key)
+                    pending[key] = value
+                }
+            }
+
+            override fun putStringSet(key: String?, values: MutableSet<String>?) = this
+            override fun putInt(key: String?, value: Int) = this
+            override fun putLong(key: String?, value: Long) = this
+            override fun putFloat(key: String?, value: Float) = this
+            override fun putBoolean(key: String?, value: Boolean) = this
+
+            override fun remove(key: String?) = apply {
+                if (key != null) {
+                    pending.remove(key)
+                    removals.add(key)
+                }
+            }
+
+            override fun clear() = apply { clearAll = true }
+
+            override fun commit(): Boolean {
+                apply()
+                return true
+            }
+
+            override fun apply() {
+                if (clearAll) map.clear()
+                removals.forEach { map.remove(it) }
+                map.putAll(pending)
+            }
+        }
+
+        override fun registerOnSharedPreferenceChangeListener(listener: SharedPreferences.OnSharedPreferenceChangeListener?) = Unit
+        override fun unregisterOnSharedPreferenceChangeListener(listener: SharedPreferences.OnSharedPreferenceChangeListener?) = Unit
     }
 }

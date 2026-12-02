@@ -238,3 +238,40 @@ test("Orders enforce Ordered -> Completed/Cancelled terminal lock and allowliste
     })
   );
 });
+
+test("Merged-table dine-in orders support multi-table seatAllocations and mid-order seat merge", async () => {
+  const aliceDb = testEnv.authenticatedContext(ALICE_UID).firestore();
+  const now = new Date(Date.now() - 5000);
+
+  const mergedOrder = {
+    ...validOrder(now),
+    requestId: "req_merged_1",
+    tableId: "table_1",
+    tableName: "Table 1 + Table 3 + Table 4",
+    peopleCount: 6,
+    seatAllocations: [
+      { tableId: "table_1", tableName: "Table 1", seatsCount: 3 },
+      { tableId: "table_3", tableName: "Table 3", seatsCount: 2 },
+      { tableId: "table_4", tableName: "Table 4", seatsCount: 1 },
+    ],
+  };
+
+  await assertSucceeds(
+    aliceDb.collection("users").doc(ALICE_UID).collection("orders").doc("order_merged_1").set(mergedOrder)
+  );
+
+  // Mid-order merge adding another table while ORDERED
+  await assertSucceeds(
+    aliceDb.collection("users").doc(ALICE_UID).collection("orders").doc("order_merged_1").update({
+      tableId: "table_1",
+      tableName: "Table 1 + Table 3 + Table 4 + Table 5",
+      peopleCount: 8,
+      seatAllocations: [
+        ...mergedOrder.seatAllocations,
+        { tableId: "table_5", tableName: "Table 5", seatsCount: 2 },
+      ],
+      updatedAt: new Date(Date.now() - 1000),
+    })
+  );
+});
+

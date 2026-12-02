@@ -2,6 +2,8 @@ package com.example.ui
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.example.data.firebase.SyncFreshnessPolicy
+import com.example.data.firebase.SyncTrigger
 import com.example.data.model.AppLanguage
 import com.example.data.model.CategorySalesStat
 import com.example.data.model.DailyAnalytics
@@ -16,6 +18,11 @@ import com.example.data.model.OrderType
 import com.example.data.model.PaymentMethod
 import com.example.data.model.RestaurantOrder
 import com.example.data.model.RestaurantProfile
+import com.example.data.model.TableSeatAllocation
+import com.example.data.model.buildCombinedTableName
+import com.example.data.model.mergeSeatAllocations
+import com.example.data.repository.ObservedCollection
+import com.example.data.repository.ObservedProfile
 import com.example.data.repository.RestaurantRepository
 import com.example.data.repository.SeatConflictException
 import com.example.security.AppSettingsSessionManager
@@ -23,16 +30,23 @@ import com.example.security.PinSecurity
 import com.example.security.SettingsSessionManager
 import com.example.util.BusinessDayUtils
 import com.example.util.ConnectivityObserver
+import com.google.firebase.Firebase
 import com.google.firebase.Timestamp
+import com.google.firebase.auth.auth
 import com.google.firebase.firestore.FirebaseFirestoreException
 import java.util.UUID
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.flatMapLatest
+import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 
@@ -47,7 +61,9 @@ data class RestaurantSnapshot(
     val categories: List<MenuCategory>,
     val items: List<MenuItem>,
     val tables: List<DiningTable>,
-    val orders: List<RestaurantOrder>
+    val orders: List<RestaurantOrder>,
+    val isProfileFromCache: Boolean = false,
+    val hasPendingWrites: Boolean = false
 ) {
     val activeOrders: List<RestaurantOrder>
         get() = orders.filter { it.statusEnum == OrderStatus.ORDERED }
@@ -69,15 +85,22 @@ data class RestaurantSnapshot(
 
     fun freeSeatsForTable(table: DiningTable): Int {
         val activeForTable = activeOrders
-            .filter { it.typeEnum == OrderType.DINE_IN && it.tableId == table.id }
-            .sumOf { it.peopleCount.toInt() }
+            .filter { it.typeEnum == OrderType.DINE_IN }
+            .sumOf { order ->
+                order.effectiveAllocations()
+                    .filter { it.tableId == table.id }
+                    .sumOf { it.seatsCount.toInt() }
+            }
         val used = maxOf(activeForTable, table.occupiedSeats.toInt())
         return (table.totalSeats.toInt() - used).coerceAtLeast(0)
     }
 
     fun activeOrderLabelsForTable(tableId: String): Map<String, Int> {
         val tableOrders = activeOrders
-            .filter { it.typeEnum == OrderType.DINE_IN && it.tableId == tableId }
+            .filter { order ->
+                order.typeEnum == OrderType.DINE_IN &&
+                    order.effectiveAllocations().any { it.tableId == tableId }
+            }
             .sortedBy { it.createdAt ?: Timestamp(0, 0) }
         if (tableOrders.size <= 1) return emptyMap()
         return tableOrders.mapIndexed { idx, order -> order.id to (idx + 1) }.toMap()
@@ -102,18 +125,31 @@ class MainViewModel(
     private val repository: RestaurantRepository,
     connectivityObserver: ConnectivityObserver,
     private val currentUserId: String,
-    private val settingsSessionManager: SettingsSessionManager = AppSettingsSessionManager
+    private val settingsSessionManager: SettingsSessionManager = AppSettingsSessionManager,
+    private val syncPolicy: SyncFreshnessPolicy = SyncFreshnessPolicy()
 ) : ViewModel() {
 
+    private val _sessionActive = MutableStateFlow(true)
     private val _retryTrigger = MutableStateFlow(0)
     private val _isSettingsUnlocked = MutableStateFlow(settingsSessionManager.isAuthorized(currentUserId))
     val isSettingsUnlocked: StateFlow<Boolean> = _isSettingsUnlocked.asStateFlow()
+
+    private val _isCloudSyncing = MutableStateFlow(false)
+    val isCloudSyncing: StateFlow<Boolean> = _isCloudSyncing.asStateFlow()
+
+    private val _lastCloudVerifiedAtMs = MutableStateFlow<Long?>(null)
+    val lastCloudVerifiedAtMs: StateFlow<Long?> = _lastCloudVerifiedAtMs.asStateFlow()
 
     private val _localLanguageOverride = MutableStateFlow<AppLanguage?>(null)
     val localLanguageOverride: StateFlow<AppLanguage?> = _localLanguageOverride.asStateFlow()
 
     private val _seatConflictOrder = MutableStateFlow<RestaurantOrder?>(null)
     val seatConflictOrder: StateFlow<RestaurantOrder?> = _seatConflictOrder.asStateFlow()
+
+    private var activeSyncJob: Job? = null
+    private var lastObservedOnline: Boolean? = null
+
+    val backgroundSyncErrors: SharedFlow<String> = repository.backgroundSyncErrors
 
     val isOnline: StateFlow<Boolean> = connectivityObserver.observeIsOnline()
         .stateIn(
@@ -122,49 +158,101 @@ class MainViewModel(
             initialValue = connectivityObserver.isCurrentlyOnline()
         )
 
-    val uiState: StateFlow<AppUiState<RestaurantSnapshot>> = combine(
-        repository.observeProfile(currentUserId),
-        repository.observeCategories(currentUserId),
-        repository.observeItems(currentUserId),
-        repository.observeTables(currentUserId),
-        repository.observeOrders(currentUserId),
-        _retryTrigger
-    ) { values ->
-        val profile = values[0] as RestaurantProfile?
-        @Suppress("UNCHECKED_CAST")
-        val categories = values[1] as List<MenuCategory>
-        @Suppress("UNCHECKED_CAST")
-        val items = values[2] as List<MenuItem>
-        @Suppress("UNCHECKED_CAST")
-        val tables = values[3] as List<DiningTable>
-        @Suppress("UNCHECKED_CAST")
-        val orders = values[4] as List<RestaurantOrder>
-        AppUiState.Success(
-            RestaurantSnapshot(
-                profile = profile,
-                categories = categories,
-                items = items,
-                tables = tables,
-                orders = orders
+    @OptIn(ExperimentalCoroutinesApi::class)
+    val uiState: StateFlow<AppUiState<RestaurantSnapshot>> =
+        combine(_sessionActive, _retryTrigger) { active, retryCount -> active to retryCount }
+            .flatMapLatest { (active, _) ->
+                if (!active) {
+                    flowOf(AppUiState.Loading)
+                } else {
+                    combine(
+                        repository.observeProfile(currentUserId),
+                        repository.observeCategories(currentUserId),
+                        repository.observeItems(currentUserId),
+                        repository.observeTables(currentUserId),
+                        repository.observeOrders(currentUserId)
+                    ) { obsProfile, obsCats, obsItems, obsTables, obsOrders ->
+                        val pending = obsProfile.hasPendingWrites ||
+                            obsCats.hasPendingWrites ||
+                            obsItems.hasPendingWrites ||
+                            obsTables.hasPendingWrites ||
+                            obsOrders.hasPendingWrites
+                        AppUiState.Success(
+                            RestaurantSnapshot(
+                                profile = obsProfile.profile,
+                                categories = obsCats.items,
+                                items = obsItems.items,
+                                tables = obsTables.items,
+                                orders = obsOrders.items,
+                                isProfileFromCache = obsProfile.isFromCache,
+                                hasPendingWrites = pending
+                            )
+                        ) as AppUiState<RestaurantSnapshot>
+                    }.catch { error ->
+                        val firestoreError = generateSequence(error) { it.cause }
+                            .filterIsInstance<FirebaseFirestoreException>()
+                            .firstOrNull()
+                        if (firestoreError == null && error is CancellationException) throw error
+                        val rootError = firestoreError ?: error
+                        emit(AppUiState.Error(rootError.localizedMessage ?: "Failed to load restaurant data"))
+                    }
+                }
+            }
+            .stateIn(
+                scope = viewModelScope,
+                started = SharingStarted.WhileSubscribed(5000L),
+                initialValue = AppUiState.Loading
             )
-        ) as AppUiState<RestaurantSnapshot>
-    }
-        .catch { error ->
-            val firestoreError = generateSequence(error) { it.cause }
-                .filterIsInstance<FirebaseFirestoreException>()
-                .firstOrNull()
-            if (firestoreError == null && error is CancellationException) throw error
-            val rootError = firestoreError ?: error
-            emit(AppUiState.Error(rootError.localizedMessage ?: "Failed to load restaurant data"))
+
+    init {
+        viewModelScope.launch {
+            isOnline.collect { online ->
+                val prev = lastObservedOnline
+                lastObservedOnline = online
+                if (!online) {
+                    syncPolicy.markDirty()
+                } else if (prev == false && _sessionActive.value) {
+                    if (uiState.value is AppUiState.Error) {
+                        retry()
+                    }
+                    triggerSyncAndAuthRefresh(SyncTrigger.NETWORK_RECONNECT)
+                }
+            }
         }
-        .stateIn(
-            scope = viewModelScope,
-            started = SharingStarted.WhileSubscribed(5000L),
-            initialValue = AppUiState.Loading
-        )
+        viewModelScope.launch {
+            uiState.collect { state ->
+                if (state is AppUiState.Success) {
+                    val data = state.data
+                    if (!isOnline.value && (data.hasPendingWrites || data.isProfileFromCache)) {
+                        syncPolicy.markDirty()
+                    }
+                } else if (state is AppUiState.Error) {
+                    syncPolicy.markDirty()
+                }
+            }
+        }
+    }
 
     fun retry() {
+        _sessionActive.value = true
         _retryTrigger.value += 1
+        triggerSyncAndAuthRefresh(SyncTrigger.APP_OPEN)
+    }
+
+    fun onSessionStarted() {
+        refreshSettingsAuthState()
+        if (!_sessionActive.value) {
+            _sessionActive.value = true
+            _retryTrigger.value += 1
+        }
+        triggerSyncAndAuthRefresh(SyncTrigger.APP_OPEN)
+    }
+
+    fun onAppForegrounded() {
+        refreshSettingsAuthState()
+        if (_sessionActive.value) {
+            triggerSyncAndAuthRefresh(SyncTrigger.FOREGROUND_RESUME)
+        }
     }
 
     fun unlockSettings() {
@@ -193,13 +281,19 @@ class MainViewModel(
         if (matches && PinSecurity.needsUpgrade(storedHash)) {
             val upgradedHash = PinSecurity.hashPin(pin)
             viewModelScope.launch {
-                repository.patchProfile(mapOf("settingsPinHash" to upgradedHash))
+                repository.patchProfile(mapOf("settingsPinHash" to upgradedHash), isOnline = isOnline.value)
             }
         }
         return matches
     }
 
     fun onUserLoggedOut() {
+        _sessionActive.value = false
+        activeSyncJob?.cancel()
+        activeSyncJob = null
+        syncPolicy.reset()
+        _isCloudSyncing.value = false
+        _lastCloudVerifiedAtMs.value = null
         settingsSessionManager.invalidate()
         _isSettingsUnlocked.value = false
         _localLanguageOverride.value = null
@@ -207,6 +301,9 @@ class MainViewModel(
     }
 
     override fun onCleared() {
+        _sessionActive.value = false
+        activeSyncJob?.cancel()
+        syncPolicy.reset()
         settingsSessionManager.invalidate()
         super.onCleared()
     }
@@ -226,7 +323,7 @@ class MainViewModel(
             return
         }
         viewModelScope.launch {
-            onDone(repository.patchProfile(mapOf("language" to language.name)))
+            onDone(repository.patchProfile(mapOf("language" to language.name), isOnline = isOnline.value))
         }
     }
 
@@ -255,7 +352,8 @@ class MainViewModel(
                 settingsPinHash = settingsPinHash.ifBlank { existing?.settingsPinHash.orEmpty() },
                 upiQrBase64 = existing?.upiQrBase64.orEmpty(),
                 upiId = upiId,
-                biometricEnabled = existing?.biometricEnabled ?: true
+                biometricEnabled = existing?.biometricEnabled ?: true,
+                isOnline = isOnline.value
             )
             onResult(result)
         }
@@ -268,7 +366,8 @@ class MainViewModel(
                     mapOf(
                         "ownerName" to ownerName.trim().take(60),
                         "restaurantName" to restaurantName.trim().take(80)
-                    )
+                    ),
+                    isOnline = isOnline.value
                 )
             )
         }
@@ -276,7 +375,7 @@ class MainViewModel(
 
     fun updateSettingsPasscode(newPinHash: String, onResult: (Result<Unit>) -> Unit) {
         viewModelScope.launch {
-            onResult(repository.patchProfile(mapOf("settingsPinHash" to newPinHash)))
+            onResult(repository.patchProfile(mapOf("settingsPinHash" to newPinHash), isOnline = isOnline.value))
         }
     }
 
@@ -285,7 +384,7 @@ class MainViewModel(
         onResult: (Result<Unit>) -> Unit
     ) {
         viewModelScope.launch {
-            onResult(repository.patchProfile(mapOf("biometricEnabled" to biometricEnabled)))
+            onResult(repository.patchProfile(mapOf("biometricEnabled" to biometricEnabled), isOnline = isOnline.value))
         }
     }
 
@@ -297,7 +396,8 @@ class MainViewModel(
                     mapOf(
                         "pendingBusinessDayEndMinutes" to endMinutes.coerceIn(0L, 1439L),
                         "pendingBusinessDayEffectiveDate" to tomorrow
-                    )
+                    ),
+                    isOnline = isOnline.value
                 )
             )
         }
@@ -305,21 +405,73 @@ class MainViewModel(
 
     fun updateUpiQr(qrBase64: String, onResult: (Result<Unit>) -> Unit) {
         viewModelScope.launch {
-            onResult(repository.patchProfile(mapOf("upiQrBase64" to qrBase64)))
+            onResult(repository.patchProfile(mapOf("upiQrBase64" to qrBase64), isOnline = isOnline.value))
         }
     }
 
     fun updateUpiId(upiId: String, onResult: (Result<Unit>) -> Unit) {
         viewModelScope.launch {
-            onResult(repository.patchProfile(mapOf("upiId" to upiId.trim().take(100))))
+            onResult(repository.patchProfile(mapOf("upiId" to upiId.trim().take(100)), isOnline = isOnline.value))
         }
     }
 
     fun verifyCloudSync(onResult: (Result<Unit>) -> Unit) {
-        viewModelScope.launch {
-            onResult(repository.verifyCloudSync())
+        triggerSyncAndAuthRefresh(SyncTrigger.MANUAL, onResult)
+    }
+
+    private fun triggerSyncAndAuthRefresh(
+        trigger: SyncTrigger,
+        onResult: ((Result<Unit>) -> Unit)? = null
+    ) {
+        if (!_sessionActive.value) {
+            onResult?.invoke(Result.failure(IllegalStateException("Session inactive")))
+            return
+        }
+        val snap = (uiState.value as? AppUiState.Success)?.data
+        val hasPendingOrCached = snap?.let { it.hasPendingWrites || it.isProfileFromCache } ?: false
+
+        if (!syncPolicy.tryBegin(trigger, isOnline = isOnline.value, hasLocalPendingOrCached = hasPendingOrCached)) {
+            if (trigger == SyncTrigger.MANUAL) {
+                val existingJob = activeSyncJob
+                if (existingJob?.isActive == true) {
+                    viewModelScope.launch {
+                        existingJob.join()
+                        triggerSyncAndAuthRefresh(SyncTrigger.MANUAL, onResult)
+                    }
+                } else {
+                    onResult?.invoke(Result.success(Unit))
+                }
+            }
+            return
+        }
+
+        activeSyncJob = viewModelScope.launch {
+            _isCloudSyncing.value = true
+            var success = false
+            try {
+                val forceToken = trigger == SyncTrigger.NETWORK_RECONNECT || trigger == SyncTrigger.MANUAL
+                val authRes = repository.refreshAuthSession(forceTokenRefresh = forceToken)
+                if (authRes.isFailure && Firebase.auth.currentUser == null) {
+                    onResult?.invoke(authRes)
+                    return@launch
+                }
+                val syncRes = repository.verifyCloudSync()
+                success = syncRes.isSuccess
+                if (success) {
+                    _lastCloudVerifiedAtMs.value = System.currentTimeMillis()
+                    if (snap != null && snap.profile == null && snap.isProfileFromCache) {
+                        _retryTrigger.value += 1
+                    }
+                }
+                onResult?.invoke(syncRes)
+            } finally {
+                syncPolicy.finish(success)
+                _isCloudSyncing.value = false
+            }
         }
     }
+
+    suspend fun flushPendingWrites(): Result<Unit> = repository.flushPendingWrites()
 
     fun finishGuidedSetup(
         existing: RestaurantProfile?,
@@ -340,36 +492,37 @@ class MainViewModel(
                         pendingBusinessDayEffectiveDate = "",
                         setupCompleted = true,
                         settingsPinHash = "",
-                        upiQrBase64 = ""
+                        upiQrBase64 = "",
+                        isOnline = isOnline.value
                     )
                 )
             } else {
-                onResult(repository.patchProfile(mapOf("setupCompleted" to true)))
+                onResult(repository.patchProfile(mapOf("setupCompleted" to true), isOnline = isOnline.value))
             }
         }
     }
 
     fun addCategory(name: String, nextSortOrder: Long, onResult: (Result<String>) -> Unit) {
         viewModelScope.launch {
-            onResult(repository.addCategory(name, nextSortOrder))
+            onResult(repository.addCategory(name, nextSortOrder, isOnline = isOnline.value))
         }
     }
 
     fun renameCategory(categoryId: String, name: String, sortOrder: Long, onResult: (Result<Unit>) -> Unit) {
         viewModelScope.launch {
-            onResult(repository.updateCategory(categoryId, name, sortOrder))
+            onResult(repository.updateCategory(categoryId, name, sortOrder, isOnline = isOnline.value))
         }
     }
 
     fun reorderCategories(orderedIds: List<String>, onResult: (Result<Unit>) -> Unit = {}) {
         viewModelScope.launch {
-            onResult(repository.reorderCategories(orderedIds))
+            onResult(repository.reorderCategories(orderedIds, isOnline = isOnline.value))
         }
     }
 
     fun deleteCategory(categoryId: String, onResult: (Result<Unit>) -> Unit) {
         viewModelScope.launch {
-            onResult(repository.deleteCategory(categoryId))
+            onResult(repository.deleteCategory(categoryId, isOnline = isOnline.value))
         }
     }
 
@@ -383,31 +536,31 @@ class MainViewModel(
         onResult: (Result<Unit>) -> Unit
     ) {
         viewModelScope.launch {
-            onResult(repository.saveItem(itemId, categoryId, name, pricePaise, active, photoBase64))
+            onResult(repository.saveItem(itemId, categoryId, name, pricePaise, active, photoBase64, isOnline = isOnline.value))
         }
     }
 
     fun toggleItemActive(itemId: String, active: Boolean) {
         viewModelScope.launch {
-            repository.toggleItemActive(itemId, active)
+            repository.toggleItemActive(itemId, active, isOnline = isOnline.value)
         }
     }
 
     fun archiveItem(itemId: String, onResult: (Result<Unit>) -> Unit) {
         viewModelScope.launch {
-            onResult(repository.archiveItem(itemId))
+            onResult(repository.archiveItem(itemId, isOnline = isOnline.value))
         }
     }
 
     fun saveTable(tableId: String?, name: String, totalSeats: Long, onResult: (Result<Unit>) -> Unit) {
         viewModelScope.launch {
-            onResult(repository.saveTable(tableId, name, totalSeats))
+            onResult(repository.saveTable(tableId, name, totalSeats, isOnline = isOnline.value))
         }
     }
 
     fun deleteTable(tableId: String, onResult: (Result<Unit>) -> Unit) {
         viewModelScope.launch {
-            onResult(repository.deleteTable(tableId))
+            onResult(repository.deleteTable(tableId, isOnline = isOnline.value))
         }
     }
 
@@ -418,6 +571,7 @@ class MainViewModel(
         peopleCount: Int,
         customerName: String,
         lines: List<OrderLine>,
+        mergedAllocations: List<TableSeatAllocation> = emptyList(),
         onSuccess: () -> Unit,
         onSeatConflict: (RestaurantOrder) -> Unit,
         onError: (String) -> Unit
@@ -437,14 +591,36 @@ class MainViewModel(
             } else {
                 ""
             }
+            val combinedAllocations = if (orderType == OrderType.DINE_IN) {
+                val primary = if (table != null && peopleCount > 0) {
+                    listOf(TableSeatAllocation(table.id, table.name, peopleCount.toLong()))
+                } else {
+                    emptyList()
+                }
+                mergeSeatAllocations(primary + mergedAllocations)
+            } else {
+                emptyList()
+            }
+            val effectivePeopleCount = if (orderType == OrderType.DINE_IN) {
+                combinedAllocations.sumOf { it.seatsCount }
+            } else {
+                0L
+            }
+            val primaryAlloc = combinedAllocations.firstOrNull()
+            val combinedTableName = if (orderType == OrderType.DINE_IN) {
+                buildCombinedTableName(combinedAllocations).ifBlank { table?.name.orEmpty() }
+            } else {
+                ""
+            }
             val order = RestaurantOrder(
                 id = requestId,
                 requestId = requestId,
                 orderType = orderType.name,
                 status = OrderStatus.ORDERED.name,
-                tableId = table?.id.orEmpty(),
-                tableName = table?.name.orEmpty(),
-                peopleCount = if (orderType == OrderType.DINE_IN) peopleCount.toLong() else 0L,
+                tableId = primaryAlloc?.tableId ?: table?.id.orEmpty(),
+                tableName = combinedTableName,
+                peopleCount = effectivePeopleCount,
+                seatAllocations = if (combinedAllocations.size > 1) combinedAllocations else emptyList(),
                 takeawayCode = takeawayCode,
                 takeawayNumber = takeawayNum,
                 customerName = customerName.trim().take(30),
@@ -477,7 +653,8 @@ class MainViewModel(
         viewModelScope.launch {
             val updatedOrder = pendingOrder.copy(
                 tableId = newTable.id,
-                tableName = newTable.name
+                tableName = newTable.name,
+                seatAllocations = emptyList()
             )
             val result = repository.createOrder(updatedOrder, isOnline = isOnline.value)
             result.fold(
@@ -496,9 +673,19 @@ class MainViewModel(
         }
     }
 
+    fun mergeSeatsIntoOrder(
+        order: RestaurantOrder,
+        additions: List<TableSeatAllocation>,
+        onResult: (Result<Unit>) -> Unit
+    ) {
+        viewModelScope.launch {
+            onResult(repository.mergeSeatsIntoOrder(order, additions, isOnline = isOnline.value))
+        }
+    }
+
     fun updateOrderLines(orderId: String, lines: List<OrderLine>, onResult: (Result<Unit>) -> Unit) {
         viewModelScope.launch {
-            onResult(repository.updateOrderLines(orderId, lines))
+            onResult(repository.updateOrderLines(orderId, lines, isOnline = isOnline.value))
         }
     }
 

@@ -26,6 +26,10 @@ class ExampleRobolectricTest {
             assertFalse(strings.showSalesDesc.isBlank())
             assertFalse(strings.hideSalesDesc.isBlank())
             assertTrue(strings.salesHiddenMask.contains("₹"))
+            assertFalse(strings.syncingChangesLabel.isBlank())
+            assertFalse(strings.unsyncedLogoutTitle.isBlank())
+            assertFalse(strings.syncAndLogOut.isBlank())
+            assertFalse(strings.discardAndLogOut.isBlank())
         }
     }
 }

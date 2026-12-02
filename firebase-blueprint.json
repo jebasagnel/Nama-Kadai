@@ -80,6 +80,7 @@
         "tableId": { "type": "string" },
         "tableName": { "type": "string" },
         "peopleCount": { "type": "integer" },
+        "seatAllocations": { "type": "array", "description": "Per-table seat breakdown when multiple tables are merged into one bill" },
         "takeawayCode": { "type": "string" },
         "takeawayNumber": { "type": "integer" },
         "customerName": { "type": "string" },

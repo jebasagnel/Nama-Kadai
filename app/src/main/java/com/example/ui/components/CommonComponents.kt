@@ -20,9 +20,12 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.relocation.BringIntoViewRequester
 import androidx.compose.foundation.relocation.bringIntoViewRequester
@@ -52,6 +55,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
@@ -81,6 +85,7 @@ import com.example.data.model.MenuCategory
 import com.example.data.model.MenuItem
 import com.example.data.model.OrderType
 import com.example.data.model.RestaurantOrder
+import com.example.data.model.TableSeatAllocation
 import com.example.i18n.UiStrings
 import com.example.ui.theme.BananaLeaf
 import com.example.ui.theme.BananaLeafSoft
@@ -152,7 +157,9 @@ fun ErrorStateView(
     message: String,
     retryLabel: String,
     onRetry: () -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    secondaryLabel: String? = null,
+    onSecondary: (() -> Unit)? = null
 ) {
     Surface(
         shape = MaterialTheme.shapes.large,
@@ -185,6 +192,16 @@ fun ErrorStateView(
             ) {
                 Text(retryLabel)
             }
+            if (secondaryLabel != null && onSecondary != null) {
+                OutlinedButton(
+                    onClick = onSecondary,
+                    colors = ButtonDefaults.outlinedButtonColors(contentColor = Chilli),
+                    border = BorderStroke(1.dp, Chilli.copy(alpha = 0.6f)),
+                    modifier = Modifier.testTag("error_logout_button")
+                ) {
+                    Text(secondaryLabel)
+                }
+            }
         }
     }
 }
@@ -197,15 +214,17 @@ fun TableSeatCard(
     selected: Boolean,
     strings: UiStrings,
     onClick: (() -> Unit)?,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    mergedSelectedSeats: Int = 0
 ) {
     val isFull = freeSeats <= 0
     val totalSeats = table.totalSeats.toInt().coerceAtLeast(1)
     val takenSeats = (totalSeats - freeSeats).coerceIn(0, totalSeats)
+    val isHighlighted = selected || mergedSelectedSeats > 0
 
     val borderColor by animateColorAsState(
         targetValue = when {
-            selected -> BananaLeaf
+            isHighlighted -> BananaLeaf
             isFull -> Chilli.copy(alpha = 0.45f)
             else -> Steel
         },
@@ -214,7 +233,7 @@ fun TableSeatCard(
     )
     val containerColor by animateColorAsState(
         targetValue = when {
-            selected -> BananaLeafSoft
+            isHighlighted -> BananaLeafSoft
             isFull -> ChilliSoft.copy(alpha = 0.55f)
             else -> SurfaceWhite
         },
@@ -227,7 +246,7 @@ fun TableSeatCard(
     Surface(
         shape = MaterialTheme.shapes.medium,
         color = containerColor,
-        border = BorderStroke(if (selected) 2.dp else 1.dp, borderColor),
+        border = BorderStroke(if (isHighlighted) 2.dp else 1.dp, borderColor),
         modifier = modifier
             .fillMaxWidth()
             .then(
@@ -246,14 +265,35 @@ fun TableSeatCard(
             modifier = Modifier.padding(14.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp)
         ) {
-            Text(
-                text = table.name,
-                style = MaterialTheme.typography.titleMedium,
-                fontWeight = FontWeight.Bold,
-                color = FilterCoffee,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis
-            )
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(
+                    text = table.name,
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.Bold,
+                    color = FilterCoffee,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f)
+                )
+                if (mergedSelectedSeats > 0) {
+                    Surface(
+                        shape = RoundedCornerShape(6.dp),
+                        color = BananaLeaf
+                    ) {
+                        Text(
+                            text = strings.mergedBadgeLabel.format(mergedSelectedSeats),
+                            style = MaterialTheme.typography.labelSmall,
+                            fontWeight = FontWeight.Bold,
+                            color = Color.White,
+                            modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
+                        )
+                    }
+                }
+            }
 
             FlowRow(
                 horizontalArrangement = Arrangement.spacedBy(6.dp),
@@ -449,6 +489,272 @@ fun InteractiveChairPicker(
             }
         }
     }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+fun MergeTablesDialog(
+    tables: List<DiningTable>,
+    freeSeatsForTable: (DiningTable) -> Int,
+    baseAllocations: List<TableSeatAllocation>,
+    initialExtraSeatsByTable: Map<String, Set<Int>>,
+    excludedTableIds: Set<String>,
+    strings: UiStrings,
+    onDismiss: () -> Unit,
+    onApply: (Map<String, Set<Int>>) -> Unit
+) {
+    val candidateTables = remember(tables, excludedTableIds) {
+        tables.filter { tbl -> tbl.id !in excludedTableIds && freeSeatsForTable(tbl) > 0 }
+    }
+    val selectedByTable = remember(tables, initialExtraSeatsByTable) {
+        mutableStateMapOf<String, Set<Int>>().apply {
+            candidateTables.forEach { tbl ->
+                val free = freeSeatsForTable(tbl)
+                val total = tbl.totalSeats.toInt().coerceAtLeast(1)
+                val taken = (total - free).coerceIn(0, total)
+                val valid = initialExtraSeatsByTable[tbl.id]
+                    .orEmpty()
+                    .filter { it in taken until total }
+                    .toSet()
+                if (valid.isNotEmpty()) put(tbl.id, valid)
+            }
+        }
+    }
+
+    val addedAllocations = candidateTables.mapNotNull { tbl ->
+        val count = selectedByTable[tbl.id]?.size ?: 0
+        if (count > 0) TableSeatAllocation(tbl.id, tbl.name, count.toLong()) else null
+    }
+    val previewCombined = com.example.data.model.mergeSeatAllocations(baseAllocations + addedAllocations)
+    val totalSeatsCombined = previewCombined.sumOf { it.seatsCount.toInt() }
+    val totalAddedCount = addedAllocations.sumOf { it.seatsCount.toInt() }
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                Icon(
+                    imageVector = AppIcons.TableRestaurant,
+                    contentDescription = null,
+                    tint = BananaLeaf
+                )
+                Text(strings.mergeTablesTitle, fontWeight = FontWeight.Bold)
+            }
+        },
+        text = {
+            Column(
+                modifier = Modifier.fillMaxWidth(),
+                verticalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                Text(
+                    text = strings.mergeTablesHint,
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = FilterCoffeeMuted
+                )
+
+                Surface(
+                    shape = MaterialTheme.shapes.medium,
+                    color = BananaLeafSoft,
+                    border = BorderStroke(1.dp, BananaLeaf.copy(alpha = 0.4f)),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Column(
+                        modifier = Modifier.padding(12.dp),
+                        verticalArrangement = Arrangement.spacedBy(4.dp)
+                    ) {
+                        Text(
+                            text = strings.mergedTotalGuestsLabel.format(totalSeatsCombined),
+                            style = MaterialTheme.typography.titleMedium,
+                            fontWeight = FontWeight.Bold,
+                            color = BananaLeaf
+                        )
+                        if (previewCombined.isNotEmpty()) {
+                            Text(
+                                text = previewCombined.joinToString(" + ") { "${it.tableName} (${it.seatsCount})" },
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = FilterCoffee
+                            )
+                        }
+                    }
+                }
+
+                if (candidateTables.isEmpty()) {
+                    Surface(
+                        shape = MaterialTheme.shapes.medium,
+                        color = SurfaceMuted,
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Text(
+                            text = strings.noOtherFreeTablesMsg,
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = FilterCoffeeMuted,
+                            modifier = Modifier.padding(16.dp)
+                        )
+                    }
+                } else {
+                    LazyColumn(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .heightIn(max = 320.dp),
+                        verticalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        items(candidateTables, key = { it.id }) { tbl ->
+                            val free = freeSeatsForTable(tbl)
+                            val total = tbl.totalSeats.toInt().coerceAtLeast(1)
+                            val taken = (total - free).coerceIn(0, total)
+                            val selectedSet = selectedByTable[tbl.id].orEmpty()
+                            val selectedCount = selectedSet.size
+
+                            Surface(
+                                shape = MaterialTheme.shapes.medium,
+                                color = if (selectedCount > 0) BananaLeafSoft.copy(alpha = 0.45f) else SurfaceWhite,
+                                border = BorderStroke(
+                                    width = if (selectedCount > 0) 2.dp else 1.dp,
+                                    color = if (selectedCount > 0) BananaLeaf else Steel
+                                ),
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .testTag("merge_table_item_${tbl.id}")
+                            ) {
+                                Column(
+                                    modifier = Modifier.padding(12.dp),
+                                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                                ) {
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.SpaceBetween
+                                    ) {
+                                        Column(modifier = Modifier.weight(1f)) {
+                                            Text(
+                                                text = tbl.name,
+                                                style = MaterialTheme.typography.titleMedium,
+                                                fontWeight = FontWeight.Bold,
+                                                color = FilterCoffee
+                                            )
+                                            Text(
+                                                text = strings.freeLabel.format(free),
+                                                style = MaterialTheme.typography.labelMedium,
+                                                color = BananaLeaf,
+                                                fontWeight = FontWeight.SemiBold
+                                            )
+                                        }
+                                        QuantityStepper(
+                                            quantity = selectedCount,
+                                            onDecrement = {
+                                                val nextCount = (selectedCount - 1).coerceAtLeast(0)
+                                                if (nextCount == 0) {
+                                                    selectedByTable.remove(tbl.id)
+                                                } else {
+                                                    selectedByTable[tbl.id] = (taken until total).take(nextCount).toSet()
+                                                }
+                                            },
+                                            onIncrement = {
+                                                val nextCount = (selectedCount + 1).coerceAtMost(free)
+                                                selectedByTable[tbl.id] = (taken until total).take(nextCount).toSet()
+                                            },
+                                            canDecrement = selectedCount > 0,
+                                            canIncrement = selectedCount < free,
+                                            testTagPrefix = "merge_${tbl.id}"
+                                        )
+                                    }
+
+                                    FlowRow(
+                                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                        verticalArrangement = Arrangement.spacedBy(6.dp),
+                                        modifier = Modifier.fillMaxWidth()
+                                    ) {
+                                        repeat(total) { index ->
+                                            val isOccupied = index < taken
+                                            val isSelected = !isOccupied && selectedSet.contains(index)
+                                            Surface(
+                                                shape = RoundedCornerShape(8.dp),
+                                                color = when {
+                                                    isOccupied -> SurfaceMuted
+                                                    isSelected -> BananaLeaf
+                                                    else -> TurmericSoft
+                                                },
+                                                border = BorderStroke(
+                                                    width = if (isSelected) 2.dp else 1.dp,
+                                                    color = when {
+                                                        isOccupied -> Steel
+                                                        isSelected -> BananaLeaf
+                                                        else -> Turmeric
+                                                    }
+                                                ),
+                                                modifier = Modifier
+                                                    .size(48.dp)
+                                                    .then(
+                                                        if (!isOccupied) {
+                                                            Modifier.clickable {
+                                                                val next = selectedSet.toMutableSet()
+                                                                if (next.contains(index)) next.remove(index) else next.add(index)
+                                                                if (next.isEmpty()) selectedByTable.remove(tbl.id)
+                                                                else selectedByTable[tbl.id] = next
+                                                            }
+                                                        } else {
+                                                            Modifier
+                                                        }
+                                                    )
+                                                    .semantics {
+                                                        contentDescription = "${tbl.name} Seat ${index + 1}"
+                                                    }
+                                                    .testTag("merge_chair_${tbl.id}_$index")
+                                            ) {
+                                                Column(
+                                                    horizontalAlignment = Alignment.CenterHorizontally,
+                                                    verticalArrangement = Arrangement.Center
+                                                ) {
+                                                    Icon(
+                                                        imageVector = AppIcons.EventSeat,
+                                                        contentDescription = null,
+                                                        tint = when {
+                                                            isOccupied -> FilterCoffeeMuted.copy(alpha = 0.4f)
+                                                            isSelected -> Color.White
+                                                            else -> FilterCoffee
+                                                        },
+                                                        modifier = Modifier.size(18.dp)
+                                                    )
+                                                    Text(
+                                                        text = "${index + 1}",
+                                                        style = MaterialTheme.typography.labelSmall,
+                                                        color = when {
+                                                            isOccupied -> FilterCoffeeMuted.copy(alpha = 0.4f)
+                                                            isSelected -> Color.White
+                                                            else -> FilterCoffee
+                                                        },
+                                                        fontWeight = FontWeight.Bold
+                                                    )
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        confirmButton = {
+            Button(
+                onClick = { onApply(selectedByTable.toMap()) },
+                enabled = excludedTableIds.isNotEmpty() || totalAddedCount > 0,
+                colors = ButtonDefaults.buttonColors(containerColor = BananaLeaf),
+                modifier = Modifier.testTag("merge_tables_apply_button")
+            ) {
+                Text(strings.applyMerge)
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) {
+                Text(strings.cancel)
+            }
+        }
+    )
 }
 
 @OptIn(ExperimentalFoundationApi::class)

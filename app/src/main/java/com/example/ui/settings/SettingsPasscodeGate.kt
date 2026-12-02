@@ -52,6 +52,7 @@ import com.example.R
 import com.example.i18n.UiStrings
 import com.example.security.PinSecurity
 import com.example.ui.components.PasscodeTextField
+import com.example.ui.auth.findActivity
 import com.example.ui.theme.AppIcons
 import com.example.ui.theme.BananaLeaf
 import com.example.ui.theme.Chilli
@@ -241,7 +242,7 @@ internal fun SettingsPasscodeGate(
                             isVerifyingReset = true
                             scope.launch {
                                 try {
-                                    val activity = context as? Activity
+                                    val activity = context.findActivity()
                                         ?: throw IllegalStateException("Activity required")
                                     val clientId = context.getString(R.string.default_web_client_id)
                                     val credentialManager = CredentialManager.create(context)
@@ -249,14 +250,19 @@ internal fun SettingsPasscodeGate(
                                     val req = GetCredentialRequest.Builder().addCredentialOption(option).build()
                                     val cred = credentialManager.getCredential(activity, req).credential
                                     if (cred is CustomCredential && cred.type == TYPE_GOOGLE_ID_TOKEN_CREDENTIAL) {
-                                        val token = GoogleIdTokenCredential.createFrom(cred.data).idToken
+                                        val googleCred = GoogleIdTokenCredential.createFrom(cred.data)
                                         val currentUser = Firebase.auth.currentUser
                                             ?: throw IllegalStateException("Not signed in")
-                                        currentUser.reauthenticate(GoogleAuthProvider.getCredential(token, null)).await()
-                                        resetPinInput = ""
-                                        resetPinConfirm = ""
-                                        resetPinError = null
-                                        showResetPinDialog = true
+                                        val signedInEmail = currentUser.email?.trim()
+                                        if (!signedInEmail.isNullOrEmpty() && !signedInEmail.equals(googleCred.id.trim(), ignoreCase = true)) {
+                                            errorMsg = "Please choose the signed-in Google account ($signedInEmail)"
+                                        } else {
+                                            currentUser.reauthenticate(GoogleAuthProvider.getCredential(googleCred.idToken, null)).await()
+                                            resetPinInput = ""
+                                            resetPinConfirm = ""
+                                            resetPinError = null
+                                            showResetPinDialog = true
+                                        }
                                     } else {
                                         errorMsg = "Verification failed"
                                     }

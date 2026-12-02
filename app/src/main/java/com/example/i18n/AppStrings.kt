@@ -271,6 +271,21 @@ interface UiStrings {
     val generatedQrToggle: String
     val backupQrImageToggle: String
     val noBackupQrHint: String
+    val syncingChangesLabel: String
+    val unsyncedLogoutTitle: String
+    val unsyncedLogoutOnlineMsg: String
+    val unsyncedLogoutOfflineMsg: String
+    val syncAndLogOut: String
+    val discardAndLogOut: String
+    val mergeTableButton: String
+    val mergeTablesTitle: String
+    val mergeTablesHint: String
+    val noOtherFreeTablesMsg: String
+    val applyMerge: String
+    val clearMerge: String
+    val mergedBadgeLabel: String
+    val mergedTotalGuestsLabel: String
+    val pickTablesAgain: String
 }
 
 object AppStrings {
@@ -540,6 +555,21 @@ private object EnglishStrings : UiStrings {
     override val generatedQrToggle = "Generated QR"
     override val backupQrImageToggle = "Backup QR Image"
     override val noBackupQrHint = "No backup QR image saved yet. Upload one from your gallery."
+    override val syncingChangesLabel = "Syncing offline changes..."
+    override val unsyncedLogoutTitle = "Offline changes waiting to sync"
+    override val unsyncedLogoutOnlineMsg = "You have orders or edits saved locally that are still uploading to your Google cloud backup. Sync before logging out so nothing is lost."
+    override val unsyncedLogoutOfflineMsg = "You are currently offline and have unsynced orders or edits. Logging out now will clear unsynced local data from this device."
+    override val syncAndLogOut = "Sync & Log out"
+    override val discardAndLogOut = "Log out & discard"
+    override val mergeTableButton = "Merge table"
+    override val mergeTablesTitle = "Merge tables for same bill"
+    override val mergeTablesHint = "Pick free seats from other tables to add guests to this same bill."
+    override val noOtherFreeTablesMsg = "No free seats are available on other tables right now."
+    override val applyMerge = "Apply merge"
+    override val clearMerge = "Clear"
+    override val mergedBadgeLabel = "+%1\$d merged"
+    override val mergedTotalGuestsLabel = "Combined: %1\$d seats"
+    override val pickTablesAgain = "Pick tables again"
 }
 
 private object TanglishStrings : UiStrings {
@@ -801,6 +831,21 @@ private object TanglishStrings : UiStrings {
     override val generatedQrToggle = "ஆட்டோ க்யூஆர்"
     override val backupQrImageToggle = "பேக்கப் க்யூஆர் படம்"
     override val noBackupQrHint = "பேக்கப் க்யூஆர் படம் சேமிக்கப்படவில்லை. கேலரியில் இருந்து சேர்க்கவும்."
+    override val syncingChangesLabel = "ஆஃப்லைன் மாற்றங்கள் சிங்க் ஆகின்றன..."
+    override val unsyncedLogoutTitle = "சிங்க் ஆகாத ஆஃப்லைன் மாற்றங்கள் உள்ளன"
+    override val unsyncedLogoutOnlineMsg = "கிளவுட்டில் சேமிக்கப்படாத ஆர்டர்கள் அல்லது மாற்றங்கள் உள்ளன. தரவு இழப்பைத் தவிர்க்க சிங்க் செய்துவிட்டு லாக் அவுட் செய்யவும்."
+    override val unsyncedLogoutOfflineMsg = "நீங்கள் ஆஃப்லைனில் உள்ளீர்கள். இப்போது லாக் அவுட் செய்தால் சிங்க் ஆகாத லோக்கல் மாற்றங்கள் அழிக்கப்படும்."
+    override val syncAndLogOut = "சிங்க் செய்து லாக் அவுட்"
+    override val discardAndLogOut = "அழித்து லாக் அவுட்"
+    override val mergeTableButton = "டேபிள் மெர்ஜ்"
+    override val mergeTablesTitle = "ஒரே பில்லுக்கு டேபிள் மெர்ஜ்"
+    override val mergeTablesHint = "இந்த பில்லில் கூடுதல் நபர்களைச் சேர்க்க மற்ற டேபிள்களில் காலியான சீட்களைத் தேர்வு செய்யவும்."
+    override val noOtherFreeTablesMsg = "மற்ற டேபிள்களில் இப்போது காலி சீட்கள் இல்லை."
+    override val applyMerge = "மெர்ஜ் சேர்"
+    override val clearMerge = "நீக்கு"
+    override val mergedBadgeLabel = "+%1\$d மெர்ஜ்"
+    override val mergedTotalGuestsLabel = "மொத்தம்: %1\$d சீட்ஸ்"
+    override val pickTablesAgain = "டேபிள் மீண்டும் தேர்வு"
 }
 
 private object HinglishStrings : UiStrings {
@@ -1062,4 +1107,19 @@ private object HinglishStrings : UiStrings {
     override val generatedQrToggle = "जनरेटेड क्यूआर"
     override val backupQrImageToggle = "बैकअप क्यूआर इमेज"
     override val noBackupQrHint = "अभी कोई बैकअप क्यूआर इमेज सेव नहीं है। गैलरी से चुनें।"
+    override val syncingChangesLabel = "ऑफलाइन बदलाव सिंक हो रहे हैं..."
+    override val unsyncedLogoutTitle = "बिना सिंक हुए ऑफलाइन बदलाव"
+    override val unsyncedLogoutOnlineMsg = "कुछ ऑर्डर या बदलाव अभी क्लाउड बैकअप में अपलोड हो रहे हैं। डेटा सुरक्षित रखने के लिए लॉग आउट से पहले सिंक करें।"
+    override val unsyncedLogoutOfflineMsg = "आप अभी ऑफलाइन हैं और कुछ बदलाव सिंक नहीं हुए हैं। अभी लॉग आउट करने पर इस डिवाइस से बिना सिंक हुआ डेटा हट जाएगा।"
+    override val syncAndLogOut = "सिंक करके लॉग आउट करें"
+    override val discardAndLogOut = "डेटा हटाकर लॉग आउट करें"
+    override val mergeTableButton = "टेबल मर्ज करें"
+    override val mergeTablesTitle = "एक ही बिल के लिए टेबल मर्ज करें"
+    override val mergeTablesHint = "इसी बिल में और गेस्ट्स जोड़ने के लिए दूसरे टेबल से खाली सीटें चुनें।"
+    override val noOtherFreeTablesMsg = "अभी दूसरे टेबल पर कोई खाली सीट उपलब्ध नहीं है।"
+    override val applyMerge = "मर्ज लागू करें"
+    override val clearMerge = "हटाएं"
+    override val mergedBadgeLabel = "+%1\$d मर्ज"
+    override val mergedTotalGuestsLabel = "कुल: %1\$d सीट्स"
+    override val pickTablesAgain = "टेबल फिर चुनें"
 }

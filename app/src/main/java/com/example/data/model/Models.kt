@@ -133,6 +133,46 @@ data class OrderLine(
 
 @Keep
 @IgnoreExtraProperties
+data class TableSeatAllocation(
+    val tableId: String = "",
+    val tableName: String = "",
+    val seatsCount: Long = 0L
+) {
+    fun toMap(): Map<String, Any> = mapOf(
+        "tableId" to tableId,
+        "tableName" to tableName,
+        "seatsCount" to seatsCount
+    )
+}
+
+fun mergeSeatAllocations(allocations: List<TableSeatAllocation>): List<TableSeatAllocation> {
+    if (allocations.isEmpty()) return emptyList()
+    val byId = linkedMapOf<String, TableSeatAllocation>()
+    for (alloc in allocations) {
+        if (alloc.tableId.isBlank() || alloc.seatsCount <= 0L) continue
+        val existing = byId[alloc.tableId]
+        byId[alloc.tableId] = if (existing == null) {
+            alloc
+        } else {
+            existing.copy(
+                tableName = existing.tableName.ifBlank { alloc.tableName },
+                seatsCount = existing.seatsCount + alloc.seatsCount
+            )
+        }
+    }
+    return byId.values.toList()
+}
+
+fun buildCombinedTableName(allocations: List<TableSeatAllocation>, maxLength: Int = 100): String {
+    val clean = allocations.filter { it.tableId.isNotBlank() && it.seatsCount > 0L }
+    if (clean.isEmpty()) return ""
+    if (clean.size == 1) return clean.first().tableName.trim().take(maxLength)
+    val joined = clean.joinToString(" + ") { it.tableName.trim().ifBlank { it.tableId } }
+    return if (joined.length <= maxLength) joined else joined.take((maxLength - 1).coerceAtLeast(1)) + "…"
+}
+
+@Keep
+@IgnoreExtraProperties
 data class RestaurantOrder(
     @DocumentId val id: String = "",
     val requestId: String = "",
@@ -141,6 +181,7 @@ data class RestaurantOrder(
     val tableId: String = "",
     val tableName: String = "",
     val peopleCount: Long = 0L,
+    val seatAllocations: List<TableSeatAllocation> = emptyList(),
     val takeawayCode: String = "",
     val takeawayNumber: Long = 0L,
     val customerName: String = "",
@@ -159,6 +200,31 @@ data class RestaurantOrder(
     val statusEnum: OrderStatus get() = OrderStatus.fromRaw(status)
     val paymentEnum: PaymentMethod get() = PaymentMethod.fromRaw(paymentMethod)
     val totalItemsCount: Int get() = lines.sumOf { it.quantity.toInt() }
+
+    fun effectiveAllocations(): List<TableSeatAllocation> {
+        if (typeEnum != OrderType.DINE_IN) return emptyList()
+        if (seatAllocations.isNotEmpty()) {
+            val normalized = mergeSeatAllocations(seatAllocations)
+            if (normalized.isNotEmpty()) return normalized
+        }
+        return if (tableId.isNotBlank() && peopleCount > 0L) {
+            listOf(TableSeatAllocation(tableId = tableId, tableName = tableName, seatsCount = peopleCount))
+        } else {
+            emptyList()
+        }
+    }
+
+    val isMergedTableOrder: Boolean
+        get() = effectiveAllocations().size > 1
+
+    fun formattedTableDisplay(): String {
+        val allocs = effectiveAllocations()
+        if (allocs.size <= 1) return tableName
+        return allocs.joinToString(" + ") { alloc ->
+            val name = alloc.tableName.ifBlank { alloc.tableId }
+            "$name (${alloc.seatsCount})"
+        }
+    }
 }
 
 data class DayBarStat(

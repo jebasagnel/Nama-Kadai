@@ -59,6 +59,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.data.model.AppLanguage
 import com.example.i18n.UiStrings
 import com.example.ui.MainViewModel
@@ -375,7 +376,9 @@ internal fun BackupSettingsPane(
     onShowMessage: (String) -> Unit
 ) {
     val context = LocalContext.current
-    val accountEmail = remember { Firebase.auth.currentUser?.email.orEmpty() }
+    val currentUser = Firebase.auth.currentUser
+    val accountEmail = remember(currentUser?.uid) { currentUser?.email.orEmpty() }
+    val isCloudSyncing by viewModel.isCloudSyncing.collectAsStateWithLifecycle()
     var isVerifying by remember { mutableStateOf(false) }
     var statusError by remember { mutableStateOf<String?>(null) }
 
@@ -396,8 +399,20 @@ internal fun BackupSettingsPane(
                 modifier = Modifier.padding(16.dp),
                 verticalArrangement = Arrangement.spacedBy(12.dp)
             ) {
+                val syncingNow = isCloudSyncing || isVerifying
+                val allSynced = isOnline && !snapshot.hasPendingWrites && !syncingNow
+                val badgeIcon = when {
+                    allSynced -> AppIcons.CloudDone
+                    isOnline -> AppIcons.Sync
+                    else -> AppIcons.CloudOff
+                }
+                val badgeText = when {
+                    allSynced -> strings.syncedStatusLabel
+                    isOnline -> strings.syncingChangesLabel
+                    else -> strings.pendingSyncStatusLabel
+                }
                 Surface(
-                    color = if (isOnline) BananaLeafSoft else TurmericSoft,
+                    color = if (allSynced) BananaLeafSoft else TurmericSoft,
                     shape = RoundedCornerShape(8.dp)
                 ) {
                     Row(
@@ -406,16 +421,16 @@ internal fun BackupSettingsPane(
                         horizontalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
                         Icon(
-                            imageVector = if (isOnline) AppIcons.CloudDone else AppIcons.CloudOff,
+                            imageVector = badgeIcon,
                             contentDescription = null,
-                            tint = if (isOnline) BananaLeaf else FilterCoffee,
+                            tint = if (allSynced) BananaLeaf else FilterCoffee,
                             modifier = Modifier.size(18.dp)
                         )
                         Text(
-                            text = if (isOnline) strings.syncedStatusLabel else strings.pendingSyncStatusLabel,
+                            text = badgeText,
                             style = MaterialTheme.typography.labelLarge,
                             fontWeight = FontWeight.Bold,
-                            color = if (isOnline) BananaLeaf else FilterCoffee
+                            color = if (allSynced) BananaLeaf else FilterCoffee
                         )
                     }
                 }
@@ -452,7 +467,7 @@ internal fun BackupSettingsPane(
         }
 
         Button(
-            enabled = !isVerifying,
+            enabled = !isVerifying && !isCloudSyncing,
             onClick = {
                 isVerifying = true
                 statusError = null

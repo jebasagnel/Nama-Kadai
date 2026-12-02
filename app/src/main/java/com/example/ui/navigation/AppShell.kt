@@ -96,17 +96,19 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
+import androidx.lifecycle.ViewModelStore
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.navigation.NavType
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
 import com.example.R
+import com.example.data.firebase.AccountCacheManager
 import com.example.data.model.AppLanguage
 import com.example.data.repository.RestaurantRepository
+import com.example.util.ImageUtils
 import com.example.i18n.AppStrings
 import com.example.i18n.UiStrings
 import com.example.security.AppSettingsSessionManager
@@ -157,6 +159,8 @@ fun KadaiOrderApp() {
     val credentialManager = remember(context) { CredentialManager.create(context) }
 
     var currentUser by remember { mutableStateOf(Firebase.auth.currentUser) }
+    var readyUid by remember { mutableStateOf<String?>(null) }
+    var isLoggingOut by remember { mutableStateOf(false) }
     var authLanguage by rememberSaveable { mutableStateOf(AppLanguage.ENGLISH) }
     var showSplash by rememberSaveable { mutableStateOf(true) }
 
@@ -172,6 +176,9 @@ fun KadaiOrderApp() {
         val listener = FirebaseAuth.AuthStateListener { firebaseAuth ->
             val user = firebaseAuth.currentUser
             AppSettingsSessionManager.onAuthUidChanged(user?.uid)
+            if (user == null) {
+                readyUid = null
+            }
             currentUser = user
         }
         auth.addAuthStateListener(listener)
@@ -193,11 +200,32 @@ fun KadaiOrderApp() {
                 )
             }
         } else {
-            key(user.uid) {
-                val connectivityObserver = remember(context) { ConnectivityObserver(context.applicationContext) }
-                val viewModel: MainViewModel = viewModel(
-                    key = user.uid,
-                    factory = remember(user.uid, context) {
+            LaunchedEffect(user.uid, isLoggingOut) {
+                if (!isLoggingOut && readyUid != user.uid) {
+                    AccountCacheManager.ensureIsolatedForUser(context.applicationContext, user.uid)
+                    readyUid = user.uid
+                }
+            }
+
+            if (isLoggingOut || readyUid != user.uid) {
+                KadaiOrderTheme(language = authLanguage) {
+                    Scaffold(containerColor = KolamWhite) { innerPadding ->
+                        Column(
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .padding(innerPadding)
+                        ) {
+                            SkeletonLoadingCards()
+                        }
+                    }
+                }
+            } else {
+                key(user.uid) {
+                    val sessionViewModelStore = remember(user.uid) { ViewModelStore() }
+                    val connectivityObserver = remember(user.uid, context) {
+                        ConnectivityObserver(context.applicationContext)
+                    }
+                    val factory = remember(user.uid, context) {
                         object : ViewModelProvider.Factory {
                             @Suppress("UNCHECKED_CAST")
                             override fun <T : ViewModel> create(modelClass: Class<T>): T {
@@ -209,32 +237,80 @@ fun KadaiOrderApp() {
                             }
                         }
                     }
-                )
+                    val viewModel: MainViewModel = remember(user.uid, sessionViewModelStore) {
+                        ViewModelProvider(sessionViewModelStore, factory)[user.uid, MainViewModel::class.java]
+                    }
 
-                val lifecycleOwner = LocalLifecycleOwner.current
-                DisposableEffect(lifecycleOwner, viewModel) {
-                    val observer = LifecycleEventObserver { _, event ->
-                        if (event == Lifecycle.Event.ON_RESUME) {
-                            viewModel.refreshSettingsAuthState()
+                    DisposableEffect(user.uid, sessionViewModelStore) {
+                        onDispose {
+                            sessionViewModelStore.clear()
+                            ImageUtils.clearMemoryCache()
                         }
                     }
-                    lifecycleOwner.lifecycle.addObserver(observer)
-                    onDispose {
-                        lifecycleOwner.lifecycle.removeObserver(observer)
+
+                    LaunchedEffect(user.uid, viewModel) {
+                        viewModel.onSessionStarted()
                     }
-                }
 
-                val uiState by viewModel.uiState.collectAsStateWithLifecycle()
-                val isOnline by viewModel.isOnline.collectAsStateWithLifecycle()
-                val isSettingsUnlocked by viewModel.isSettingsUnlocked.collectAsStateWithLifecycle()
-                val localLanguageOverride by viewModel.localLanguageOverride.collectAsStateWithLifecycle()
+                    val uiState by viewModel.uiState.collectAsStateWithLifecycle()
+                    val isOnline by viewModel.isOnline.collectAsStateWithLifecycle()
+                    val isSettingsUnlocked by viewModel.isSettingsUnlocked.collectAsStateWithLifecycle()
+                    val localLanguageOverride by viewModel.localLanguageOverride.collectAsStateWithLifecycle()
 
-                val activeLanguage = (uiState as? AppUiState.Success)?.data?.profile?.appLanguage
-                    ?: localLanguageOverride
-                    ?: authLanguage
-                val strings = remember(activeLanguage) { AppStrings.get(activeLanguage) }
+                    val activeLanguage = (uiState as? AppUiState.Success)?.data?.profile?.appLanguage
+                        ?: localLanguageOverride
+                        ?: authLanguage
+                    val strings = remember(activeLanguage) { AppStrings.get(activeLanguage) }
 
-                KadaiOrderTheme(language = activeLanguage) {
+                    var showUnsyncedLogoutDialog by remember { mutableStateOf(false) }
+                    var isSyncingBeforeLogout by remember { mutableStateOf(false) }
+                    var unsyncedLogoutError by remember { mutableStateOf<String?>(null) }
+
+                    val executeLogoutNow: () -> Unit = {
+                        showUnsyncedLogoutDialog = false
+                        unsyncedLogoutError = null
+                        viewModel.onUserLoggedOut()
+                        isLoggingOut = true
+                        readyUid = null
+                        signOut(
+                            credentialManager = credentialManager,
+                            scope = scope,
+                            onBeforeFirebaseSignOut = {
+                                AccountCacheManager.teardownAndClearCache(context.applicationContext) {
+                                    sessionViewModelStore.clear()
+                                }
+                            },
+                            onSignOutComplete = {
+                                isLoggingOut = false
+                                currentUser = null
+                            }
+                        )
+                    }
+
+                    val performLogout: () -> Unit = {
+                        val hasPending = (uiState as? AppUiState.Success)?.data?.hasPendingWrites == true
+                        if (hasPending) {
+                            unsyncedLogoutError = null
+                            showUnsyncedLogoutDialog = true
+                        } else {
+                            executeLogoutNow()
+                        }
+                    }
+
+                    val lifecycleOwner = LocalLifecycleOwner.current
+                    DisposableEffect(lifecycleOwner, viewModel) {
+                        val observer = LifecycleEventObserver { _, event ->
+                            if (event == Lifecycle.Event.ON_RESUME) {
+                                viewModel.onAppForegrounded()
+                            }
+                        }
+                        lifecycleOwner.lifecycle.addObserver(observer)
+                        onDispose {
+                            lifecycleOwner.lifecycle.removeObserver(observer)
+                        }
+                    }
+
+                    KadaiOrderTheme(language = activeLanguage) {
                     when (val state = uiState) {
                         is AppUiState.Loading -> {
                             Scaffold(containerColor = KolamWhite) { innerPadding ->
@@ -266,7 +342,9 @@ fun KadaiOrderApp() {
                                     ErrorStateView(
                                         message = state.message,
                                         retryLabel = strings.tryAgain,
-                                        onRetry = { viewModel.retry() }
+                                        onRetry = { viewModel.retry() },
+                                        secondaryLabel = strings.navLogOut,
+                                        onSecondary = performLogout
                                     )
                                 }
                             }
@@ -275,7 +353,32 @@ fun KadaiOrderApp() {
                         is AppUiState.Success -> {
                             val snapshot = state.data
                             val profile = snapshot.profile
-                            if (profile == null || !profile.setupCompleted) {
+                            if (profile == null && snapshot.isProfileFromCache) {
+                                Scaffold(containerColor = KolamWhite) { innerPadding ->
+                                    Column(
+                                        modifier = Modifier
+                                            .fillMaxSize()
+                                            .padding(innerPadding),
+                                        horizontalAlignment = Alignment.CenterHorizontally,
+                                        verticalArrangement = if (isOnline) Arrangement.Top else Arrangement.Center
+                                    ) {
+                                        AnimatedVisibility(visible = !isOnline) {
+                                            OfflineBanner(strings.offlineBanner)
+                                        }
+                                        if (isOnline) {
+                                            SkeletonLoadingCards()
+                                        } else {
+                                            ErrorStateView(
+                                                message = "Connect to the internet once to restore your restaurant profile.",
+                                                retryLabel = strings.tryAgain,
+                                                onRetry = { viewModel.retry() },
+                                                secondaryLabel = strings.navLogOut,
+                                                onSecondary = performLogout
+                                            )
+                                        }
+                                    }
+                                }
+                            } else if (profile == null || !profile.setupCompleted) {
                                 Column(modifier = Modifier.fillMaxSize()) {
                                     GuidedSetupScreen(
                                         snapshot = snapshot,
@@ -291,16 +394,85 @@ fun KadaiOrderApp() {
                                     isOnline = isOnline,
                                     isSettingsUnlocked = isSettingsUnlocked,
                                     viewModel = viewModel,
-                                    onLogOut = {
-                                        viewModel.onUserLoggedOut()
-                                        signOut(credentialManager, scope) {
-                                            currentUser = null
-                                        }
-                                    }
+                                    onLogOut = performLogout
                                 )
                             }
                         }
                     }
+
+                    if (showUnsyncedLogoutDialog) {
+                        AlertDialog(
+                            onDismissRequest = {
+                                if (!isSyncingBeforeLogout) showUnsyncedLogoutDialog = false
+                            },
+                            title = { Text(strings.unsyncedLogoutTitle, fontWeight = FontWeight.Bold) },
+                            text = {
+                                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    Text(
+                                        if (isOnline) strings.unsyncedLogoutOnlineMsg
+                                        else strings.unsyncedLogoutOfflineMsg
+                                    )
+                                    if (!unsyncedLogoutError.isNullOrBlank()) {
+                                        Text(
+                                            text = unsyncedLogoutError.orEmpty(),
+                                            color = Chilli,
+                                            style = MaterialTheme.typography.bodySmall
+                                        )
+                                    }
+                                }
+                            },
+                            dismissButton = {
+                                TextButton(
+                                    enabled = !isSyncingBeforeLogout,
+                                    onClick = { showUnsyncedLogoutDialog = false },
+                                    modifier = Modifier.testTag("unsynced_logout_cancel")
+                                ) {
+                                    Text(strings.cancel, color = FilterCoffee)
+                                }
+                            },
+                            confirmButton = {
+                                if (isOnline) {
+                                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                        TextButton(
+                                            enabled = !isSyncingBeforeLogout,
+                                            onClick = { executeLogoutNow() },
+                                            modifier = Modifier.testTag("unsynced_logout_discard")
+                                        ) {
+                                            Text(strings.discardAndLogOut, color = Chilli)
+                                        }
+                                        Button(
+                                            enabled = !isSyncingBeforeLogout,
+                                            onClick = {
+                                                isSyncingBeforeLogout = true
+                                                unsyncedLogoutError = null
+                                                scope.launch {
+                                                    val res = viewModel.flushPendingWrites()
+                                                    isSyncingBeforeLogout = false
+                                                    res.onSuccess { executeLogoutNow() }
+                                                    res.onFailure {
+                                                        unsyncedLogoutError = it.localizedMessage
+                                                    }
+                                                }
+                                            },
+                                            colors = ButtonDefaults.buttonColors(containerColor = BananaLeaf),
+                                            modifier = Modifier.testTag("unsynced_logout_sync")
+                                        ) {
+                                            Text(strings.syncAndLogOut)
+                                        }
+                                    }
+                                } else {
+                                    Button(
+                                        onClick = { executeLogoutNow() },
+                                        colors = ButtonDefaults.buttonColors(containerColor = Chilli),
+                                        modifier = Modifier.testTag("unsynced_logout_discard")
+                                    ) {
+                                        Text(strings.discardAndLogOut)
+                                    }
+                                }
+                            }
+                        )
+                    }
+                }
                 }
             }
         }
@@ -389,6 +561,12 @@ private fun AuthenticatedNavRoot(
     val navController = rememberNavController()
     val snackbarHostState = remember { SnackbarHostState() }
     val scope = rememberCoroutineScope()
+
+    LaunchedEffect(viewModel) {
+        viewModel.backgroundSyncErrors.collect { msg ->
+            snackbarHostState.showSnackbar(msg)
+        }
+    }
 
     var currentTab by rememberSaveable { mutableStateOf(TopTab.HOME) }
     var ordersCompletedTab by rememberSaveable { mutableStateOf(false) }

@@ -14,22 +14,46 @@ import com.example.data.model.OrderType
 import com.example.data.model.PaymentMethod
 import com.example.data.model.RestaurantOrder
 import com.example.data.model.RestaurantProfile
+import com.example.data.model.TableSeatAllocation
+import com.example.data.model.buildCombinedTableName
+import com.example.data.model.mergeSeatAllocations
+import com.google.android.gms.tasks.Task
 import com.google.firebase.Timestamp
 import com.google.firebase.auth.FirebaseAuth
+import com.google.firebase.auth.FirebaseAuthInvalidUserException
 import com.google.firebase.firestore.DocumentSnapshot
 import com.google.firebase.firestore.FieldValue
 import com.google.firebase.firestore.FirebaseFirestore
 import com.google.firebase.firestore.FirebaseFirestoreException
+import com.google.firebase.firestore.MetadataChanges
+import com.google.firebase.firestore.Source
 import com.google.firebase.firestore.snapshots
 import com.google.firebase.Firebase
 import com.google.firebase.auth.auth
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.TimeoutCancellationException
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableSharedFlow
+import kotlinx.coroutines.flow.SharedFlow
+import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.emitAll
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.tasks.await
+import kotlinx.coroutines.withTimeout
+import kotlinx.coroutines.withTimeoutOrNull
+
+data class ObservedProfile(
+    val profile: RestaurantProfile?,
+    val isFromCache: Boolean,
+    val hasPendingWrites: Boolean
+)
+
+data class ObservedCollection<T>(
+    val items: List<T>,
+    val hasPendingWrites: Boolean
+)
 
 class SeatConflictException : IllegalStateException("Seats are no longer free. Pick another table")
 
@@ -43,6 +67,9 @@ class RestaurantRepository(
         )
     )
 
+    private val _backgroundSyncErrors = MutableSharedFlow<String>(extraBufferCapacity = 4)
+    val backgroundSyncErrors: SharedFlow<String> = _backgroundSyncErrors.asSharedFlow()
+
     private fun requireUserId(): String {
         return auth.currentUser?.uid
             ?: throw IllegalStateException("User must be signed in with Google before accessing Firestore.")
@@ -54,85 +81,94 @@ class RestaurantRepository(
     private fun tablesCol(uid: String) = userDoc(uid).collection("tables")
     private fun ordersCol(uid: String) = userDoc(uid).collection("orders")
 
-    fun observeProfile(userId: String): Flow<RestaurantProfile?> = flow {
+    fun observeProfile(userId: String): Flow<ObservedProfile> = flow {
         val uid = requireUserId()
         check(uid == userId) { "Signed-in user mismatch" }
         val docRef = userDoc(uid)
         emitAll(
-            docRef.snapshots()
+            docRef.snapshots(MetadataChanges.INCLUDE)
                 .map { snap ->
-                    if (snap.exists()) {
+                    val profile = if (snap.exists()) {
                         snap.toObject(RestaurantProfile::class.java, DocumentSnapshot.ServerTimestampBehavior.ESTIMATE)
                     } else {
                         null
                     }
+                    ObservedProfile(
+                        profile = profile,
+                        isFromCache = snap.metadata.isFromCache,
+                        hasPendingWrites = snap.metadata.hasPendingWrites()
+                    )
                 }
                 .catch { error ->
-                    val firestoreError = generateSequence(error) { it.cause }
-                        .filterIsInstance<FirebaseFirestoreException>()
-                        .firstOrNull()
-                    if (firestoreError == null && error is CancellationException) throw error
-                    val exceptionToLog = firestoreError ?: (error as? Exception)
-                    if (exceptionToLog != null && auth.currentUser?.uid == uid) {
-                        handleFirestoreError(exceptionToLog, OperationType.GET, docRef.path)
-                    }
-                    throw error
+                    logFlowErrorAndRethrow(error, OperationType.GET, docRef.path, uid)
                 }
         )
     }
 
-    fun observeCategories(userId: String): Flow<List<MenuCategory>> = flow {
+    fun observeCategories(userId: String): Flow<ObservedCollection<MenuCategory>> = flow {
         val uid = requireUserId()
         check(uid == userId)
         val colRef = categoriesCol(uid)
         emitAll(
-            colRef.snapshots()
+            colRef.snapshots(MetadataChanges.INCLUDE)
                 .map { snap ->
-                    snap.toObjects(MenuCategory::class.java, DocumentSnapshot.ServerTimestampBehavior.ESTIMATE)
-                        .sortedBy { it.sortOrder }
+                    ObservedCollection(
+                        items = snap.toObjects(MenuCategory::class.java, DocumentSnapshot.ServerTimestampBehavior.ESTIMATE)
+                            .sortedBy { it.sortOrder },
+                        hasPendingWrites = snap.metadata.hasPendingWrites()
+                    )
                 }
                 .catch { error -> logFlowErrorAndRethrow(error, OperationType.LIST, colRef.path, uid) }
         )
     }
 
-    fun observeItems(userId: String): Flow<List<MenuItem>> = flow {
+    fun observeItems(userId: String): Flow<ObservedCollection<MenuItem>> = flow {
         val uid = requireUserId()
         check(uid == userId)
         val colRef = itemsCol(uid)
         emitAll(
-            colRef.snapshots()
+            colRef.snapshots(MetadataChanges.INCLUDE)
                 .map { snap ->
-                    snap.toObjects(MenuItem::class.java, DocumentSnapshot.ServerTimestampBehavior.ESTIMATE)
-                        .filter { !it.archived }
-                        .sortedBy { it.name.lowercase() }
+                    ObservedCollection(
+                        items = snap.toObjects(MenuItem::class.java, DocumentSnapshot.ServerTimestampBehavior.ESTIMATE)
+                            .filter { !it.archived }
+                            .sortedBy { it.name.lowercase() },
+                        hasPendingWrites = snap.metadata.hasPendingWrites()
+                    )
                 }
                 .catch { error -> logFlowErrorAndRethrow(error, OperationType.LIST, colRef.path, uid) }
         )
     }
 
-    fun observeTables(userId: String): Flow<List<DiningTable>> = flow {
+    fun observeTables(userId: String): Flow<ObservedCollection<DiningTable>> = flow {
         val uid = requireUserId()
         check(uid == userId)
         val colRef = tablesCol(uid)
         emitAll(
-            colRef.snapshots()
+            colRef.snapshots(MetadataChanges.INCLUDE)
                 .map { snap ->
-                    snap.toObjects(DiningTable::class.java, DocumentSnapshot.ServerTimestampBehavior.ESTIMATE)
-                        .sortedBy { it.name.lowercase() }
+                    ObservedCollection(
+                        items = snap.toObjects(DiningTable::class.java, DocumentSnapshot.ServerTimestampBehavior.ESTIMATE)
+                            .sortedBy { it.name.lowercase() },
+                        hasPendingWrites = snap.metadata.hasPendingWrites()
+                    )
                 }
                 .catch { error -> logFlowErrorAndRethrow(error, OperationType.LIST, colRef.path, uid) }
         )
     }
 
-    fun observeOrders(userId: String): Flow<List<RestaurantOrder>> = flow {
+    fun observeOrders(userId: String): Flow<ObservedCollection<RestaurantOrder>> = flow {
         val uid = requireUserId()
         check(uid == userId)
         val colRef = ordersCol(uid)
         emitAll(
-            colRef.snapshots()
+            colRef.snapshots(MetadataChanges.INCLUDE)
                 .map { snap ->
-                    snap.toObjects(RestaurantOrder::class.java, DocumentSnapshot.ServerTimestampBehavior.ESTIMATE)
-                        .sortedByDescending { it.createdAt ?: Timestamp(0, 0) }
+                    ObservedCollection(
+                        items = snap.toObjects(RestaurantOrder::class.java, DocumentSnapshot.ServerTimestampBehavior.ESTIMATE)
+                            .sortedByDescending { it.createdAt ?: Timestamp(0, 0) },
+                        hasPendingWrites = snap.metadata.hasPendingWrites()
+                    )
                 }
                 .catch { error -> logFlowErrorAndRethrow(error, OperationType.LIST, colRef.path, uid) }
         )
@@ -150,6 +186,59 @@ class RestaurantRepository(
         throw error
     }
 
+    /**
+     * Awaits server acknowledgement briefly when online, or returns immediately after
+     * Firestore persists the write into its durable SQLite offline queue so UI actions
+     * never hang offline and automatically sync once connectivity returns.
+     */
+    private suspend fun Task<Void>.awaitQueuedWrite(
+        isOnline: Boolean,
+        op: OperationType,
+        path: String
+    ) {
+        val expectedUid = auth.currentUser?.uid
+        addOnFailureListener { err ->
+            if (expectedUid != null && auth.currentUser?.uid == expectedUid) {
+                handleFirestoreError(err, op, path)
+                val msg = err.localizedMessage ?: "Failed to sync local change to cloud"
+                _backgroundSyncErrors.tryEmit(msg)
+            }
+        }
+        val waitMs = if (isOnline) 2500L else 150L
+        withTimeoutOrNull(waitMs) {
+            await()
+        }
+    }
+
+    suspend fun flushPendingWrites(timeoutMs: Long = 5000L): Result<Unit> {
+        var docPath = "users/unauthenticated"
+        return try {
+            val uid = requireUserId()
+            docPath = userDoc(uid).path
+            withTimeout(timeoutMs) {
+                db.waitForPendingWrites().await()
+            }
+            Result.success(Unit)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: TimeoutCancellationException) {
+            handleFirestoreError(e, OperationType.WRITE, docPath)
+            Result.failure(IllegalStateException("Could not finish syncing right now. Check your internet connection."))
+        } catch (e: Exception) {
+            handleFirestoreError(e, OperationType.WRITE, docPath)
+            Result.failure(e)
+        }
+    }
+
+    private fun isNetworkUnavailable(error: Throwable): Boolean {
+        if (error is TimeoutCancellationException) return true
+        val fsErr = generateSequence(error) { it.cause }
+            .filterIsInstance<FirebaseFirestoreException>()
+            .firstOrNull()
+        return fsErr?.code == FirebaseFirestoreException.Code.UNAVAILABLE ||
+            fsErr?.code == FirebaseFirestoreException.Code.DEADLINE_EXCEEDED
+    }
+
     suspend fun initializeOrUpdateProfile(
         ownerName: String,
         restaurantName: String,
@@ -162,14 +251,21 @@ class RestaurantRepository(
         settingsPinHash: String,
         upiQrBase64: String,
         upiId: String = "",
-        biometricEnabled: Boolean = true
+        biometricEnabled: Boolean = true,
+        isOnline: Boolean = true
     ): Result<Unit> {
         var docPath = "users/unauthenticated"
         return try {
             val uid = requireUserId()
             val ref = userDoc(uid)
             docPath = ref.path
-            val existing = ref.get().await()
+            val existing = runCatching {
+                if (isOnline) {
+                    withTimeoutOrNull(3000L) { ref.get(Source.SERVER).await() } ?: ref.get().await()
+                } else {
+                    ref.get(Source.CACHE).await()
+                }
+            }.getOrElse { ref.get().await() }
             if (!existing.exists()) {
                 val payload = mapOf(
                     "userId" to uid,
@@ -188,7 +284,7 @@ class RestaurantRepository(
                     "createdAt" to FieldValue.serverTimestamp(),
                     "updatedAt" to FieldValue.serverTimestamp()
                 )
-                ref.set(payload).await()
+                ref.set(payload).awaitQueuedWrite(isOnline, OperationType.WRITE, docPath)
             } else {
                 val updates = mapOf(
                     "ownerName" to ownerName.trim().ifEmpty { "Owner" }.take(60),
@@ -205,7 +301,7 @@ class RestaurantRepository(
                     "biometricEnabled" to biometricEnabled,
                     "updatedAt" to FieldValue.serverTimestamp()
                 )
-                ref.update(updates).await()
+                ref.update(updates).awaitQueuedWrite(isOnline, OperationType.WRITE, docPath)
             }
             Result.success(Unit)
         } catch (e: CancellationException) {
@@ -216,15 +312,42 @@ class RestaurantRepository(
         }
     }
 
+    suspend fun refreshAuthSession(forceTokenRefresh: Boolean = false): Result<Unit> {
+        val user = auth.currentUser
+            ?: return Result.failure(IllegalStateException("User not signed in"))
+        return try {
+            withTimeout(4000L) {
+                user.getIdToken(forceTokenRefresh).await()
+                user.reload().await()
+            }
+            Result.success(Unit)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: FirebaseAuthInvalidUserException) {
+            handleFirestoreError(e, OperationType.GET, "auth/${user.uid}")
+            auth.signOut()
+            Result.failure(e)
+        } catch (e: TimeoutCancellationException) {
+            Result.failure(e)
+        } catch (e: Exception) {
+            Result.failure(e)
+        }
+    }
+
     suspend fun verifyCloudSync(): Result<Unit> {
         var docPath = "users/unauthenticated"
         return try {
             val uid = requireUserId()
             val ref = userDoc(uid)
             docPath = ref.path
-            db.waitForPendingWrites().await()
-            ref.get(com.google.firebase.firestore.Source.SERVER).await()
+            withTimeout(5000L) {
+                db.waitForPendingWrites().await()
+                ref.get(Source.SERVER).await()
+            }
             Result.success(Unit)
+        } catch (e: TimeoutCancellationException) {
+            handleFirestoreError(e, OperationType.GET, docPath)
+            Result.failure(IllegalStateException("Still offline or slow connection. Offline changes are saved locally and will auto-sync when online."))
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
@@ -233,7 +356,7 @@ class RestaurantRepository(
         }
     }
 
-    suspend fun patchProfile(updates: Map<String, Any>): Result<Unit> {
+    suspend fun patchProfile(updates: Map<String, Any>, isOnline: Boolean = true): Result<Unit> {
         var docPath = "users/unauthenticated"
         return try {
             val uid = requireUserId()
@@ -242,7 +365,7 @@ class RestaurantRepository(
             val payload = updates.toMutableMap().apply {
                 put("updatedAt", FieldValue.serverTimestamp())
             }
-            ref.update(payload).await()
+            ref.update(payload).awaitQueuedWrite(isOnline, OperationType.UPDATE, docPath)
             Result.success(Unit)
         } catch (e: CancellationException) {
             throw e
@@ -252,7 +375,7 @@ class RestaurantRepository(
         }
     }
 
-    suspend fun addCategory(name: String, sortOrder: Long): Result<String> {
+    suspend fun addCategory(name: String, sortOrder: Long, isOnline: Boolean = true): Result<String> {
         var docPath = "users/unauthenticated/categories"
         return try {
             val uid = requireUserId()
@@ -265,7 +388,7 @@ class RestaurantRepository(
                     "createdAt" to FieldValue.serverTimestamp(),
                     "updatedAt" to FieldValue.serverTimestamp()
                 )
-            ).await()
+            ).awaitQueuedWrite(isOnline, OperationType.CREATE, docPath)
             Result.success(ref.id)
         } catch (e: CancellationException) {
             throw e
@@ -275,7 +398,7 @@ class RestaurantRepository(
         }
     }
 
-    suspend fun updateCategory(categoryId: String, name: String, sortOrder: Long): Result<Unit> {
+    suspend fun updateCategory(categoryId: String, name: String, sortOrder: Long, isOnline: Boolean = true): Result<Unit> {
         var docPath = "users/unauthenticated/categories/$categoryId"
         return try {
             val uid = requireUserId()
@@ -287,7 +410,7 @@ class RestaurantRepository(
                     "sortOrder" to sortOrder.coerceIn(0L, 10000L),
                     "updatedAt" to FieldValue.serverTimestamp()
                 )
-            ).await()
+            ).awaitQueuedWrite(isOnline, OperationType.UPDATE, docPath)
             Result.success(Unit)
         } catch (e: CancellationException) {
             throw e
@@ -297,7 +420,7 @@ class RestaurantRepository(
         }
     }
 
-    suspend fun reorderCategories(orderedCategoryIds: List<String>): Result<Unit> {
+    suspend fun reorderCategories(orderedCategoryIds: List<String>, isOnline: Boolean = true): Result<Unit> {
         var docPath = "users/unauthenticated/categories"
         return try {
             val uid = requireUserId()
@@ -313,7 +436,7 @@ class RestaurantRepository(
                     )
                 )
             }
-            batch.commit().await()
+            batch.commit().awaitQueuedWrite(isOnline, OperationType.UPDATE, docPath)
             Result.success(Unit)
         } catch (e: CancellationException) {
             throw e
@@ -323,13 +446,13 @@ class RestaurantRepository(
         }
     }
 
-    suspend fun deleteCategory(categoryId: String): Result<Unit> {
+    suspend fun deleteCategory(categoryId: String, isOnline: Boolean = true): Result<Unit> {
         var docPath = "users/unauthenticated/categories/$categoryId"
         return try {
             val uid = requireUserId()
             val ref = categoriesCol(uid).document(categoryId)
             docPath = ref.path
-            ref.delete().await()
+            ref.delete().awaitQueuedWrite(isOnline, OperationType.DELETE, docPath)
             Result.success(Unit)
         } catch (e: CancellationException) {
             throw e
@@ -345,7 +468,8 @@ class RestaurantRepository(
         name: String,
         pricePaise: Long,
         active: Boolean,
-        photoBase64: String
+        photoBase64: String,
+        isOnline: Boolean = true
     ): Result<Unit> {
         var docPath = "users/unauthenticated/items"
         return try {
@@ -364,7 +488,7 @@ class RestaurantRepository(
                         "createdAt" to FieldValue.serverTimestamp(),
                         "updatedAt" to FieldValue.serverTimestamp()
                     )
-                ).await()
+                ).awaitQueuedWrite(isOnline, OperationType.WRITE, docPath)
             } else {
                 ref.update(
                     mapOf(
@@ -376,7 +500,7 @@ class RestaurantRepository(
                         "photoBase64" to photoBase64,
                         "updatedAt" to FieldValue.serverTimestamp()
                     )
-                ).await()
+                ).awaitQueuedWrite(isOnline, OperationType.WRITE, docPath)
             }
             Result.success(Unit)
         } catch (e: CancellationException) {
@@ -387,7 +511,7 @@ class RestaurantRepository(
         }
     }
 
-    suspend fun toggleItemActive(itemId: String, active: Boolean): Result<Unit> {
+    suspend fun toggleItemActive(itemId: String, active: Boolean, isOnline: Boolean = true): Result<Unit> {
         var docPath = "users/unauthenticated/items/$itemId"
         return try {
             val uid = requireUserId()
@@ -398,7 +522,7 @@ class RestaurantRepository(
                     "active" to active,
                     "updatedAt" to FieldValue.serverTimestamp()
                 )
-            ).await()
+            ).awaitQueuedWrite(isOnline, OperationType.UPDATE, docPath)
             Result.success(Unit)
         } catch (e: CancellationException) {
             throw e
@@ -408,7 +532,7 @@ class RestaurantRepository(
         }
     }
 
-    suspend fun archiveItem(itemId: String): Result<Unit> {
+    suspend fun archiveItem(itemId: String, isOnline: Boolean = true): Result<Unit> {
         var docPath = "users/unauthenticated/items/$itemId"
         return try {
             val uid = requireUserId()
@@ -420,7 +544,7 @@ class RestaurantRepository(
                     "active" to false,
                     "updatedAt" to FieldValue.serverTimestamp()
                 )
-            ).await()
+            ).awaitQueuedWrite(isOnline, OperationType.UPDATE, docPath)
             Result.success(Unit)
         } catch (e: CancellationException) {
             throw e
@@ -430,7 +554,7 @@ class RestaurantRepository(
         }
     }
 
-    suspend fun saveTable(tableId: String?, name: String, totalSeats: Long): Result<Unit> {
+    suspend fun saveTable(tableId: String?, name: String, totalSeats: Long, isOnline: Boolean = true): Result<Unit> {
         var docPath = "users/unauthenticated/tables"
         return try {
             val uid = requireUserId()
@@ -445,7 +569,7 @@ class RestaurantRepository(
                         "createdAt" to FieldValue.serverTimestamp(),
                         "updatedAt" to FieldValue.serverTimestamp()
                     )
-                ).await()
+                ).awaitQueuedWrite(isOnline, OperationType.WRITE, docPath)
             } else {
                 ref.update(
                     mapOf(
@@ -453,7 +577,7 @@ class RestaurantRepository(
                         "totalSeats" to totalSeats.coerceIn(1L, 20L),
                         "updatedAt" to FieldValue.serverTimestamp()
                     )
-                ).await()
+                ).awaitQueuedWrite(isOnline, OperationType.WRITE, docPath)
             }
             Result.success(Unit)
         } catch (e: CancellationException) {
@@ -464,13 +588,13 @@ class RestaurantRepository(
         }
     }
 
-    suspend fun deleteTable(tableId: String): Result<Unit> {
+    suspend fun deleteTable(tableId: String, isOnline: Boolean = true): Result<Unit> {
         var docPath = "users/unauthenticated/tables/$tableId"
         return try {
             val uid = requireUserId()
             val ref = tablesCol(uid).document(tableId)
             docPath = ref.path
-            ref.delete().await()
+            ref.delete().awaitQueuedWrite(isOnline, OperationType.DELETE, docPath)
             Result.success(Unit)
         } catch (e: CancellationException) {
             throw e
@@ -488,65 +612,113 @@ class RestaurantRepository(
             val orderRef = ordersCol(uid).document(order.requestId)
             docPath = orderRef.path
 
-            val payload = mapOf(
-                "requestId" to order.requestId,
-                "orderType" to order.orderType,
-                "status" to OrderStatus.ORDERED.name,
-                "tableId" to order.tableId,
-                "tableName" to order.tableName,
-                "peopleCount" to order.peopleCount,
-                "takeawayCode" to order.takeawayCode,
-                "takeawayNumber" to order.takeawayNumber,
-                "customerName" to order.customerName.trim().take(30),
-                "businessDate" to order.businessDate,
-                "lines" to order.lines.map { it.toMap() },
-                "totalPaise" to order.lines.sumOf { it.lineTotalPaise },
-                "paymentMethod" to "",
-                "amountReceivedPaise" to 0L,
-                "paymentRequestId" to "",
-                "collected" to false,
-                "createdAt" to FieldValue.serverTimestamp(),
-                "updatedAt" to FieldValue.serverTimestamp()
-            )
+            val allocations = if (order.typeEnum == OrderType.DINE_IN) {
+                order.effectiveAllocations()
+            } else {
+                emptyList()
+            }
+            val totalGuests = if (order.typeEnum == OrderType.DINE_IN && allocations.isNotEmpty()) {
+                allocations.sumOf { it.seatsCount }
+            } else {
+                order.peopleCount
+            }
+            val effectiveTableId = allocations.firstOrNull()?.tableId ?: order.tableId
+            val effectiveTableName = if (allocations.size > 1) {
+                buildCombinedTableName(allocations).ifBlank { order.tableName }
+            } else {
+                order.tableName
+            }
 
-            if (order.typeEnum == OrderType.DINE_IN) {
-                val tableRef = tablesCol(uid).document(order.tableId)
-                if (isOnline) {
-                    db.runTransaction { tx ->
-                        val existingOrder = tx.get(orderRef)
-                        if (existingOrder.exists()) {
-                            return@runTransaction
-                        }
-                        val tableSnap = tx.get(tableRef)
-                        val totalSeats = tableSnap.getLong("totalSeats") ?: 0L
-                        val occupiedSeats = tableSnap.getLong("occupiedSeats") ?: 0L
-                        val freeSeats = (totalSeats - occupiedSeats).coerceAtLeast(0L)
-                        if (freeSeats < order.peopleCount) {
-                            throw SeatConflictException()
-                        }
-                        tx.update(
+            val payload = buildMap<String, Any> {
+                put("requestId", order.requestId)
+                put("orderType", order.orderType)
+                put("status", OrderStatus.ORDERED.name)
+                put("tableId", effectiveTableId)
+                put("tableName", effectiveTableName)
+                put("peopleCount", totalGuests)
+                if (allocations.size > 1) {
+                    put("seatAllocations", allocations.map { it.toMap() })
+                }
+                put("takeawayCode", order.takeawayCode)
+                put("takeawayNumber", order.takeawayNumber)
+                put("customerName", order.customerName.trim().take(30))
+                put("businessDate", order.businessDate)
+                put("lines", order.lines.map { it.toMap() })
+                put("totalPaise", order.lines.sumOf { it.lineTotalPaise })
+                put("paymentMethod", "")
+                put("amountReceivedPaise", 0L)
+                put("paymentRequestId", "")
+                put("collected", false)
+                put("createdAt", FieldValue.serverTimestamp())
+                put("updatedAt", FieldValue.serverTimestamp())
+            }
+
+            if (order.typeEnum == OrderType.DINE_IN && allocations.isNotEmpty()) {
+                val tableEntries = allocations.map { alloc ->
+                    tablesCol(uid).document(alloc.tableId) to alloc
+                }
+                val commitOfflineBatch = suspend {
+                    val batch = db.batch()
+                    batch.set(orderRef, payload)
+                    tableEntries.forEach { (tableRef, alloc) ->
+                        batch.update(
                             tableRef,
                             mapOf(
-                                "occupiedSeats" to (occupiedSeats + order.peopleCount),
+                                "occupiedSeats" to FieldValue.increment(alloc.seatsCount),
                                 "updatedAt" to FieldValue.serverTimestamp()
                             )
                         )
-                        tx.set(orderRef, payload)
-                    }.await()
+                    }
+                    batch.commit().awaitQueuedWrite(false, OperationType.CREATE, docPath)
+                }
+                if (isOnline) {
+                    try {
+                        withTimeout(3500L) {
+                            db.runTransaction { tx ->
+                                val existingOrder = tx.get(orderRef)
+                                if (existingOrder.exists()) {
+                                    return@runTransaction
+                                }
+                                val tableSnaps = tableEntries.map { (tableRef, alloc) ->
+                                    Triple(tableRef, alloc, tx.get(tableRef))
+                                }
+                                val updatedCounts = tableSnaps.map { (tableRef, alloc, tableSnap) ->
+                                    val totalSeats = tableSnap.getLong("totalSeats") ?: 0L
+                                    val occupiedSeats = tableSnap.getLong("occupiedSeats") ?: 0L
+                                    val freeSeats = (totalSeats - occupiedSeats).coerceAtLeast(0L)
+                                    if (freeSeats < alloc.seatsCount) {
+                                        throw SeatConflictException()
+                                    }
+                                    tableRef to (occupiedSeats + alloc.seatsCount)
+                                }
+                                updatedCounts.forEach { (tableRef, nextOccupied) ->
+                                    tx.update(
+                                        tableRef,
+                                        mapOf(
+                                            "occupiedSeats" to nextOccupied,
+                                            "updatedAt" to FieldValue.serverTimestamp()
+                                        )
+                                    )
+                                }
+                                tx.set(orderRef, payload)
+                            }.await()
+                        }
+                    } catch (e: SeatConflictException) {
+                        throw e
+                    } catch (_: TimeoutCancellationException) {
+                        commitOfflineBatch()
+                    } catch (e: Exception) {
+                        if (isNetworkUnavailable(e)) {
+                            commitOfflineBatch()
+                        } else {
+                            throw e
+                        }
+                    }
                 } else {
-                    val batch = db.batch()
-                    batch.set(orderRef, payload)
-                    batch.update(
-                        tableRef,
-                        mapOf(
-                            "occupiedSeats" to FieldValue.increment(order.peopleCount),
-                            "updatedAt" to FieldValue.serverTimestamp()
-                        )
-                    )
-                    batch.commit().await()
+                    commitOfflineBatch()
                 }
             } else {
-                orderRef.set(payload).await()
+                orderRef.set(payload).awaitQueuedWrite(isOnline, OperationType.CREATE, docPath)
             }
             Result.success(Unit)
         } catch (e: CancellationException) {
@@ -559,7 +731,7 @@ class RestaurantRepository(
         }
     }
 
-    suspend fun updateOrderLines(orderId: String, lines: List<OrderLine>): Result<Unit> {
+    suspend fun updateOrderLines(orderId: String, lines: List<OrderLine>, isOnline: Boolean = true): Result<Unit> {
         var docPath = "users/unauthenticated/orders/$orderId"
         return try {
             val uid = requireUserId()
@@ -571,7 +743,7 @@ class RestaurantRepository(
                     "totalPaise" to lines.sumOf { it.lineTotalPaise },
                     "updatedAt" to FieldValue.serverTimestamp()
                 )
-            ).await()
+            ).awaitQueuedWrite(isOnline, OperationType.UPDATE, docPath)
             Result.success(Unit)
         } catch (e: CancellationException) {
             throw e
@@ -583,7 +755,8 @@ class RestaurantRepository(
 
     suspend fun reassignOrderTable(
         order: RestaurantOrder,
-        newTable: DiningTable
+        newTable: DiningTable,
+        isOnline: Boolean = true
     ): Result<Unit> {
         var docPath = "users/unauthenticated/orders/${order.id}"
         return try {
@@ -592,32 +765,25 @@ class RestaurantRepository(
             docPath = orderRef.path
             val oldTableRef = tablesCol(uid).document(order.tableId)
             val newTableRef = tablesCol(uid).document(newTable.id)
-            db.runTransaction { tx ->
-                val newTableSnap = tx.get(newTableRef)
-                val totalSeats = newTableSnap.getLong("totalSeats") ?: 0L
-                val occupiedSeats = newTableSnap.getLong("occupiedSeats") ?: 0L
-                if (totalSeats - occupiedSeats < order.peopleCount) {
-                    throw SeatConflictException()
-                }
-                val oldTableSnap = tx.get(oldTableRef)
-                if (oldTableSnap.exists()) {
-                    val oldOcc = (oldTableSnap.getLong("occupiedSeats") ?: 0L)
-                    tx.update(
+            val commitOfflineBatch = suspend {
+                val batch = db.batch()
+                if (order.tableId.isNotBlank()) {
+                    batch.update(
                         oldTableRef,
                         mapOf(
-                            "occupiedSeats" to (oldOcc - order.peopleCount).coerceAtLeast(0L),
+                            "occupiedSeats" to FieldValue.increment(-order.peopleCount),
                             "updatedAt" to FieldValue.serverTimestamp()
                         )
                     )
                 }
-                tx.update(
+                batch.update(
                     newTableRef,
                     mapOf(
-                        "occupiedSeats" to (occupiedSeats + order.peopleCount),
+                        "occupiedSeats" to FieldValue.increment(order.peopleCount),
                         "updatedAt" to FieldValue.serverTimestamp()
                     )
                 )
-                tx.update(
+                batch.update(
                     orderRef,
                     mapOf(
                         "tableId" to newTable.id,
@@ -625,7 +791,165 @@ class RestaurantRepository(
                         "updatedAt" to FieldValue.serverTimestamp()
                     )
                 )
-            }.await()
+                batch.commit().awaitQueuedWrite(false, OperationType.UPDATE, docPath)
+            }
+            if (isOnline) {
+                try {
+                    withTimeout(3500L) {
+                        db.runTransaction { tx ->
+                            val newTableSnap = tx.get(newTableRef)
+                            val totalSeats = newTableSnap.getLong("totalSeats") ?: 0L
+                            val occupiedSeats = newTableSnap.getLong("occupiedSeats") ?: 0L
+                            if (totalSeats - occupiedSeats < order.peopleCount) {
+                                throw SeatConflictException()
+                            }
+                            if (order.tableId.isNotBlank()) {
+                                val oldTableSnap = tx.get(oldTableRef)
+                                if (oldTableSnap.exists()) {
+                                    val oldOcc = (oldTableSnap.getLong("occupiedSeats") ?: 0L)
+                                    tx.update(
+                                        oldTableRef,
+                                        mapOf(
+                                            "occupiedSeats" to (oldOcc - order.peopleCount).coerceAtLeast(0L),
+                                            "updatedAt" to FieldValue.serverTimestamp()
+                                        )
+                                    )
+                                }
+                            }
+                            tx.update(
+                                newTableRef,
+                                mapOf(
+                                    "occupiedSeats" to (occupiedSeats + order.peopleCount),
+                                    "updatedAt" to FieldValue.serverTimestamp()
+                                )
+                            )
+                            tx.update(
+                                orderRef,
+                                mapOf(
+                                    "tableId" to newTable.id,
+                                    "tableName" to newTable.name,
+                                    "updatedAt" to FieldValue.serverTimestamp()
+                                )
+                            )
+                        }.await()
+                    }
+                } catch (e: SeatConflictException) {
+                    throw e
+                } catch (_: TimeoutCancellationException) {
+                    commitOfflineBatch()
+                } catch (e: Exception) {
+                    if (isNetworkUnavailable(e)) {
+                        commitOfflineBatch()
+                    } else {
+                        throw e
+                    }
+                }
+            } else {
+                commitOfflineBatch()
+            }
+            Result.success(Unit)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: SeatConflictException) {
+            Result.failure(e)
+        } catch (e: Exception) {
+            handleFirestoreError(e, OperationType.UPDATE, docPath)
+            Result.failure(e)
+        }
+    }
+
+    suspend fun mergeSeatsIntoOrder(
+        order: RestaurantOrder,
+        additions: List<TableSeatAllocation>,
+        isOnline: Boolean
+    ): Result<Unit> {
+        var docPath = "users/unauthenticated/orders/${order.id}"
+        return try {
+            val uid = requireUserId()
+            val cleanAdditions = mergeSeatAllocations(additions)
+            if (cleanAdditions.isEmpty() || order.typeEnum != OrderType.DINE_IN) {
+                return Result.success(Unit)
+            }
+            val orderRef = ordersCol(uid).document(order.id)
+            docPath = orderRef.path
+            val baseAllocations = order.effectiveAllocations()
+            val mergedAllocations = mergeSeatAllocations(baseAllocations + cleanAdditions)
+            val updatedPeopleCount = mergedAllocations.sumOf { it.seatsCount }
+            val updatedTableId = mergedAllocations.firstOrNull()?.tableId ?: order.tableId
+            val updatedTableName = buildCombinedTableName(mergedAllocations).ifBlank { order.tableName }
+
+            val orderUpdates = mapOf(
+                "tableId" to updatedTableId,
+                "tableName" to updatedTableName,
+                "peopleCount" to updatedPeopleCount,
+                "seatAllocations" to mergedAllocations.map { it.toMap() },
+                "updatedAt" to FieldValue.serverTimestamp()
+            )
+            val addEntries = cleanAdditions.map { alloc ->
+                tablesCol(uid).document(alloc.tableId) to alloc
+            }
+
+            val commitOfflineBatch = suspend {
+                val batch = db.batch()
+                addEntries.forEach { (tableRef, alloc) ->
+                    batch.update(
+                        tableRef,
+                        mapOf(
+                            "occupiedSeats" to FieldValue.increment(alloc.seatsCount),
+                            "updatedAt" to FieldValue.serverTimestamp()
+                        )
+                    )
+                }
+                batch.update(orderRef, orderUpdates)
+                batch.commit().awaitQueuedWrite(false, OperationType.UPDATE, docPath)
+            }
+
+            if (isOnline) {
+                try {
+                    withTimeout(3500L) {
+                        db.runTransaction { tx ->
+                            val ordSnap = tx.get(orderRef)
+                            if (ordSnap.getString("status") != OrderStatus.ORDERED.name) {
+                                return@runTransaction
+                            }
+                            val tableSnaps = addEntries.map { (tableRef, alloc) ->
+                                Triple(tableRef, alloc, tx.get(tableRef))
+                            }
+                            val nextOccupiedByTable = tableSnaps.map { (tableRef, alloc, tblSnap) ->
+                                val totalSeats = tblSnap.getLong("totalSeats") ?: 0L
+                                val currentOcc = tblSnap.getLong("occupiedSeats") ?: 0L
+                                val freeSeats = (totalSeats - currentOcc).coerceAtLeast(0L)
+                                if (freeSeats < alloc.seatsCount) {
+                                    throw SeatConflictException()
+                                }
+                                tableRef to (currentOcc + alloc.seatsCount)
+                            }
+                            nextOccupiedByTable.forEach { (tableRef, nextOcc) ->
+                                tx.update(
+                                    tableRef,
+                                    mapOf(
+                                        "occupiedSeats" to nextOcc,
+                                        "updatedAt" to FieldValue.serverTimestamp()
+                                    )
+                                )
+                            }
+                            tx.update(orderRef, orderUpdates)
+                        }.await()
+                    }
+                } catch (e: SeatConflictException) {
+                    throw e
+                } catch (_: TimeoutCancellationException) {
+                    commitOfflineBatch()
+                } catch (e: Exception) {
+                    if (isNetworkUnavailable(e)) {
+                        commitOfflineBatch()
+                    } else {
+                        throw e
+                    }
+                }
+            } else {
+                commitOfflineBatch()
+            }
             Result.success(Unit)
         } catch (e: CancellationException) {
             throw e
@@ -658,41 +982,65 @@ class RestaurantRepository(
                 "paidAt" to FieldValue.serverTimestamp(),
                 "updatedAt" to FieldValue.serverTimestamp()
             )
-            if (order.typeEnum == OrderType.DINE_IN && order.tableId.isNotBlank()) {
-                val tableRef = tablesCol(uid).document(order.tableId)
-                if (isOnline) {
-                    db.runTransaction { tx ->
-                        val ordSnap = tx.get(orderRef)
-                        if (ordSnap.getString("status") == OrderStatus.COMPLETED.name) {
-                            return@runTransaction
-                        }
-                        val tblSnap = tx.get(tableRef)
-                        if (tblSnap.exists()) {
-                            val currentOcc = tblSnap.getLong("occupiedSeats") ?: 0L
-                            tx.update(
-                                tableRef,
-                                mapOf(
-                                    "occupiedSeats" to (currentOcc - order.peopleCount).coerceAtLeast(0L),
-                                    "updatedAt" to FieldValue.serverTimestamp()
-                                )
-                            )
-                        }
-                        tx.update(orderRef, orderUpdates)
-                    }.await()
-                } else {
+            val allocations = if (order.typeEnum == OrderType.DINE_IN) order.effectiveAllocations() else emptyList()
+            if (allocations.isNotEmpty()) {
+                val tableEntries = allocations.map { alloc ->
+                    tablesCol(uid).document(alloc.tableId) to alloc
+                }
+                val commitOfflineBatch = suspend {
                     val batch = db.batch()
                     batch.update(orderRef, orderUpdates)
-                    batch.update(
-                        tableRef,
-                        mapOf(
-                            "occupiedSeats" to FieldValue.increment(-order.peopleCount),
-                            "updatedAt" to FieldValue.serverTimestamp()
+                    tableEntries.forEach { (tableRef, alloc) ->
+                        batch.update(
+                            tableRef,
+                            mapOf(
+                                "occupiedSeats" to FieldValue.increment(-alloc.seatsCount),
+                                "updatedAt" to FieldValue.serverTimestamp()
+                            )
                         )
-                    )
-                    batch.commit().await()
+                    }
+                    batch.commit().awaitQueuedWrite(false, OperationType.UPDATE, docPath)
+                }
+                if (isOnline) {
+                    try {
+                        withTimeout(3500L) {
+                            db.runTransaction { tx ->
+                                val ordSnap = tx.get(orderRef)
+                                if (ordSnap.getString("status") == OrderStatus.COMPLETED.name) {
+                                    return@runTransaction
+                                }
+                                val tableSnaps = tableEntries.map { (tableRef, alloc) ->
+                                    Triple(tableRef, alloc, tx.get(tableRef))
+                                }
+                                tableSnaps.forEach { (tableRef, alloc, tblSnap) ->
+                                    if (tblSnap.exists()) {
+                                        val currentOcc = tblSnap.getLong("occupiedSeats") ?: 0L
+                                        tx.update(
+                                            tableRef,
+                                            mapOf(
+                                                "occupiedSeats" to (currentOcc - alloc.seatsCount).coerceAtLeast(0L),
+                                                "updatedAt" to FieldValue.serverTimestamp()
+                                            )
+                                        )
+                                    }
+                                }
+                                tx.update(orderRef, orderUpdates)
+                            }.await()
+                        }
+                    } catch (_: TimeoutCancellationException) {
+                        commitOfflineBatch()
+                    } catch (e: Exception) {
+                        if (isNetworkUnavailable(e)) {
+                            commitOfflineBatch()
+                        } else {
+                            throw e
+                        }
+                    }
+                } else {
+                    commitOfflineBatch()
                 }
             } else {
-                orderRef.update(orderUpdates).await()
+                orderRef.update(orderUpdates).awaitQueuedWrite(isOnline, OperationType.UPDATE, docPath)
             }
             Result.success(Unit)
         } catch (e: CancellationException) {
@@ -713,41 +1061,65 @@ class RestaurantRepository(
                 "status" to OrderStatus.CANCELLED.name,
                 "updatedAt" to FieldValue.serverTimestamp()
             )
-            if (order.typeEnum == OrderType.DINE_IN && order.tableId.isNotBlank()) {
-                val tableRef = tablesCol(uid).document(order.tableId)
-                if (isOnline) {
-                    db.runTransaction { tx ->
-                        val ordSnap = tx.get(orderRef)
-                        if (ordSnap.getString("status") != OrderStatus.ORDERED.name) {
-                            return@runTransaction
-                        }
-                        val tblSnap = tx.get(tableRef)
-                        if (tblSnap.exists()) {
-                            val currentOcc = tblSnap.getLong("occupiedSeats") ?: 0L
-                            tx.update(
-                                tableRef,
-                                mapOf(
-                                    "occupiedSeats" to (currentOcc - order.peopleCount).coerceAtLeast(0L),
-                                    "updatedAt" to FieldValue.serverTimestamp()
-                                )
-                            )
-                        }
-                        tx.update(orderRef, orderUpdates)
-                    }.await()
-                } else {
+            val allocations = if (order.typeEnum == OrderType.DINE_IN) order.effectiveAllocations() else emptyList()
+            if (allocations.isNotEmpty()) {
+                val tableEntries = allocations.map { alloc ->
+                    tablesCol(uid).document(alloc.tableId) to alloc
+                }
+                val commitOfflineBatch = suspend {
                     val batch = db.batch()
                     batch.update(orderRef, orderUpdates)
-                    batch.update(
-                        tableRef,
-                        mapOf(
-                            "occupiedSeats" to FieldValue.increment(-order.peopleCount),
-                            "updatedAt" to FieldValue.serverTimestamp()
+                    tableEntries.forEach { (tableRef, alloc) ->
+                        batch.update(
+                            tableRef,
+                            mapOf(
+                                "occupiedSeats" to FieldValue.increment(-alloc.seatsCount),
+                                "updatedAt" to FieldValue.serverTimestamp()
+                            )
                         )
-                    )
-                    batch.commit().await()
+                    }
+                    batch.commit().awaitQueuedWrite(false, OperationType.UPDATE, docPath)
+                }
+                if (isOnline) {
+                    try {
+                        withTimeout(3500L) {
+                            db.runTransaction { tx ->
+                                val ordSnap = tx.get(orderRef)
+                                if (ordSnap.getString("status") != OrderStatus.ORDERED.name) {
+                                    return@runTransaction
+                                }
+                                val tableSnaps = tableEntries.map { (tableRef, alloc) ->
+                                    Triple(tableRef, alloc, tx.get(tableRef))
+                                }
+                                tableSnaps.forEach { (tableRef, alloc, tblSnap) ->
+                                    if (tblSnap.exists()) {
+                                        val currentOcc = tblSnap.getLong("occupiedSeats") ?: 0L
+                                        tx.update(
+                                            tableRef,
+                                            mapOf(
+                                                "occupiedSeats" to (currentOcc - alloc.seatsCount).coerceAtLeast(0L),
+                                                "updatedAt" to FieldValue.serverTimestamp()
+                                            )
+                                        )
+                                    }
+                                }
+                                tx.update(orderRef, orderUpdates)
+                            }.await()
+                        }
+                    } catch (_: TimeoutCancellationException) {
+                        commitOfflineBatch()
+                    } catch (e: Exception) {
+                        if (isNetworkUnavailable(e)) {
+                            commitOfflineBatch()
+                        } else {
+                            throw e
+                        }
+                    }
+                } else {
+                    commitOfflineBatch()
                 }
             } else {
-                orderRef.update(orderUpdates).await()
+                orderRef.update(orderUpdates).awaitQueuedWrite(isOnline, OperationType.UPDATE, docPath)
             }
             Result.success(Unit)
         } catch (e: CancellationException) {
@@ -779,7 +1151,10 @@ class RestaurantRepository(
                     }
                 }
             }
-            userDoc(uid).delete().await()
+            userDoc(uid).delete().awaitQueuedWrite(true, OperationType.DELETE, docPath)
+            withTimeoutOrNull(3000L) {
+                db.waitForPendingWrites().await()
+            }
             Result.success(Unit)
         } catch (e: CancellationException) {
             throw e
