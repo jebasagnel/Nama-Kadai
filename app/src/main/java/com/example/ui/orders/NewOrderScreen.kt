@@ -56,6 +56,7 @@ import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
@@ -110,7 +111,9 @@ fun NewOrderScreen(
 ) {
     val scope = rememberCoroutineScope()
     val activeItems = remember(snapshot.items) { snapshot.items.filter { it.active && !it.archived } }
-    val hasValidMenu = snapshot.categories.isNotEmpty() && activeItems.isNotEmpty()
+    val hasValidMenu = remember(snapshot.categories, activeItems) {
+        snapshot.categories.isNotEmpty() && activeItems.isNotEmpty()
+    }
 
     var step by remember { mutableIntStateOf(1) }
     var orderType by remember { mutableStateOf<OrderType?>(null) }
@@ -148,7 +151,7 @@ fun NewOrderScreen(
         0
     }
 
-    val hasCartItems = cartQuantities.values.any { it > 0 }
+    val hasCartItems by remember { derivedStateOf { cartQuantities.values.any { it > 0 } } }
 
     val handleBack: () -> Unit = {
         if (step > 1) {
@@ -186,8 +189,12 @@ fun NewOrderScreen(
     val cartTotalPaise by remember { derivedStateOf { cartLines.sumOf { it.lineTotalPaise } } }
     val cartItemCount by remember { derivedStateOf { cartLines.sumOf { it.quantity.toInt() } } }
 
-    Scaffold(
-        containerColor = KolamWhite,
+    Surface(
+        modifier = Modifier.fillMaxSize(),
+        color = MaterialTheme.colorScheme.background
+    ) {
+        Scaffold(
+            containerColor = KolamWhite,
         topBar = {
             TopAppBar(
                 colors = TopAppBarDefaults.topAppBarColors(
@@ -498,8 +505,10 @@ fun NewOrderScreen(
                                                         testTagPrefix = "dinein_people"
                                                     )
                                                 }
-                                                val hasOtherFreeTables = snapshot.tables.any {
-                                                    it.id != currentSelected.id && snapshot.freeSeatsForTable(it) > 0
+                                                val hasOtherFreeTables = remember(snapshot.tables, snapshot.orders, currentSelected.id) {
+                                                    snapshot.tables.any {
+                                                        it.id != currentSelected.id && snapshot.freeSeatsForTable(it) > 0
+                                                    }
                                                 }
                                                 if (hasOtherFreeTables || mergedAllocations.isNotEmpty()) {
                                                     OutlinedButton(
@@ -598,8 +607,12 @@ fun NewOrderScreen(
                                 }
                             }
                         } else {
-                            val bizDate = BusinessDayUtils.currentBusinessDate(snapshot.profile)
-                            val previewId = snapshot.formatTakeawayPreview(bizDate, customerName)
+                            val bizDate = remember(snapshot.profile) {
+                                BusinessDayUtils.currentBusinessDate(snapshot.profile)
+                            }
+                            val previewId = remember(snapshot.orders, bizDate, customerName) {
+                                snapshot.formatTakeawayPreview(bizDate, customerName)
+                            }
                             val takeawayNameBringIntoView = remember { BringIntoViewRequester() }
                             Box(
                                 modifier = Modifier
@@ -692,15 +705,17 @@ fun NewOrderScreen(
                                     )
                                 )
                                 snapshot.categories.forEach { cat ->
-                                    FilterChip(
-                                        selected = selectedCategoryId == cat.id,
-                                        onClick = { selectedCategoryId = cat.id },
-                                        label = { Text(cat.name) },
-                                        colors = FilterChipDefaults.filterChipColors(
-                                            selectedContainerColor = BananaLeafSoft,
-                                            selectedLabelColor = BananaLeaf
+                                    key(cat.id) {
+                                        FilterChip(
+                                            selected = selectedCategoryId == cat.id,
+                                            onClick = { selectedCategoryId = cat.id },
+                                            label = { Text(cat.name) },
+                                            colors = FilterChipDefaults.filterChipColors(
+                                                selectedContainerColor = BananaLeafSoft,
+                                                selectedLabelColor = BananaLeaf
+                                            )
                                         )
-                                    )
+                                    }
                                 }
                             }
 
@@ -916,6 +931,7 @@ fun NewOrderScreen(
             }
         }
     }
+    }
 
     if (showMergeTablesDialog && selectedTable != null) {
         val currentPrimary = snapshot.tables.firstOrNull { it.id == selectedTable?.id } ?: selectedTable!!
@@ -965,8 +981,10 @@ fun NewOrderScreen(
     }
 
     conflictOrder?.let { pending ->
-        val candidateTables = snapshot.tables.filter {
-            snapshot.freeSeatsForTable(it) >= pending.peopleCount.toInt()
+        val candidateTables = remember(snapshot.tables, snapshot.orders, pending.peopleCount) {
+            snapshot.tables.filter {
+                snapshot.freeSeatsForTable(it) >= pending.peopleCount.toInt()
+            }
         }
         AlertDialog(
             onDismissRequest = { conflictOrder = null },
@@ -975,25 +993,27 @@ fun NewOrderScreen(
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text(strings.pickAnotherTable, style = MaterialTheme.typography.bodyLarge)
                     candidateTables.forEach { table ->
-                        OutlinedButton(
-                            onClick = {
-                                viewModel.resolveConflictWithTable(
-                                    pendingOrder = pending,
-                                    newTable = table,
-                                    onSuccess = {
-                                        conflictOrder = null
-                                        onOrderSaved()
-                                    },
-                                    onSeatConflict = { errorMessage = strings.seatConflictMsg },
-                                    onError = {
-                                        conflictOrder = null
-                                        errorMessage = it
-                                    }
-                                )
-                            },
-                            modifier = Modifier.fillMaxWidth()
-                        ) {
-                            Text("${table.name} · ${strings.freeLabel.format(snapshot.freeSeatsForTable(table))}")
+                        key(table.id) {
+                            OutlinedButton(
+                                onClick = {
+                                    viewModel.resolveConflictWithTable(
+                                        pendingOrder = pending,
+                                        newTable = table,
+                                        onSuccess = {
+                                            conflictOrder = null
+                                            onOrderSaved()
+                                        },
+                                        onSeatConflict = { errorMessage = strings.seatConflictMsg },
+                                        onError = {
+                                            conflictOrder = null
+                                            errorMessage = it
+                                        }
+                                    )
+                                },
+                                modifier = Modifier.fillMaxWidth()
+                            ) {
+                                Text("${table.name} · ${strings.freeLabel.format(snapshot.freeSeatsForTable(table))}")
+                            }
                         }
                     }
                     OutlinedButton(

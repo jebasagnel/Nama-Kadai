@@ -79,7 +79,9 @@ import com.example.util.ImageUtils
 import com.example.util.QrCodeUtils
 import com.google.firebase.Firebase
 import com.google.firebase.auth.auth
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import org.json.JSONArray
 import org.json.JSONObject
 
@@ -376,10 +378,12 @@ internal fun BackupSettingsPane(
     onShowMessage: (String) -> Unit
 ) {
     val context = LocalContext.current
+    val scope = rememberCoroutineScope()
     val currentUser = Firebase.auth.currentUser
     val accountEmail = remember(currentUser?.uid) { currentUser?.email.orEmpty() }
     val isCloudSyncing by viewModel.isCloudSyncing.collectAsStateWithLifecycle()
     var isVerifying by remember { mutableStateOf(false) }
+    var isExporting by remember { mutableStateOf(false) }
     var statusError by remember { mutableStateOf<String?>(null) }
 
     Column(
@@ -489,17 +493,29 @@ internal fun BackupSettingsPane(
         }
 
         OutlinedButton(
+            enabled = !isExporting,
             onClick = {
-                val backupJson = buildBackupJson(snapshot)
-                val sendIntent = Intent(Intent.ACTION_SEND).apply {
-                    type = "application/json"
-                    putExtra(Intent.EXTRA_SUBJECT, "${snapshot.profile?.restaurantName ?: "KadaiOrder"} Backup")
-                    putExtra(Intent.EXTRA_TEXT, backupJson)
-                }
-                runCatching {
-                    context.startActivity(Intent.createChooser(sendIntent, strings.settingsBackup))
-                }.onFailure {
-                    statusError = it.localizedMessage
+                if (isExporting) return@OutlinedButton
+                isExporting = true
+                statusError = null
+                scope.launch {
+                    try {
+                        val backupJson = withContext(Dispatchers.Default) {
+                            buildBackupJson(snapshot)
+                        }
+                        val sendIntent = Intent(Intent.ACTION_SEND).apply {
+                            type = "application/json"
+                            putExtra(Intent.EXTRA_SUBJECT, "${snapshot.profile?.restaurantName ?: "KadaiOrder"} Backup")
+                            putExtra(Intent.EXTRA_TEXT, backupJson)
+                        }
+                        runCatching {
+                            context.startActivity(Intent.createChooser(sendIntent, strings.settingsBackup))
+                        }.onFailure {
+                            statusError = it.localizedMessage
+                        }
+                    } finally {
+                        isExporting = false
+                    }
                 }
             },
             modifier = Modifier

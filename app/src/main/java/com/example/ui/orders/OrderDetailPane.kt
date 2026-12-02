@@ -34,6 +34,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -90,7 +91,11 @@ fun OrderDetailPane(
     var showMergeTablesDialog by remember { mutableStateOf(false) }
     var actionError by remember { mutableStateOf<String?>(null) }
 
-    Column(modifier = Modifier.fillMaxSize()) {
+    Surface(
+        modifier = Modifier.fillMaxSize(),
+        color = MaterialTheme.colorScheme.background
+    ) {
+        Column(modifier = Modifier.fillMaxSize()) {
         if (onBack != null) {
             Surface(color = SurfaceWhite, border = BorderStroke(1.dp, Steel)) {
                 Row(
@@ -220,7 +225,9 @@ fun OrderDetailPane(
             }
 
             if (isActive) {
-                val hasAnyFreeSeats = !isTakeaway && snapshot.tables.any { snapshot.freeSeatsForTable(it) > 0 }
+                val hasAnyFreeSeats = remember(isTakeaway, snapshot.tables, snapshot.orders) {
+                    !isTakeaway && snapshot.tables.any { snapshot.freeSeatsForTable(it) > 0 }
+                }
                 Row(
                     horizontalArrangement = Arrangement.spacedBy(10.dp),
                     modifier = Modifier.fillMaxWidth()
@@ -259,12 +266,13 @@ fun OrderDetailPane(
             }
 
             order.lines.forEachIndexed { idx, line ->
-                Surface(
-                    shape = MaterialTheme.shapes.medium,
-                    color = SurfaceWhite,
-                    border = BorderStroke(1.dp, Steel),
-                    modifier = Modifier.fillMaxWidth()
-                ) {
+                key("${line.itemId}_${line.unitPricePaise}_$idx") {
+                    Surface(
+                        shape = MaterialTheme.shapes.medium,
+                        color = SurfaceWhite,
+                        border = BorderStroke(1.dp, Steel),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
                     Row(
                         modifier = Modifier.padding(12.dp),
                         verticalAlignment = Alignment.CenterVertically,
@@ -325,6 +333,7 @@ fun OrderDetailPane(
                         }
                     }
                 }
+                }
             }
 
             if (actionError != null) {
@@ -384,6 +393,7 @@ fun OrderDetailPane(
                 }
             }
         }
+    }
     }
 
     if (showCancelDialog) {

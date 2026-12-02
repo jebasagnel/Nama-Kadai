@@ -110,22 +110,27 @@ fun SettingsScreen(
     }
 
     if (!isUnlocked) {
-        SettingsPasscodeGate(
-            hasExistingPin = existingPinHash.isNotBlank(),
-            expectedPinHash = existingPinHash,
-            biometricEnabled = profile?.biometricEnabled != false,
-            strings = strings,
-            onVerifyPin = { input -> viewModel.verifySettingsPin(input, existingPinHash) },
-            onSetNewPin = { hash ->
-                viewModel.updateSettingsPasscode(hash) { res ->
-                    res.onSuccess {
-                        viewModel.unlockSettings()
-                        onShowMessage(strings.passcodeUpdatedMsg)
+        Surface(
+            modifier = Modifier.fillMaxSize(),
+            color = MaterialTheme.colorScheme.background
+        ) {
+            SettingsPasscodeGate(
+                hasExistingPin = existingPinHash.isNotBlank(),
+                expectedPinHash = existingPinHash,
+                biometricEnabled = profile?.biometricEnabled != false,
+                strings = strings,
+                onVerifyPin = { input -> viewModel.verifySettingsPin(input, existingPinHash) },
+                onSetNewPin = { hash ->
+                    viewModel.updateSettingsPasscode(hash) { res ->
+                        res.onSuccess {
+                            viewModel.unlockSettings()
+                            onShowMessage(strings.passcodeUpdatedMsg)
+                        }
                     }
-                }
-            },
-            onUnlockSuccess = { viewModel.unlockSettings() }
-        )
+                },
+                onUnlockSuccess = { viewModel.unlockSettings() }
+            )
+        }
         return
     }
 
@@ -133,12 +138,16 @@ fun SettingsScreen(
         BackHandler { section = SettingsSection.LIST }
     }
 
-    Box(
-        modifier = Modifier
-            .fillMaxSize()
-            .imePadding(),
-        contentAlignment = Alignment.TopCenter
+    Surface(
+        modifier = Modifier.fillMaxSize(),
+        color = MaterialTheme.colorScheme.background
     ) {
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .imePadding(),
+            contentAlignment = Alignment.TopCenter
+        ) {
         Column(
             modifier = Modifier
                 .widthIn(max = 680.dp)
@@ -200,6 +209,7 @@ fun SettingsScreen(
                 }
             }
         }
+    }
     }
 }
 

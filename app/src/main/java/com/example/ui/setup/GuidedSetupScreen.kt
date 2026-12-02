@@ -134,8 +134,12 @@ fun GuidedSetupScreen(
         step -= 1
     }
 
-    Scaffold(
-        containerColor = KolamWhite,
+    Surface(
+        modifier = Modifier.fillMaxSize(),
+        color = MaterialTheme.colorScheme.background
+    ) {
+        Scaffold(
+            containerColor = KolamWhite,
         topBar = {
             TopAppBar(
                 colors = TopAppBarDefaults.topAppBarColors(
@@ -746,6 +750,7 @@ fun GuidedSetupScreen(
                 }
             }
         }
+    }
     }
 
     if (showTimePicker) {

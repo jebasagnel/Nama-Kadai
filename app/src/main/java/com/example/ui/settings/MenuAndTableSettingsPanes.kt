@@ -13,6 +13,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.Edit
@@ -114,13 +115,20 @@ internal fun MenuSettingsPane(
                     }
                 }
 
-                LazyColumn(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    snapshot.categories.forEach { cat ->
-                        val catItems = snapshot.items.filter {
-                            it.categoryId == cat.id &&
-                                (searchQuery.isBlank() || it.name.contains(searchQuery.trim(), ignoreCase = true))
+                val groupedItems = remember(snapshot.categories, snapshot.items, searchQuery) {
+                    val trimmedQuery = searchQuery.trim()
+                    snapshot.categories.mapNotNull { cat ->
+                        val catItems = snapshot.items.filter { item ->
+                            item.categoryId == cat.id &&
+                                (trimmedQuery.isEmpty() || item.name.contains(trimmedQuery, ignoreCase = true))
                         }
-                        if (catItems.isNotEmpty()) {
+                        if (catItems.isNotEmpty()) cat to catItems else null
+                    }
+                }
+
+                LazyColumn(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    groupedItems.forEach { (cat, catItems) ->
+                        run {
                             item(key = "header_${cat.id}", contentType = "category_header") {
                                 Text(
                                     text = cat.name,
@@ -211,12 +219,11 @@ internal fun MenuSettingsPane(
                 }
 
                 LazyColumn(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    items(
+                    itemsIndexed(
                         items = snapshot.categories,
-                        key = { it.id },
-                        contentType = { "category_row" }
-                    ) { cat ->
-                        val idx = snapshot.categories.indexOfFirst { it.id == cat.id }
+                        key = { _, cat -> cat.id },
+                        contentType = { _, _ -> "category_row" }
+                    ) { idx, cat ->
                         Surface(
                             shape = MaterialTheme.shapes.small,
                             color = SurfaceWhite,
@@ -407,21 +414,38 @@ internal fun TablesSettingsPane(
             Text(strings.addTable)
         }
 
+        val tableUsageById = remember(snapshot.orders, snapshot.tables) {
+            val activeSeatsByTable = HashMap<String, Int>()
+            val hasActiveByTable = HashMap<String, Boolean>()
+            snapshot.activeOrders
+                .asSequence()
+                .filter { it.typeEnum == OrderType.DINE_IN }
+                .forEach { order ->
+                    order.effectiveAllocations().forEach { alloc ->
+                        if (alloc.seatsCount > 0L) {
+                            hasActiveByTable[alloc.tableId] = true
+                            activeSeatsByTable[alloc.tableId] =
+                                (activeSeatsByTable[alloc.tableId] ?: 0) + alloc.seatsCount.toInt()
+                        }
+                    }
+                }
+            snapshot.tables.associate { table ->
+                val activeSeats = activeSeatsByTable[table.id] ?: 0
+                val usedSeats = activeSeats.coerceAtLeast(table.occupiedSeats.toInt())
+                val freeSeats = (table.totalSeats.toInt() - usedSeats).coerceAtLeast(0)
+                val inUse = (hasActiveByTable[table.id] == true) || usedSeats > 0
+                table.id to Triple(freeSeats, usedSeats, inUse)
+            }
+        }
+
         LazyColumn(verticalArrangement = Arrangement.spacedBy(8.dp)) {
             items(
                 items = snapshot.tables,
                 key = { it.id },
                 contentType = { "table_row" }
             ) { table ->
-                val activeForTable = snapshot.activeOrders
-                    .filter { it.typeEnum == OrderType.DINE_IN }
-                    .mapNotNull { order ->
-                        val seats = order.effectiveAllocations()
-                            .filter { it.tableId == table.id }
-                            .sumOf { it.seatsCount.toInt() }
-                        if (seats > 0) seats else null
-                    }
-                val usedSeats = activeForTable.sum().coerceAtLeast(table.occupiedSeats.toInt())
+                val (freeSeats, _, tableInUse) = tableUsageById[table.id]
+                    ?: Triple(snapshot.freeSeatsForTable(table), 0, false)
                 Surface(
                     shape = MaterialTheme.shapes.medium,
                     color = SurfaceWhite,
@@ -434,13 +458,13 @@ internal fun TablesSettingsPane(
                     ) {
                         Column(modifier = Modifier.weight(1f)) {
                             Text(table.name, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
-                            Text("${table.totalSeats} ${strings.seatsLabel} · ${strings.freeLabel.format(snapshot.freeSeatsForTable(table))}", color = FilterCoffeeMuted)
+                            Text("${table.totalSeats} ${strings.seatsLabel} · ${strings.freeLabel.format(freeSeats)}", color = FilterCoffeeMuted)
                         }
                         IconButton(onClick = { editingTable = table }) {
                             Icon(Icons.Rounded.Edit, contentDescription = strings.edit)
                         }
                         IconButton(onClick = {
-                            if (activeForTable.isNotEmpty() || usedSeats > 0) {
+                            if (tableInUse) {
                                 errorMsg = strings.tableInUseNoDelete
                             } else {
                                 viewModel.deleteTable(table.id) { res ->
@@ -457,14 +481,16 @@ internal fun TablesSettingsPane(
     }
 
     editingTable?.let { tbl ->
-        val usedSeats = snapshot.activeOrders
-            .filter { it.typeEnum == OrderType.DINE_IN }
-            .sumOf { order ->
-                order.effectiveAllocations()
-                    .filter { it.tableId == tbl.id }
-                    .sumOf { it.seatsCount.toInt() }
-            }
-            .coerceAtLeast(tbl.occupiedSeats.toInt())
+        val usedSeats = remember(snapshot.orders, tbl) {
+            snapshot.activeOrders
+                .filter { it.typeEnum == OrderType.DINE_IN }
+                .sumOf { order ->
+                    order.effectiveAllocations()
+                        .filter { it.tableId == tbl.id }
+                        .sumOf { it.seatsCount.toInt() }
+                }
+                .coerceAtLeast(tbl.occupiedSeats.toInt())
+        }
         var editName by remember(tbl) { mutableStateOf(tbl.name) }
         var editSeats by remember(tbl) { mutableIntStateOf(tbl.totalSeats.toInt()) }
         var dialogError by remember { mutableStateOf<String?>(null) }

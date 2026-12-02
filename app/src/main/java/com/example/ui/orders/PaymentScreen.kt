@@ -154,8 +154,12 @@ fun PaymentScreen(
 
     BackHandler(enabled = !paymentDone, onBack = onBack)
 
-    Scaffold(
-        containerColor = KolamWhite,
+    Surface(
+        modifier = Modifier.fillMaxSize(),
+        color = MaterialTheme.colorScheme.background
+    ) {
+        Scaffold(
+            containerColor = KolamWhite,
         topBar = {
             TopAppBar(
                 colors = TopAppBarDefaults.topAppBarColors(
@@ -600,5 +604,6 @@ fun PaymentScreen(
                 }
             }
         }
+    }
     }
 }

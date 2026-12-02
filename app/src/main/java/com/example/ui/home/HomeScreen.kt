@@ -78,8 +78,8 @@ fun HomeScreen(
         completedToday.sumOf { it.totalPaise }
     }
     val activeOrders = remember(snapshot.orders) { snapshot.activeOrders }
-    val freeSeats = snapshot.freeSeats
-    val totalSeats = snapshot.totalSeats
+    val freeSeats = remember(snapshot.tables, snapshot.orders) { snapshot.freeSeats }
+    val totalSeats = remember(snapshot.tables) { snapshot.totalSeats }
     val tableOrderLabels = remember(activeOrders) {
         activeOrders
             .asSequence()
@@ -90,21 +90,27 @@ fun HomeScreen(
     }
 
     var hideSalesToday by rememberSaveable { mutableStateOf(false) }
-    val salesValueDisplay = if (hideSalesToday) {
-        strings.salesHiddenMask
-    } else {
-        BusinessDayUtils.formatRupees(salesTodayPaise)
+    val salesValueDisplay = remember(hideSalesToday, salesTodayPaise, strings) {
+        if (hideSalesToday) {
+            strings.salesHiddenMask
+        } else {
+            BusinessDayUtils.formatRupees(salesTodayPaise)
+        }
     }
 
-    BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
-        val isWide = maxWidth >= 600.dp
+    Surface(
+        modifier = Modifier.fillMaxSize(),
+        color = MaterialTheme.colorScheme.background
+    ) {
+        BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
+            val isWide = maxWidth >= 600.dp
 
         LazyColumn(
             modifier = Modifier.fillMaxSize(),
             contentPadding = PaddingValues(16.dp),
             verticalArrangement = Arrangement.spacedBy(16.dp)
         ) {
-            item(contentType = "kpi_grid") {
+            item(key = "home_kpi_grid", contentType = "kpi_grid") {
                 if (isWide) {
                     Row(
                         horizontalArrangement = Arrangement.spacedBy(12.dp),
@@ -209,7 +215,7 @@ fun HomeScreen(
                 }
             }
 
-            item(contentType = "new_order_cta") {
+            item(key = "home_new_order_cta", contentType = "new_order_cta") {
                 Button(
                     onClick = onOpenNewOrder,
                     colors = ButtonDefaults.buttonColors(
@@ -236,7 +242,7 @@ fun HomeScreen(
                 }
             }
 
-            item(contentType = "section_header") {
+            item(key = "home_section_header", contentType = "section_header") {
                 Text(
                     text = strings.activeOrdersTitle,
                     style = MaterialTheme.typography.titleLarge,
@@ -246,7 +252,7 @@ fun HomeScreen(
             }
 
             if (activeOrders.isEmpty()) {
-                item(contentType = "empty_active") {
+                item(key = "home_empty_active", contentType = "empty_active") {
                     Surface(
                         shape = MaterialTheme.shapes.large,
                         color = SurfaceWhite,
@@ -296,6 +302,7 @@ fun HomeScreen(
                 }
             }
         }
+    }
     }
 }
 

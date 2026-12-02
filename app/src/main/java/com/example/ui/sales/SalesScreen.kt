@@ -36,6 +36,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -54,6 +55,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.example.data.model.CategorySalesStat
+import com.example.data.model.DailyAnalytics
 import com.example.data.model.DayBarStat
 import com.example.data.model.ItemSalesStat
 import com.example.i18n.UiStrings
@@ -69,6 +71,8 @@ import com.example.ui.theme.Steel
 import com.example.ui.theme.SurfaceWhite
 import com.example.ui.theme.Turmeric
 import com.example.util.BusinessDayUtils
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import kotlin.math.roundToInt
 
 @Composable
@@ -93,19 +97,58 @@ fun SalesScreen(
     val isSingleDay = effectiveStart == effectiveEnd
     val deltaSuffix = if (isSingleDay) strings.vsYesterday else strings.vsPreviousPeriod
 
-    val analytics = remember(snapshot.orders, effectiveStart, effectiveEnd) {
-        viewModel.computeAnalyticsForRange(snapshot.orders, effectiveStart, effectiveEnd)
+    var cachedAnalytics by remember {
+        mutableStateOf(
+            DailyAnalytics(
+                businessDate = effectiveEnd,
+                totalSalesPaise = 0L,
+                previousSalesPaise = 0L,
+                ordersCompleted = 0,
+                previousOrdersCompleted = 0,
+                guestsServed = 0,
+                previousGuestsServed = 0,
+                averageBillPaise = 0L,
+                previousAverageBillPaise = 0L,
+                cashSalesPaise = 0L,
+                cashOrdersCount = 0,
+                upiSalesPaise = 0L,
+                upiOrdersCount = 0,
+                dineInSalesPaise = 0L,
+                dineInOrdersCount = 0,
+                takeawaySalesPaise = 0L,
+                takeawayOrdersCount = 0,
+                last7Days = emptyList(),
+                categorySales = emptyList(),
+                itemSales = emptyList()
+            )
+        )
+    }
+    val analytics by produceState(
+        initialValue = cachedAnalytics,
+        snapshot.orders,
+        effectiveStart,
+        effectiveEnd
+    ) {
+        val computed = withContext(Dispatchers.Default) {
+            viewModel.computeAnalyticsForRange(snapshot.orders, effectiveStart, effectiveEnd)
+        }
+        cachedAnalytics = computed
+        value = computed
     }
 
-    BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
-        val isWide = maxWidth >= 700.dp
+    Surface(
+        modifier = Modifier.fillMaxSize(),
+        color = MaterialTheme.colorScheme.background
+    ) {
+        BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
+            val isWide = maxWidth >= 700.dp
 
-        LazyColumn(
-            modifier = Modifier.fillMaxSize(),
-            contentPadding = PaddingValues(16.dp),
-            verticalArrangement = Arrangement.spacedBy(16.dp)
-        ) {
-            item {
+            LazyColumn(
+                modifier = Modifier.fillMaxSize(),
+                contentPadding = PaddingValues(16.dp),
+                verticalArrangement = Arrangement.spacedBy(16.dp)
+            ) {
+                item(key = "sales_date_filters", contentType = "date_filters") {
                 Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     Row(
                         horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -227,7 +270,7 @@ fun SalesScreen(
                 }
             }
 
-            item {
+            item(key = "sales_kpi_grid", contentType = "kpi_grid") {
                 val salesDelta = analytics.totalSalesPaise - analytics.previousSalesPaise
                 val ordersDelta = analytics.ordersCompleted - analytics.previousOrdersCompleted
                 val guestsDelta = analytics.guestsServed - analytics.previousGuestsServed
@@ -311,7 +354,7 @@ fun SalesScreen(
                 }
             }
 
-            item {
+            item(key = "sales_bar_chart", contentType = "bar_chart") {
                 Last7DaysBarChartCard(
                     title = if (isSingleDay) {
                         strings.last7DaysTitle
@@ -327,8 +370,8 @@ fun SalesScreen(
                 )
             }
 
-            item {
-                if (analytics.ordersCompleted == 0) {
+            if (analytics.ordersCompleted == 0) {
+                item(key = "sales_empty_day", contentType = "empty_notice") {
                     Surface(
                         shape = MaterialTheme.shapes.medium,
                         color = SurfaceWhite,
@@ -346,7 +389,7 @@ fun SalesScreen(
                 }
             }
 
-            item {
+            item(key = "sales_split_cards", contentType = "split_cards") {
                 Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                     SplitCard(
                         title = strings.paymentSplitTitle,
@@ -370,7 +413,7 @@ fun SalesScreen(
             }
 
             if (analytics.categorySales.isNotEmpty()) {
-                item {
+                item(key = "sales_category_share", contentType = "category_share") {
                     CategoryShareGraphCard(
                         title = strings.salesByCategoryTitle,
                         categories = analytics.categorySales
@@ -379,7 +422,7 @@ fun SalesScreen(
             }
 
             if (analytics.itemSales.isNotEmpty()) {
-                item {
+                item(key = "sales_top_items", contentType = "top_items") {
                     TopItemsBarGraphCard(
                         title = strings.itemsSoldTitle,
                         items = analytics.itemSales
@@ -387,6 +430,7 @@ fun SalesScreen(
                 }
             }
         }
+    }
     }
 }
 

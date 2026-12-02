@@ -265,9 +265,13 @@ fun AuthScreen(
         )
     }
 
-    Scaffold(
-        containerColor = KolamWhite
-    ) { innerPadding ->
+    Surface(
+        modifier = Modifier.fillMaxSize(),
+        color = MaterialTheme.colorScheme.background
+    ) {
+        Scaffold(
+            containerColor = KolamWhite
+        ) { innerPadding ->
         Box(
             modifier = Modifier
                 .fillMaxSize()
@@ -462,6 +466,7 @@ fun AuthScreen(
                 )
             }
         }
+    }
     }
 }
 

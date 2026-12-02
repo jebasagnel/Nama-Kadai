@@ -25,6 +25,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Tab
 import androidx.compose.material3.TabRow
 import androidx.compose.material3.Text
@@ -92,8 +93,12 @@ fun OrdersScreen(
         snapshot.orders.firstOrNull { it.id == selectedOrderId }
     }
 
-    BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
-        val twoPane = maxWidth >= 600.dp
+    Surface(
+        modifier = Modifier.fillMaxSize(),
+        color = MaterialTheme.colorScheme.background
+    ) {
+        BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
+            val twoPane = maxWidth >= 600.dp
 
         if (twoPane) {
             Row(modifier = Modifier.fillMaxSize()) {
@@ -181,6 +186,7 @@ fun OrdersScreen(
                 )
             }
         }
+    }
     }
 }
 

@@ -3,12 +3,15 @@ package com.example.ui.navigation
 import android.app.Activity
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.Crossfade
+import androidx.compose.animation.EnterTransition
+import androidx.compose.animation.ExitTransition
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -78,10 +81,9 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.scale
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
@@ -99,6 +101,7 @@ import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.ViewModelStore
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.navigation.NavController
 import androidx.navigation.NavType
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
@@ -151,6 +154,20 @@ private enum class TopTab {
 private const val ROUTE_SHELL = "shell"
 private const val ROUTE_NEW_ORDER = "new_order"
 private const val ROUTE_PAYMENT = "payment/{orderId}"
+
+private fun NavController.navigateSafely(route: String) {
+    if (currentBackStackEntry?.lifecycle?.currentState == Lifecycle.State.RESUMED) {
+        navigate(route) {
+            launchSingleTop = true
+        }
+    }
+}
+
+private fun NavController.popBackStackSafely() {
+    if (currentBackStackEntry?.lifecycle?.currentState?.isAtLeast(Lifecycle.State.STARTED) == true) {
+        popBackStack()
+    }
+}
 
 @Composable
 fun KadaiOrderApp() {
@@ -379,7 +396,10 @@ fun KadaiOrderApp() {
                                     }
                                 }
                             } else if (profile == null || !profile.setupCompleted) {
-                                Column(modifier = Modifier.fillMaxSize()) {
+                                Surface(
+                                    modifier = Modifier.fillMaxSize(),
+                                    color = MaterialTheme.colorScheme.background
+                                ) {
                                     GuidedSetupScreen(
                                         snapshot = snapshot,
                                         defaultOwnerName = user.displayName.orEmpty(),
@@ -514,8 +534,11 @@ private fun SplashOverlay() {
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.spacedBy(14.dp),
             modifier = Modifier
-                .scale(logoScale)
-                .alpha(contentAlpha)
+                .graphicsLayer {
+                    scaleX = logoScale
+                    scaleY = logoScale
+                    alpha = contentAlpha
+                }
                 .padding(24.dp)
         ) {
             Surface(
@@ -579,59 +602,103 @@ private fun AuthenticatedNavRoot(
     NavHost(
         navController = navController,
         startDestination = ROUTE_SHELL,
-        enterTransition = { fadeIn(tween(150)) },
-        exitTransition = { fadeOut(tween(120)) },
-        popEnterTransition = { fadeIn(tween(140)) },
-        popExitTransition = { fadeOut(tween(120)) }
-    ) {
-        composable(ROUTE_SHELL) {
-            AdaptiveMainShell(
-                snapshot = snapshot,
-                strings = strings,
-                isOnline = isOnline,
-                currentTab = currentTab,
-                ordersCompletedTab = ordersCompletedTab,
-                selectedOrderId = selectedOrderId,
-                isSettingsUnlocked = isSettingsUnlocked,
-                snackbarHostState = snackbarHostState,
-                viewModel = viewModel,
-                onSelectTab = navigateTab,
-                onOpenNewOrder = {
-                    navController.navigate(ROUTE_NEW_ORDER)
-                },
-                onOpenOrders = { completed, orderId ->
-                    ordersCompletedTab = completed
-                    selectedOrderId = orderId
-                    currentTab = TopTab.ORDERS
-                },
-                onSelectOrder = { selectedOrderId = it },
-                onOpenPayment = { orderId ->
-                    navController.navigate("payment/$orderId")
-                },
-                onShowMessage = { msg ->
-                    scope.launch { snackbarHostState.showSnackbar(msg) }
-                },
-                onLogOut = onLogOut
+        enterTransition = {
+            slideInHorizontally(
+                initialOffsetX = { fullWidth -> fullWidth },
+                animationSpec = tween(durationMillis = 160, easing = FastOutSlowInEasing)
             )
+        },
+        exitTransition = {
+            slideOutHorizontally(
+                targetOffsetX = { fullWidth -> -fullWidth / 4 },
+                animationSpec = tween(durationMillis = 160, easing = FastOutSlowInEasing)
+            )
+        },
+        popEnterTransition = {
+            slideInHorizontally(
+                initialOffsetX = { fullWidth -> -fullWidth / 4 },
+                animationSpec = tween(durationMillis = 160, easing = FastOutSlowInEasing)
+            )
+        },
+        popExitTransition = {
+            slideOutHorizontally(
+                targetOffsetX = { fullWidth -> fullWidth },
+                animationSpec = tween(durationMillis = 160, easing = FastOutSlowInEasing)
+            )
+        }
+    ) {
+        composable(
+            route = ROUTE_SHELL,
+            enterTransition = { EnterTransition.None },
+            exitTransition = {
+                slideOutHorizontally(
+                    targetOffsetX = { fullWidth -> -fullWidth / 4 },
+                    animationSpec = tween(durationMillis = 160, easing = FastOutSlowInEasing)
+                )
+            },
+            popEnterTransition = {
+                slideInHorizontally(
+                    initialOffsetX = { fullWidth -> -fullWidth / 4 },
+                    animationSpec = tween(durationMillis = 160, easing = FastOutSlowInEasing)
+                )
+            },
+            popExitTransition = { ExitTransition.None }
+        ) {
+            Surface(
+                modifier = Modifier.fillMaxSize(),
+                color = MaterialTheme.colorScheme.background
+            ) {
+                AdaptiveMainShell(
+                    snapshot = snapshot,
+                    strings = strings,
+                    isOnline = isOnline,
+                    currentTab = currentTab,
+                    ordersCompletedTab = ordersCompletedTab,
+                    selectedOrderId = selectedOrderId,
+                    isSettingsUnlocked = isSettingsUnlocked,
+                    snackbarHostState = snackbarHostState,
+                    viewModel = viewModel,
+                    onSelectTab = navigateTab,
+                    onOpenNewOrder = {
+                        navController.navigateSafely(ROUTE_NEW_ORDER)
+                    },
+                    onOpenOrders = { completed, orderId ->
+                        ordersCompletedTab = completed
+                        selectedOrderId = orderId
+                        currentTab = TopTab.ORDERS
+                    },
+                    onSelectOrder = { selectedOrderId = it },
+                    onOpenPayment = { orderId ->
+                        navController.navigateSafely("payment/$orderId")
+                    },
+                    onShowMessage = { msg ->
+                        scope.launch { snackbarHostState.showSnackbar(msg) }
+                    },
+                    onLogOut = onLogOut
+                )
+            }
         }
 
         composable(ROUTE_NEW_ORDER) {
-            Column(modifier = Modifier.fillMaxSize()) {
+            Surface(
+                modifier = Modifier.fillMaxSize(),
+                color = MaterialTheme.colorScheme.background
+            ) {
                 NewOrderScreen(
                     snapshot = snapshot,
                     strings = strings,
                     viewModel = viewModel,
                     onOpenSettings = {
-                        navController.popBackStack()
+                        navController.popBackStackSafely()
                         currentTab = TopTab.SETTINGS
                     },
                     onOrderSaved = {
-                        navController.popBackStack()
+                        navController.popBackStackSafely()
                         currentTab = TopTab.HOME
                         scope.launch { snackbarHostState.showSnackbar(strings.orderSavedMsg) }
                     },
                     onExit = {
-                        navController.popBackStack()
+                        navController.popBackStackSafely()
                     }
                 )
             }
@@ -643,21 +710,28 @@ private fun AuthenticatedNavRoot(
         ) { entry ->
             val orderId = entry.arguments?.getString("orderId").orEmpty()
             val order = snapshot.orders.firstOrNull { it.id == orderId }
-            if (order == null) {
-                navController.popBackStack()
-            } else {
-                PaymentScreen(
-                    order = order,
-                    snapshot = snapshot,
-                    strings = strings,
-                    viewModel = viewModel,
-                    onBack = { navController.popBackStack() },
-                    onDoneToHome = {
-                        navController.popBackStack()
-                        selectedOrderId = null
-                        currentTab = TopTab.HOME
+            Surface(
+                modifier = Modifier.fillMaxSize(),
+                color = MaterialTheme.colorScheme.background
+            ) {
+                if (order == null) {
+                    LaunchedEffect(orderId) {
+                        navController.popBackStackSafely()
                     }
-                )
+                } else {
+                    PaymentScreen(
+                        order = order,
+                        snapshot = snapshot,
+                        strings = strings,
+                        viewModel = viewModel,
+                        onBack = { navController.popBackStackSafely() },
+                        onDoneToHome = {
+                            navController.popBackStackSafely()
+                            selectedOrderId = null
+                            currentTab = TopTab.HOME
+                        }
+                    )
+                }
             }
         }
     }
@@ -752,53 +826,47 @@ private fun AdaptiveMainShell(
                     }
 
                     Box(modifier = Modifier.weight(1f)) {
-                        Crossfade(
-                            targetState = currentTab,
-                            animationSpec = tween(durationMillis = 140),
-                            label = "mainTabCrossfade"
-                        ) { tab ->
-                            when (tab) {
-                                TopTab.HOME -> {
-                                    HomeScreen(
-                                        snapshot = snapshot,
-                                        strings = strings,
-                                        onOpenNewOrder = onOpenNewOrder,
-                                        onOpenSales = { onSelectTab(TopTab.SALES) },
-                                        onOpenOrdersTab = { completed -> onOpenOrders(completed, null) },
-                                        onOpenOrderDetail = { orderId -> onOpenOrders(false, orderId) }
-                                    )
-                                }
+                        when (currentTab) {
+                            TopTab.HOME -> {
+                                HomeScreen(
+                                    snapshot = snapshot,
+                                    strings = strings,
+                                    onOpenNewOrder = onOpenNewOrder,
+                                    onOpenSales = { onSelectTab(TopTab.SALES) },
+                                    onOpenOrdersTab = { completed -> onOpenOrders(completed, null) },
+                                    onOpenOrderDetail = { orderId -> onOpenOrders(false, orderId) }
+                                )
+                            }
 
-                                TopTab.ORDERS -> {
-                                    OrdersScreen(
-                                        snapshot = snapshot,
-                                        strings = strings,
-                                        viewModel = viewModel,
-                                        initialTabCompleted = ordersCompletedTab,
-                                        selectedOrderId = selectedOrderId,
-                                        onSelectOrder = onSelectOrder,
-                                        onOpenPayment = onOpenPayment
-                                    )
-                                }
+                            TopTab.ORDERS -> {
+                                OrdersScreen(
+                                    snapshot = snapshot,
+                                    strings = strings,
+                                    viewModel = viewModel,
+                                    initialTabCompleted = ordersCompletedTab,
+                                    selectedOrderId = selectedOrderId,
+                                    onSelectOrder = onSelectOrder,
+                                    onOpenPayment = onOpenPayment
+                                )
+                            }
 
-                                TopTab.SALES -> {
-                                    SalesScreen(
-                                        snapshot = snapshot,
-                                        strings = strings,
-                                        viewModel = viewModel
-                                    )
-                                }
+                            TopTab.SALES -> {
+                                SalesScreen(
+                                    snapshot = snapshot,
+                                    strings = strings,
+                                    viewModel = viewModel
+                                )
+                            }
 
-                                TopTab.SETTINGS -> {
-                                    SettingsScreen(
-                                        snapshot = snapshot,
-                                        strings = strings,
-                                        isUnlocked = isSettingsUnlocked,
-                                        viewModel = viewModel,
-                                        onLogOut = onLogOut,
-                                        onShowMessage = onShowMessage
-                                    )
-                                }
+                            TopTab.SETTINGS -> {
+                                SettingsScreen(
+                                    snapshot = snapshot,
+                                    strings = strings,
+                                    isUnlocked = isSettingsUnlocked,
+                                    viewModel = viewModel,
+                                    onLogOut = onLogOut,
+                                    onShowMessage = onShowMessage
+                                )
                             }
                         }
                     }

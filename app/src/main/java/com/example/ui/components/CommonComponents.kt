@@ -54,6 +54,7 @@ import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
@@ -521,13 +522,29 @@ fun MergeTablesDialog(
         }
     }
 
-    val addedAllocations = candidateTables.mapNotNull { tbl ->
-        val count = selectedByTable[tbl.id]?.size ?: 0
-        if (count > 0) TableSeatAllocation(tbl.id, tbl.name, count.toLong()) else null
+    val addedAllocations by remember(candidateTables) {
+        derivedStateOf {
+            candidateTables.mapNotNull { tbl ->
+                val count = selectedByTable[tbl.id]?.size ?: 0
+                if (count > 0) TableSeatAllocation(tbl.id, tbl.name, count.toLong()) else null
+            }
+        }
     }
-    val previewCombined = com.example.data.model.mergeSeatAllocations(baseAllocations + addedAllocations)
-    val totalSeatsCombined = previewCombined.sumOf { it.seatsCount.toInt() }
-    val totalAddedCount = addedAllocations.sumOf { it.seatsCount.toInt() }
+    val previewCombined by remember(baseAllocations) {
+        derivedStateOf {
+            com.example.data.model.mergeSeatAllocations(baseAllocations + addedAllocations)
+        }
+    }
+    val totalSeatsCombined by remember {
+        derivedStateOf {
+            previewCombined.sumOf { it.seatsCount.toInt() }
+        }
+    }
+    val totalAddedCount by remember {
+        derivedStateOf {
+            addedAllocations.sumOf { it.seatsCount.toInt() }
+        }
+    }
 
     AlertDialog(
         onDismissRequest = onDismiss,
@@ -1038,10 +1055,12 @@ fun ItemEditorDialog(
 
     val trimmedName = name.trim()
     val parsedPaise = BusinessDayUtils.parseRupeesToPaise(priceText)
-    val isDuplicateInCategory = trimmedName.isNotEmpty() && allItems.any {
-        it.id != existingItem?.id &&
-            it.categoryId == selectedCategoryId &&
-            it.name.trim().equals(trimmedName, ignoreCase = true)
+    val isDuplicateInCategory = remember(trimmedName, selectedCategoryId, allItems, existingItem?.id) {
+        trimmedName.isNotEmpty() && allItems.any {
+            it.id != existingItem?.id &&
+                it.categoryId == selectedCategoryId &&
+                it.name.trim().equals(trimmedName, ignoreCase = true)
+        }
     }
     val nameValid = trimmedName.length in 1..60 && !isDuplicateInCategory
     val priceValid = parsedPaise != null
