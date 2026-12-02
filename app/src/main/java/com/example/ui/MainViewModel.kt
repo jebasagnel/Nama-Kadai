@@ -6,10 +6,13 @@ import com.example.data.firebase.SyncFreshnessPolicy
 import com.example.data.firebase.SyncTrigger
 import com.example.data.model.AppLanguage
 import com.example.data.model.CategorySalesStat
+import com.example.data.model.ChairOccupancyStatus
+import com.example.data.model.ChairState
 import com.example.data.model.DailyAnalytics
 import com.example.data.model.DayBarStat
 import com.example.data.model.DiningTable
 import com.example.data.model.ItemSalesStat
+import com.example.data.model.LinkedSeat
 import com.example.data.model.MenuCategory
 import com.example.data.model.MenuItem
 import com.example.data.model.OrderLine
@@ -19,8 +22,12 @@ import com.example.data.model.PaymentMethod
 import com.example.data.model.RestaurantOrder
 import com.example.data.model.RestaurantProfile
 import com.example.data.model.TableSeatAllocation
+import com.example.data.model.buildChairId
+import com.example.data.model.buildChairLabel
 import com.example.data.model.buildCombinedTableName
 import com.example.data.model.mergeSeatAllocations
+import com.example.data.model.parseChairIndex
+import com.example.data.model.shortTableBadge
 import com.example.data.repository.ObservedCollection
 import com.example.data.repository.ObservedProfile
 import com.example.data.repository.RestaurantRepository
@@ -93,6 +100,98 @@ data class RestaurantSnapshot(
             }
         val used = maxOf(activeForTable, table.occupiedSeats.toInt())
         return (table.totalSeats.toInt() - used).coerceAtLeast(0)
+    }
+
+    fun deriveChairStatesForTable(table: DiningTable): List<ChairState> {
+        val total = table.totalSeats.toInt().coerceAtLeast(1)
+        val dineInActive = activeOrders.filter { it.typeEnum == OrderType.DINE_IN }
+
+        val linkedByIndex = HashMap<Int, Pair<RestaurantOrder, LinkedSeat>>()
+        val unindexedLinked = mutableListOf<Pair<RestaurantOrder, LinkedSeat>>()
+
+        for (ord in dineInActive) {
+            for (seat in ord.linkedSeats) {
+                if (seat.tableId != table.id) continue
+                val idx = parseChairIndex(seat.chairId)
+                if (idx != null && idx in 0 until total && !linkedByIndex.containsKey(idx)) {
+                    linkedByIndex[idx] = ord to seat
+                } else {
+                    unindexedLinked.add(ord to seat)
+                }
+            }
+        }
+        if (unindexedLinked.isNotEmpty()) {
+            var nextSlot = 0
+            for (pair in unindexedLinked) {
+                while (nextSlot < total && linkedByIndex.containsKey(nextSlot)) {
+                    nextSlot++
+                }
+                if (nextSlot < total) {
+                    linkedByIndex[nextSlot] = pair
+                    nextSlot++
+                }
+            }
+        }
+
+        val activeForTable = dineInActive.sumOf { ord ->
+            ord.effectiveAllocations()
+                .filter { it.tableId == table.id }
+                .sumOf { it.seatsCount.toInt() }
+        }
+        val totalOccupied = maxOf(activeForTable, table.occupiedSeats.toInt(), linkedByIndex.size)
+            .coerceIn(0, total)
+        val directOccupiedCount = (totalOccupied - linkedByIndex.size).coerceAtLeast(0)
+
+        val directIndices = HashSet<Int>(directOccupiedCount)
+        for (idx in 0 until total) {
+            if (directIndices.size >= directOccupiedCount) break
+            if (!linkedByIndex.containsKey(idx)) {
+                directIndices.add(idx)
+            }
+        }
+
+        val primaryOrderOnTable = dineInActive.firstOrNull { it.tableId == table.id }
+
+        return List(total) { index ->
+            val linkedOwner = linkedByIndex[index]
+            if (linkedOwner != null) {
+                val (ownerOrder, seat) = linkedOwner
+                val primaryName = tables.firstOrNull { it.id == ownerOrder.tableId }?.name
+                    ?: ownerOrder.primaryTableNameOnly()
+                val shortBadge = shortTableBadge(primaryName).ifBlank { "T?" }
+                ChairState(
+                    tableId = table.id,
+                    tableName = table.name,
+                    chairIndex = index,
+                    chairId = seat.chairId.ifBlank { buildChairId(table.id, index) },
+                    chairLabel = seat.chairLabel.ifBlank { buildChairLabel(index) },
+                    status = ChairOccupancyStatus.OCCUPIED_LINKED,
+                    ownerOrder = ownerOrder,
+                    ownerPrimaryTableName = primaryName,
+                    ownerBadge = "→ $shortBadge",
+                    linkedSeat = seat
+                )
+            } else if (directIndices.contains(index)) {
+                ChairState(
+                    tableId = table.id,
+                    tableName = table.name,
+                    chairIndex = index,
+                    chairId = buildChairId(table.id, index),
+                    chairLabel = buildChairLabel(index),
+                    status = ChairOccupancyStatus.OCCUPIED_PRIMARY,
+                    ownerOrder = primaryOrderOnTable
+                )
+            } else {
+                ChairState(
+                    tableId = table.id,
+                    tableName = table.name,
+                    chairIndex = index,
+                    chairId = buildChairId(table.id, index),
+                    chairLabel = buildChairLabel(index),
+                    status = ChairOccupancyStatus.FREE
+                )
+            }
+        }
     }
 
     fun activeOrderLabelsForTable(tableId: String): Map<String, Int> {
@@ -572,6 +671,7 @@ class MainViewModel(
         customerName: String,
         lines: List<OrderLine>,
         mergedAllocations: List<TableSeatAllocation> = emptyList(),
+        linkedSeats: List<LinkedSeat> = emptyList(),
         onSuccess: () -> Unit,
         onSeatConflict: (RestaurantOrder) -> Unit,
         onError: (String) -> Unit
@@ -591,13 +691,30 @@ class MainViewModel(
             } else {
                 ""
             }
+            val cleanLinked = if (orderType == OrderType.DINE_IN) {
+                linkedSeats
+                    .filter { it.tableId.isNotBlank() && it.chairId.isNotBlank() && it.tableId != table?.id }
+                    .distinctBy { it.chairId }
+            } else {
+                emptyList()
+            }
+            val linkedAllocs = cleanLinked
+                .groupBy { it.tableId }
+                .map { (tid, seats) ->
+                    TableSeatAllocation(
+                        tableId = tid,
+                        tableName = seats.first().tableName,
+                        seatsCount = seats.size.toLong()
+                    )
+                }
             val combinedAllocations = if (orderType == OrderType.DINE_IN) {
                 val primary = if (table != null && peopleCount > 0) {
                     listOf(TableSeatAllocation(table.id, table.name, peopleCount.toLong()))
                 } else {
                     emptyList()
                 }
-                mergeSeatAllocations(primary + mergedAllocations)
+                val extraAllocs = if (linkedAllocs.isNotEmpty()) linkedAllocs else mergedAllocations
+                mergeSeatAllocations(primary + extraAllocs)
             } else {
                 emptyList()
             }
@@ -608,7 +725,11 @@ class MainViewModel(
             }
             val primaryAlloc = combinedAllocations.firstOrNull()
             val combinedTableName = if (orderType == OrderType.DINE_IN) {
-                buildCombinedTableName(combinedAllocations).ifBlank { table?.name.orEmpty() }
+                if (cleanLinked.isNotEmpty()) {
+                    table?.name ?: primaryAlloc?.tableName.orEmpty()
+                } else {
+                    buildCombinedTableName(combinedAllocations).ifBlank { table?.name.orEmpty() }
+                }
             } else {
                 ""
             }
@@ -621,6 +742,7 @@ class MainViewModel(
                 tableName = combinedTableName,
                 peopleCount = effectivePeopleCount,
                 seatAllocations = if (combinedAllocations.size > 1) combinedAllocations else emptyList(),
+                linkedSeats = cleanLinked,
                 takeawayCode = takeawayCode,
                 takeawayNumber = takeawayNum,
                 customerName = customerName.trim().take(30),
@@ -654,7 +776,8 @@ class MainViewModel(
             val updatedOrder = pendingOrder.copy(
                 tableId = newTable.id,
                 tableName = newTable.name,
-                seatAllocations = emptyList()
+                seatAllocations = emptyList(),
+                linkedSeats = emptyList()
             )
             val result = repository.createOrder(updatedOrder, isOnline = isOnline.value)
             result.fold(
@@ -681,6 +804,25 @@ class MainViewModel(
         viewModelScope.launch {
             onResult(repository.mergeSeatsIntoOrder(order, additions, isOnline = isOnline.value))
         }
+    }
+
+    fun updateLinkedSeats(
+        order: RestaurantOrder,
+        linkedSeats: List<LinkedSeat>,
+        onResult: (Result<Unit>) -> Unit
+    ) {
+        viewModelScope.launch {
+            onResult(repository.updateLinkedSeats(order, linkedSeats, isOnline = isOnline.value))
+        }
+    }
+
+    fun unlinkSingleSeat(
+        order: RestaurantOrder,
+        chairId: String,
+        onResult: (Result<Unit>) -> Unit
+    ) {
+        val nextLinked = order.linkedSeats.filterNot { it.chairId == chairId }
+        updateLinkedSeats(order, nextLinked, onResult)
     }
 
     fun updateOrderLines(orderId: String, lines: List<OrderLine>, onResult: (Result<Unit>) -> Unit) {

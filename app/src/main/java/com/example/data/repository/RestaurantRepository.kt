@@ -6,6 +6,7 @@ import com.example.data.firebase.OperationType
 import com.example.data.firebase.handleFirestoreError
 import com.example.data.model.AppLanguage
 import com.example.data.model.DiningTable
+import com.example.data.model.LinkedSeat
 import com.example.data.model.MenuCategory
 import com.example.data.model.MenuItem
 import com.example.data.model.OrderLine
@@ -55,6 +56,13 @@ data class ObservedCollection<T>(
     val hasPendingWrites: Boolean
 )
 
+data class ReturningSecurityPrefs(
+    val language: AppLanguage = AppLanguage.ENGLISH,
+    val settingsPinHash: String = "",
+    val biometricEnabled: Boolean = true,
+    val hasProfile: Boolean = false
+)
+
 class SeatConflictException : IllegalStateException("Seats are no longer free. Pick another table")
 
 class RestaurantRepository(
@@ -80,6 +88,37 @@ class RestaurantRepository(
     private fun itemsCol(uid: String) = userDoc(uid).collection("items")
     private fun tablesCol(uid: String) = userDoc(uid).collection("tables")
     private fun ordersCol(uid: String) = userDoc(uid).collection("orders")
+
+    /**
+     * Reads only the persisted user profile security preferences (biometricEnabled, settingsPinHash, language)
+     * from Firestore's local cache first so the unified Login screen renders the user's preferred unlock
+     * method immediately on cold start without opening the main dashboard or running collection listeners.
+     */
+    suspend fun fetchReturningUserSecurityPrefs(userId: String): ReturningSecurityPrefs {
+        if (userId.isBlank() || auth.currentUser?.uid != userId) {
+            return ReturningSecurityPrefs()
+        }
+        val ref = userDoc(userId)
+        val cachedSnap = runCatching {
+            withTimeoutOrNull(450L) { ref.get(Source.CACHE).await() }
+        }.getOrNull()
+        val snap = if (cachedSnap != null && cachedSnap.exists()) {
+            cachedSnap
+        } else {
+            runCatching {
+                withTimeoutOrNull(1200L) { ref.get().await() }
+            }.getOrNull()
+        }
+        val profile = snap?.takeIf { it.exists() }
+            ?.toObject(RestaurantProfile::class.java)
+            ?: return ReturningSecurityPrefs()
+        return ReturningSecurityPrefs(
+            language = profile.appLanguage,
+            settingsPinHash = profile.settingsPinHash,
+            biometricEnabled = profile.biometricEnabled,
+            hasProfile = true
+        )
+    }
 
     fun observeProfile(userId: String): Flow<ObservedProfile> = flow {
         val uid = requireUserId()
@@ -622,11 +661,18 @@ class RestaurantRepository(
             } else {
                 order.peopleCount
             }
-            val effectiveTableId = allocations.firstOrNull()?.tableId ?: order.tableId
-            val effectiveTableName = if (allocations.size > 1) {
-                buildCombinedTableName(allocations).ifBlank { order.tableName }
+            val cleanLinkedSeats = if (order.typeEnum == OrderType.DINE_IN) {
+                order.linkedSeats
+                    .filter { it.tableId.isNotBlank() && it.chairId.isNotBlank() && it.tableId != order.tableId }
+                    .distinctBy { it.chairId }
             } else {
-                order.tableName
+                emptyList()
+            }
+            val effectiveTableId = order.tableId.ifBlank { allocations.firstOrNull()?.tableId.orEmpty() }
+            val effectiveTableName = when {
+                cleanLinkedSeats.isNotEmpty() -> order.primaryTableNameOnly().ifBlank { order.tableName }
+                allocations.size > 1 -> buildCombinedTableName(allocations).ifBlank { order.tableName }
+                else -> order.tableName
             }
 
             val payload = buildMap<String, Any> {
@@ -638,6 +684,9 @@ class RestaurantRepository(
                 put("peopleCount", totalGuests)
                 if (allocations.size > 1) {
                     put("seatAllocations", allocations.map { it.toMap() })
+                }
+                if (cleanLinkedSeats.isNotEmpty()) {
+                    put("linkedSeats", cleanLinkedSeats.map { it.toMap() })
                 }
                 put("takeawayCode", order.takeawayCode)
                 put("takeawayNumber", order.takeawayNumber)
@@ -923,6 +972,144 @@ class RestaurantRepository(
                                     throw SeatConflictException()
                                 }
                                 tableRef to (currentOcc + alloc.seatsCount)
+                            }
+                            nextOccupiedByTable.forEach { (tableRef, nextOcc) ->
+                                tx.update(
+                                    tableRef,
+                                    mapOf(
+                                        "occupiedSeats" to nextOcc,
+                                        "updatedAt" to FieldValue.serverTimestamp()
+                                    )
+                                )
+                            }
+                            tx.update(orderRef, orderUpdates)
+                        }.await()
+                    }
+                } catch (e: SeatConflictException) {
+                    throw e
+                } catch (_: TimeoutCancellationException) {
+                    commitOfflineBatch()
+                } catch (e: Exception) {
+                    if (isNetworkUnavailable(e)) {
+                        commitOfflineBatch()
+                    } else {
+                        throw e
+                    }
+                }
+            } else {
+                commitOfflineBatch()
+            }
+            Result.success(Unit)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: SeatConflictException) {
+            Result.failure(e)
+        } catch (e: Exception) {
+            handleFirestoreError(e, OperationType.UPDATE, docPath)
+            Result.failure(e)
+        }
+    }
+
+    suspend fun updateLinkedSeats(
+        order: RestaurantOrder,
+        newLinkedSeats: List<LinkedSeat>,
+        isOnline: Boolean
+    ): Result<Unit> {
+        var docPath = "users/unauthenticated/orders/${order.id}"
+        return try {
+            val uid = requireUserId()
+            if (order.typeEnum != OrderType.DINE_IN || order.statusEnum != OrderStatus.ORDERED) {
+                return Result.success(Unit)
+            }
+            val orderRef = ordersCol(uid).document(order.id)
+            docPath = orderRef.path
+
+            val cleanNewLinked = newLinkedSeats
+                .filter { it.tableId.isNotBlank() && it.chairId.isNotBlank() && it.tableId != order.tableId }
+                .distinctBy { it.chairId }
+
+            val primaryName = order.primaryTableNameOnly().ifBlank { order.tableName }
+            val primaryAlloc = TableSeatAllocation(
+                tableId = order.tableId,
+                tableName = primaryName,
+                seatsCount = order.primarySeatsCount()
+            )
+            val newLinkedAllocs = cleanNewLinked
+                .groupBy { it.tableId }
+                .map { (tid, seats) ->
+                    TableSeatAllocation(
+                        tableId = tid,
+                        tableName = seats.first().tableName,
+                        seatsCount = seats.size.toLong()
+                    )
+                }
+            val newPerTableList = mergeSeatAllocations(listOf(primaryAlloc) + newLinkedAllocs)
+            val oldCountsByTable = order.effectiveAllocations()
+                .groupBy { it.tableId }
+                .mapValues { (_, list) -> list.sumOf { it.seatsCount } }
+            val newCountsByTable = newPerTableList
+                .groupBy { it.tableId }
+                .mapValues { (_, list) -> list.sumOf { it.seatsCount } }
+
+            val deltaEntries = (oldCountsByTable.keys + newCountsByTable.keys)
+                .filter { it.isNotBlank() }
+                .distinct()
+                .mapNotNull { tid ->
+                    val delta = (newCountsByTable[tid] ?: 0L) - (oldCountsByTable[tid] ?: 0L)
+                    if (delta != 0L) tablesCol(uid).document(tid) to delta else null
+                }
+
+            val updatedPeopleCount = newPerTableList.sumOf { it.seatsCount }
+            val orderUpdates = mapOf(
+                "tableId" to order.tableId,
+                "tableName" to primaryName,
+                "peopleCount" to updatedPeopleCount,
+                "seatAllocations" to if (newPerTableList.size > 1) {
+                    newPerTableList.map { it.toMap() }
+                } else {
+                    emptyList<Map<String, Any>>()
+                },
+                "linkedSeats" to cleanNewLinked.map { it.toMap() },
+                "updatedAt" to FieldValue.serverTimestamp()
+            )
+
+            val commitOfflineBatch = suspend {
+                val batch = db.batch()
+                deltaEntries.forEach { (tableRef, delta) ->
+                    batch.update(
+                        tableRef,
+                        mapOf(
+                            "occupiedSeats" to FieldValue.increment(delta),
+                            "updatedAt" to FieldValue.serverTimestamp()
+                        )
+                    )
+                }
+                batch.update(orderRef, orderUpdates)
+                batch.commit().awaitQueuedWrite(false, OperationType.UPDATE, docPath)
+            }
+
+            if (isOnline) {
+                try {
+                    withTimeout(3500L) {
+                        db.runTransaction { tx ->
+                            val ordSnap = tx.get(orderRef)
+                            if (ordSnap.getString("status") != OrderStatus.ORDERED.name) {
+                                return@runTransaction
+                            }
+                            val tableSnaps = deltaEntries.map { (tableRef, delta) ->
+                                Triple(tableRef, delta, tx.get(tableRef))
+                            }
+                            val nextOccupiedByTable = tableSnaps.mapNotNull { (tableRef, delta, tblSnap) ->
+                                if (!tblSnap.exists()) return@mapNotNull null
+                                val totalSeats = tblSnap.getLong("totalSeats") ?: 0L
+                                val currentOcc = tblSnap.getLong("occupiedSeats") ?: 0L
+                                if (delta > 0L) {
+                                    val freeSeats = (totalSeats - currentOcc).coerceAtLeast(0L)
+                                    if (freeSeats < delta) {
+                                        throw SeatConflictException()
+                                    }
+                                }
+                                tableRef to (currentOcc + delta).coerceAtLeast(0L)
                             }
                             nextOccupiedByTable.forEach { (tableRef, nextOcc) ->
                                 tx.update(

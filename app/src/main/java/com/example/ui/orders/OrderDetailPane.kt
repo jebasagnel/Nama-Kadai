@@ -43,17 +43,19 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.foundation.clickable
 import androidx.compose.ui.unit.dp
+import com.example.data.model.ChairState
 import com.example.data.model.OrderLine
 import com.example.data.model.OrderStatus
 import com.example.data.model.OrderType
 import com.example.data.model.PaymentMethod
 import com.example.data.model.RestaurantOrder
-import com.example.data.model.TableSeatAllocation
 import com.example.i18n.UiStrings
 import com.example.ui.MainViewModel
 import com.example.ui.RestaurantSnapshot
-import com.example.ui.components.MergeTablesDialog
+import com.example.ui.components.LinkSeatsBottomSheet
+import com.example.ui.components.LinkedChairActionDialog
 import com.example.ui.components.QuantityStepper
 import com.example.ui.theme.AppIcons
 import com.example.ui.theme.BananaLeaf
@@ -63,6 +65,8 @@ import com.example.ui.theme.FilterCoffee
 import com.example.ui.theme.FilterCoffeeMuted
 import com.example.ui.theme.Steel
 import com.example.ui.theme.SurfaceWhite
+import com.example.ui.theme.Turmeric
+import com.example.ui.theme.TurmericSoft
 import com.example.util.BusinessDayUtils
 
 @OptIn(ExperimentalLayoutApi::class)
@@ -74,7 +78,8 @@ fun OrderDetailPane(
     viewModel: MainViewModel,
     onTakePayment: () -> Unit,
     onAfterCancel: () -> Unit,
-    onBack: (() -> Unit)? = null
+    onBack: (() -> Unit)? = null,
+    onOpenOrder: ((String) -> Unit)? = null
 ) {
     val isActive = order.statusEnum == OrderStatus.ORDERED
     val isTakeaway = order.typeEnum == OrderType.TAKEAWAY
@@ -85,10 +90,18 @@ fun OrderDetailPane(
             null
         }
     }
+    val chairStatesByTable = remember(snapshot.tables, snapshot.orders, isActive, isTakeaway) {
+        if (isActive && !isTakeaway) {
+            snapshot.tables.associate { it.id to snapshot.deriveChairStatesForTable(it) }
+        } else {
+            emptyMap()
+        }
+    }
 
     var showCancelDialog by remember { mutableStateOf(false) }
     var showAddItemsDialog by remember { mutableStateOf(false) }
-    var showMergeTablesDialog by remember { mutableStateOf(false) }
+    var showLinkSeatsSheet by remember { mutableStateOf(false) }
+    var tappedOtherLinkedChair by remember { mutableStateOf<ChairState?>(null) }
     var actionError by remember { mutableStateOf<String?>(null) }
 
     Surface(
@@ -207,6 +220,46 @@ fun OrderDetailPane(
                         }
                     }
 
+                    if (!isTakeaway && order.linkedSeats.isNotEmpty()) {
+                        FlowRow(
+                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                            verticalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            order.linkedSeats.forEach { seat ->
+                                key(seat.chairId) {
+                                    Surface(
+                                        shape = RoundedCornerShape(6.dp),
+                                        color = TurmericSoft,
+                                        border = BorderStroke(1.dp, Turmeric),
+                                        modifier = Modifier.then(
+                                            if (isActive) {
+                                                Modifier.clickable {
+                                                    viewModel.unlinkSingleSeat(order, seat.chairId) { res ->
+                                                        res.onFailure { actionError = it.localizedMessage }
+                                                    }
+                                                }
+                                            } else {
+                                                Modifier
+                                            }
+                                        )
+                                    ) {
+                                        Text(
+                                            text = if (isActive) {
+                                                "${seat.tableName} · ${seat.chairLabel} ×"
+                                            } else {
+                                                "${seat.tableName} · ${seat.chairLabel}"
+                                            },
+                                            style = MaterialTheme.typography.labelSmall,
+                                            fontWeight = FontWeight.SemiBold,
+                                            color = FilterCoffee,
+                                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    }
+
                     if (!isActive) {
                         val paidMethodText = when (order.paymentEnum) {
                             PaymentMethod.CASH -> strings.paidViaCash
@@ -225,8 +278,8 @@ fun OrderDetailPane(
             }
 
             if (isActive) {
-                val hasAnyFreeSeats = remember(isTakeaway, snapshot.tables, snapshot.orders) {
-                    !isTakeaway && snapshot.tables.any { snapshot.freeSeatsForTable(it) > 0 }
+                val canLinkSeats = remember(isTakeaway, snapshot.tables, order.tableId, order.linkedSeats) {
+                    !isTakeaway && (snapshot.tables.any { it.id != order.tableId } || order.linkedSeats.isNotEmpty())
                 }
                 Row(
                     horizontalArrangement = Arrangement.spacedBy(10.dp),
@@ -243,14 +296,14 @@ fun OrderDetailPane(
                         Spacer(Modifier.width(6.dp))
                         Text(strings.addItems)
                     }
-                    if (hasAnyFreeSeats) {
+                    if (canLinkSeats) {
                         OutlinedButton(
-                            onClick = { showMergeTablesDialog = true },
+                            onClick = { showLinkSeatsSheet = true },
                             border = BorderStroke(1.dp, BananaLeaf),
                             modifier = Modifier
                                 .weight(1f)
                                 .height(48.dp)
-                                .testTag("detail_merge_table_button")
+                                .testTag("detail_link_seats_button")
                         ) {
                             Icon(
                                 imageVector = AppIcons.TableRestaurant,
@@ -259,7 +312,7 @@ fun OrderDetailPane(
                                 modifier = Modifier.size(18.dp)
                             )
                             Spacer(Modifier.width(6.dp))
-                            Text(strings.mergeTableButton, color = BananaLeaf)
+                            Text(strings.linkSeatsButton, color = BananaLeaf)
                         }
                     }
                 }
@@ -458,30 +511,50 @@ fun OrderDetailPane(
         )
     }
 
-    if (showMergeTablesDialog && isActive && !isTakeaway) {
-        MergeTablesDialog(
-            tables = snapshot.tables,
-            freeSeatsForTable = { snapshot.freeSeatsForTable(it) },
-            baseAllocations = order.effectiveAllocations(),
-            initialExtraSeatsByTable = emptyMap(),
-            excludedTableIds = emptySet(),
+    if (showLinkSeatsSheet && isActive && !isTakeaway) {
+        LinkSeatsBottomSheet(
+            primaryTableId = order.tableId,
+            primaryTableName = order.primaryTableNameOnly().ifBlank { order.tableName },
+            primarySeatsCount = order.primarySeatsCount().toInt().coerceAtLeast(1),
+            otherTables = snapshot.tables,
+            chairStatesByTable = chairStatesByTable,
+            currentOrderId = order.id,
+            initialLinkedSeats = order.linkedSeats,
             strings = strings,
-            onDismiss = { showMergeTablesDialog = false },
-            onApply = { selectedMap ->
-                val additions = snapshot.tables.mapNotNull { tbl ->
-                    val count = selectedMap[tbl.id]?.size ?: 0
-                    if (count > 0) TableSeatAllocation(tbl.id, tbl.name, count.toLong()) else null
-                }
-                if (additions.isNotEmpty()) {
-                    viewModel.mergeSeatsIntoOrder(order, additions) { res ->
-                        res.onSuccess { showMergeTablesDialog = false }
-                        res.onFailure { err ->
-                            showMergeTablesDialog = false
-                            actionError = err.localizedMessage ?: strings.seatConflictMsg
-                        }
+            onDismiss = { showLinkSeatsSheet = false },
+            onApply = { nextLinkedSeats ->
+                viewModel.updateLinkedSeats(order, nextLinkedSeats) { res ->
+                    res.onSuccess { showLinkSeatsSheet = false }
+                    res.onFailure { err ->
+                        showLinkSeatsSheet = false
+                        actionError = err.localizedMessage ?: strings.seatConflictMsg
                     }
-                } else {
-                    showMergeTablesDialog = false
+                }
+            },
+            onTapOtherLinkedChair = { chairState ->
+                showLinkSeatsSheet = false
+                tappedOtherLinkedChair = chairState
+            }
+        )
+    }
+
+    tappedOtherLinkedChair?.let { chairState ->
+        LinkedChairActionDialog(
+            chairState = chairState,
+            strings = strings,
+            onDismiss = { tappedOtherLinkedChair = null },
+            onOpenPrimaryBill = if (onOpenOrder != null) {
+                { ownerOrder ->
+                    tappedOtherLinkedChair = null
+                    onOpenOrder(ownerOrder.id)
+                }
+            } else {
+                null
+            },
+            onUnlinkSeat = { ownerOrder, chairId ->
+                tappedOtherLinkedChair = null
+                viewModel.unlinkSingleSeat(ownerOrder, chairId) { res ->
+                    res.onFailure { actionError = it.localizedMessage }
                 }
             }
         )

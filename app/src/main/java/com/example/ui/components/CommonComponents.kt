@@ -21,9 +21,11 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.ExperimentalFoundationApi
@@ -47,13 +49,18 @@ import androidx.compose.material3.ExposedDropdownMenuDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.MenuAnchorType
+import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateMapOf
@@ -65,6 +72,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.focus.onFocusEvent
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
@@ -81,12 +89,19 @@ import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.example.data.model.ChairOccupancyStatus
+import com.example.data.model.ChairState
 import com.example.data.model.DiningTable
+import com.example.data.model.LinkedSeat
 import com.example.data.model.MenuCategory
 import com.example.data.model.MenuItem
 import com.example.data.model.OrderType
 import com.example.data.model.RestaurantOrder
 import com.example.data.model.TableSeatAllocation
+import com.example.data.model.buildChairId
+import com.example.data.model.buildChairLabel
+import com.example.data.model.mergeSeatAllocations
 import com.example.i18n.UiStrings
 import com.example.ui.theme.BananaLeaf
 import com.example.ui.theme.BananaLeafSoft
@@ -216,11 +231,25 @@ fun TableSeatCard(
     strings: UiStrings,
     onClick: (() -> Unit)?,
     modifier: Modifier = Modifier,
-    mergedSelectedSeats: Int = 0
+    mergedSelectedSeats: Int = 0,
+    chairStates: List<ChairState> = emptyList(),
+    allowClickWhenFull: Boolean = false
 ) {
     val isFull = freeSeats <= 0
     val totalSeats = table.totalSeats.toInt().coerceAtLeast(1)
-    val takenSeats = (totalSeats - freeSeats).coerceIn(0, totalSeats)
+    val takenSeats = remember(chairStates, totalSeats, freeSeats) {
+        if (chairStates.isNotEmpty()) {
+            chairStates.count { it.status != ChairOccupancyStatus.FREE }.coerceIn(0, totalSeats)
+        } else {
+            (totalSeats - freeSeats).coerceIn(0, totalSeats)
+        }
+    }
+    val linkedOwnerBadges = remember(chairStates) {
+        chairStates
+            .filter { it.status == ChairOccupancyStatus.OCCUPIED_LINKED && it.ownerBadge.isNotBlank() }
+            .map { it.ownerBadge }
+            .distinct()
+    }
     val isHighlighted = selected || mergedSelectedSeats > 0
 
     val borderColor by animateColorAsState(
@@ -251,7 +280,7 @@ fun TableSeatCard(
         modifier = modifier
             .fillMaxWidth()
             .then(
-                if (onClick != null && !isFull) {
+                if (onClick != null && (!isFull || allowClickWhenFull)) {
                     Modifier.clickable(onClick = onClick)
                 } else {
                     Modifier
@@ -286,10 +315,26 @@ fun TableSeatCard(
                         color = BananaLeaf
                     ) {
                         Text(
-                            text = strings.mergedBadgeLabel.format(mergedSelectedSeats),
+                            text = strings.linkedSeatsCountLabel.format(mergedSelectedSeats),
                             style = MaterialTheme.typography.labelSmall,
                             fontWeight = FontWeight.Bold,
                             color = Color.White,
+                            modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
+                        )
+                    }
+                } else if (linkedOwnerBadges.isNotEmpty()) {
+                    Surface(
+                        shape = RoundedCornerShape(6.dp),
+                        color = TurmericSoft,
+                        border = BorderStroke(1.dp, Turmeric)
+                    ) {
+                        Text(
+                            text = linkedOwnerBadges.joinToString(" "),
+                            style = MaterialTheme.typography.labelSmall,
+                            fontWeight = FontWeight.Bold,
+                            color = FilterCoffee,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
                             modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
                         )
                     }
@@ -300,12 +345,21 @@ fun TableSeatCard(
                 horizontalArrangement = Arrangement.spacedBy(6.dp),
                 verticalArrangement = Arrangement.spacedBy(6.dp)
             ) {
-                repeat(totalSeats) { index ->
-                    val isTaken = index < takenSeats
-                    ChairDot(
-                        isTaken = isTaken,
-                        isFullTable = isFull
-                    )
+                if (chairStates.isNotEmpty()) {
+                    chairStates.forEach { state ->
+                        ChairDot(
+                            isTaken = state.status != ChairOccupancyStatus.FREE,
+                            isFullTable = isFull
+                        )
+                    }
+                } else {
+                    repeat(totalSeats) { index ->
+                        val isTaken = index < takenSeats
+                        ChairDot(
+                            isTaken = isTaken,
+                            isFullTable = isFull
+                        )
+                    }
                 }
             }
 
@@ -366,9 +420,18 @@ fun InteractiveChairPicker(
     selectedIndices: Set<Int>,
     strings: UiStrings,
     onToggleSeat: (Int) -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    chairStates: List<ChairState> = emptyList(),
+    onTapLinkedChair: ((ChairState) -> Unit)? = null
 ) {
-    val freeCount = (totalSeats - takenSeats).coerceAtLeast(0)
+    val effectiveTakenCount = remember(chairStates, takenSeats) {
+        if (chairStates.isNotEmpty()) {
+            chairStates.count { it.status != ChairOccupancyStatus.FREE }
+        } else {
+            takenSeats
+        }
+    }
+    val freeCount = (totalSeats - effectiveTakenCount).coerceAtLeast(0)
     Column(
         modifier = modifier.fillMaxWidth(),
         verticalArrangement = Arrangement.spacedBy(10.dp)
@@ -410,7 +473,7 @@ fun InteractiveChairPicker(
                 shape = RoundedCornerShape(8.dp)
             ) {
                 Text(
-                    text = strings.occupiedSeatsCountLabel.format(takenSeats),
+                    text = strings.occupiedSeatsCountLabel.format(effectiveTakenCount),
                     style = MaterialTheme.typography.labelMedium,
                     color = FilterCoffeeMuted,
                     fontWeight = FontWeight.SemiBold,
@@ -425,7 +488,13 @@ fun InteractiveChairPicker(
             modifier = Modifier.fillMaxWidth()
         ) {
             repeat(totalSeats) { index ->
-                val isOccupied = index < takenSeats
+                val state = chairStates.getOrNull(index)
+                val isLinked = state != null && state.status == ChairOccupancyStatus.OCCUPIED_LINKED
+                val isOccupied = if (state != null) {
+                    state.status != ChairOccupancyStatus.FREE
+                } else {
+                    index < takenSeats
+                }
                 val isSelected = !isOccupied && selectedIndices.contains(index)
                 val bgColor by animateColorAsState(
                     targetValue = when {
@@ -456,28 +525,36 @@ fun InteractiveChairPicker(
                     color = bgColor,
                     border = BorderStroke(if (isSelected) 2.dp else 1.dp, borderColor),
                     modifier = Modifier
-                        .size(48.dp)
+                        .widthIn(min = 52.dp)
+                        .heightIn(min = 52.dp)
                         .then(
-                            if (!isOccupied) {
-                                Modifier.clickable { onToggleSeat(index) }
-                            } else {
-                                Modifier
+                            when {
+                                !isOccupied -> Modifier.clickable { onToggleSeat(index) }
+                                state != null && state.status == ChairOccupancyStatus.OCCUPIED_LINKED && onTapLinkedChair != null -> {
+                                    Modifier.clickable { onTapLinkedChair(state) }
+                                }
+                                else -> Modifier
                             }
                         )
                         .semantics {
-                            contentDescription = "Seat ${index + 1}"
+                            contentDescription = if (state != null && state.status == ChairOccupancyStatus.OCCUPIED_LINKED && state.ownerBadge.isNotBlank()) {
+                                "Seat ${index + 1}, ${state.ownerBadge}"
+                            } else {
+                                "Seat ${index + 1}"
+                            }
                         }
                         .testTag("chair_seat_$index")
                 ) {
                     Column(
                         horizontalAlignment = Alignment.CenterHorizontally,
-                        verticalArrangement = Arrangement.Center
+                        verticalArrangement = Arrangement.Center,
+                        modifier = Modifier.padding(horizontal = 6.dp, vertical = 4.dp)
                     ) {
                         Icon(
                             imageVector = AppIcons.EventSeat,
                             contentDescription = null,
                             tint = iconTint,
-                            modifier = Modifier.size(20.dp)
+                            modifier = Modifier.size(18.dp)
                         )
                         Text(
                             text = "${index + 1}",
@@ -485,11 +562,429 @@ fun InteractiveChairPicker(
                             color = iconTint,
                             fontWeight = FontWeight.Bold
                         )
+                        if (isLinked && state.ownerBadge.isNotBlank()) {
+                            Surface(
+                                shape = RoundedCornerShape(4.dp),
+                                color = TurmericSoft,
+                                border = BorderStroke(0.75.dp, Turmeric)
+                            ) {
+                                Text(
+                                    text = state.ownerBadge,
+                                    fontSize = 9.sp,
+                                    lineHeight = 11.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    color = FilterCoffee,
+                                    maxLines = 1,
+                                    modifier = Modifier.padding(horizontal = 4.dp, vertical = 1.dp)
+                                )
+                            }
+                        }
                     }
                 }
             }
         }
     }
+}
+
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
+@Composable
+fun LinkSeatsBottomSheet(
+    primaryTableId: String,
+    primaryTableName: String,
+    primarySeatsCount: Int,
+    otherTables: List<DiningTable>,
+    chairStatesByTable: Map<String, List<ChairState>>,
+    currentOrderId: String?,
+    initialLinkedSeats: List<LinkedSeat>,
+    strings: UiStrings,
+    onDismiss: () -> Unit,
+    onApply: (List<LinkedSeat>) -> Unit,
+    onTapOtherLinkedChair: ((ChairState) -> Unit)? = null
+) {
+    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    val candidateTables = remember(otherTables, primaryTableId) {
+        otherTables.filter { it.id != primaryTableId }
+    }
+    val selectedByChairId = remember(initialLinkedSeats, primaryTableId) {
+        mutableStateMapOf<String, LinkedSeat>().apply {
+            initialLinkedSeats
+                .filter { it.tableId.isNotBlank() && it.chairId.isNotBlank() && it.tableId != primaryTableId }
+                .forEach { put(it.chairId, it) }
+        }
+    }
+
+    val selectedCount by remember { derivedStateOf { selectedByChairId.size } }
+    val previewSummary by remember(primaryTableId, primaryTableName, primarySeatsCount) {
+        derivedStateOf {
+            val base = TableSeatAllocation(
+                tableId = primaryTableId,
+                tableName = primaryTableName,
+                seatsCount = primarySeatsCount.coerceAtLeast(1).toLong()
+            )
+            val linkedAllocs = selectedByChairId.values
+                .groupBy { it.tableId }
+                .map { (tid, seats) ->
+                    TableSeatAllocation(
+                        tableId = tid,
+                        tableName = seats.first().tableName,
+                        seatsCount = seats.size.toLong()
+                    )
+                }
+            mergeSeatAllocations(listOf(base) + linkedAllocs)
+        }
+    }
+    val totalCombinedSeats by remember {
+        derivedStateOf { previewSummary.sumOf { it.seatsCount.toInt() } }
+    }
+
+    ModalBottomSheet(
+        onDismissRequest = onDismiss,
+        sheetState = sheetState,
+        containerColor = SurfaceWhite,
+        contentColor = FilterCoffee
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .navigationBarsPadding()
+                .padding(horizontal = 16.dp)
+                .padding(bottom = 16.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Icon(
+                    imageVector = AppIcons.TableRestaurant,
+                    contentDescription = null,
+                    tint = BananaLeaf
+                )
+                Text(
+                    text = strings.linkSeatsTitle.format(primaryTableName.ifBlank { primaryTableId }),
+                    style = MaterialTheme.typography.titleLarge,
+                    fontWeight = FontWeight.Bold,
+                    color = FilterCoffee,
+                    modifier = Modifier.weight(1f)
+                )
+            }
+
+            Text(
+                text = strings.linkSeatsHint,
+                style = MaterialTheme.typography.bodyMedium,
+                color = FilterCoffeeMuted
+            )
+
+            Surface(
+                shape = MaterialTheme.shapes.medium,
+                color = BananaLeafSoft,
+                border = BorderStroke(1.dp, BananaLeaf.copy(alpha = 0.4f)),
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Column(
+                    modifier = Modifier.padding(12.dp),
+                    verticalArrangement = Arrangement.spacedBy(4.dp)
+                ) {
+                    Text(
+                        text = strings.mergedTotalGuestsLabel.format(totalCombinedSeats),
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.Bold,
+                        color = BananaLeaf
+                    )
+                    Text(
+                        text = previewSummary.joinToString(" + ") { "${it.tableName} (${it.seatsCount})" },
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = FilterCoffee
+                    )
+                }
+            }
+
+            if (candidateTables.isEmpty()) {
+                Surface(
+                    shape = MaterialTheme.shapes.medium,
+                    color = SurfaceMuted,
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Text(
+                        text = strings.noOtherTablesToLinkMsg,
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = FilterCoffeeMuted,
+                        modifier = Modifier.padding(16.dp)
+                    )
+                }
+            } else {
+                LazyColumn(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .heightIn(max = 360.dp),
+                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    items(candidateTables, key = { it.id }, contentType = { "link_table_group" }) { tbl ->
+                        val states = chairStatesByTable[tbl.id].orEmpty()
+                        val effectiveTotal = tbl.totalSeats.toInt().coerceAtLeast(1)
+                        val freeOrOwnedCount = remember(states, currentOrderId, selectedCount) {
+                            states.count { st ->
+                                st.status == ChairOccupancyStatus.FREE ||
+                                    (st.status == ChairOccupancyStatus.OCCUPIED_LINKED &&
+                                        currentOrderId != null &&
+                                        st.ownerOrder?.id == currentOrderId)
+                            }
+                        }
+                        val selectedInTable = remember(states, selectedCount) {
+                            states.count { selectedByChairId.containsKey(it.chairId) }
+                        }
+
+                        Surface(
+                            shape = MaterialTheme.shapes.medium,
+                            color = if (selectedInTable > 0) BananaLeafSoft.copy(alpha = 0.45f) else SurfaceWhite,
+                            border = BorderStroke(
+                                width = if (selectedInTable > 0) 2.dp else 1.dp,
+                                color = if (selectedInTable > 0) BananaLeaf else Steel
+                            ),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .testTag("link_table_item_${tbl.id}")
+                        ) {
+                            Column(
+                                modifier = Modifier.padding(12.dp),
+                                verticalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.SpaceBetween
+                                ) {
+                                    Text(
+                                        text = tbl.name,
+                                        style = MaterialTheme.typography.titleMedium,
+                                        fontWeight = FontWeight.Bold,
+                                        color = FilterCoffee
+                                    )
+                                    Text(
+                                        text = if (selectedInTable > 0) {
+                                            strings.linkedSeatsCountLabel.format(selectedInTable)
+                                        } else {
+                                            strings.freeLabel.format(freeOrOwnedCount)
+                                        },
+                                        style = MaterialTheme.typography.labelMedium,
+                                        color = if (selectedInTable > 0 || freeOrOwnedCount > 0) BananaLeaf else Chilli,
+                                        fontWeight = FontWeight.SemiBold
+                                    )
+                                }
+
+                                FlowRow(
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                                    modifier = Modifier.fillMaxWidth()
+                                ) {
+                                    val renderedStates = if (states.size == effectiveTotal) {
+                                        states
+                                    } else {
+                                        List(effectiveTotal) { idx ->
+                                            states.getOrNull(idx) ?: ChairState(
+                                                tableId = tbl.id,
+                                                tableName = tbl.name,
+                                                chairIndex = idx,
+                                                chairId = buildChairId(tbl.id, idx),
+                                                chairLabel = buildChairLabel(idx),
+                                                status = ChairOccupancyStatus.FREE
+                                            )
+                                        }
+                                    }
+                                    renderedStates.forEach { state ->
+                                        val isOwnedByCurrentOrder = state.status == ChairOccupancyStatus.OCCUPIED_LINKED &&
+                                            currentOrderId != null &&
+                                            state.ownerOrder?.id == currentOrderId
+                                        val isSelectable = state.status == ChairOccupancyStatus.FREE || isOwnedByCurrentOrder
+                                        val isOtherLinked = state.status == ChairOccupancyStatus.OCCUPIED_LINKED && !isOwnedByCurrentOrder
+                                        val isSelected = isSelectable && selectedByChairId.containsKey(state.chairId)
+
+                                        Surface(
+                                            shape = RoundedCornerShape(10.dp),
+                                            color = when {
+                                                !isSelectable -> SurfaceMuted
+                                                isSelected -> BananaLeaf
+                                                else -> TurmericSoft
+                                            },
+                                            border = BorderStroke(
+                                                width = if (isSelected) 2.dp else 1.dp,
+                                                color = when {
+                                                    !isSelectable -> Steel
+                                                    isSelected -> BananaLeaf
+                                                    else -> Turmeric
+                                                }
+                                            ),
+                                            modifier = Modifier
+                                                .widthIn(min = 52.dp)
+                                                .heightIn(min = 52.dp)
+                                                .then(
+                                                    when {
+                                                        isSelectable -> Modifier.clickable {
+                                                            if (selectedByChairId.containsKey(state.chairId)) {
+                                                                selectedByChairId.remove(state.chairId)
+                                                            } else {
+                                                                selectedByChairId[state.chairId] = LinkedSeat(
+                                                                    tableId = tbl.id,
+                                                                    tableName = tbl.name,
+                                                                    chairId = state.chairId,
+                                                                    chairLabel = state.chairLabel
+                                                                )
+                                                            }
+                                                        }
+                                                        isOtherLinked && onTapOtherLinkedChair != null -> {
+                                                            Modifier.clickable { onTapOtherLinkedChair(state) }
+                                                        }
+                                                        else -> Modifier
+                                                    }
+                                                )
+                                                .semantics {
+                                                    contentDescription = "${tbl.name} ${state.chairLabel}"
+                                                }
+                                                .testTag("link_chair_${state.chairId}")
+                                        ) {
+                                            Column(
+                                                horizontalAlignment = Alignment.CenterHorizontally,
+                                                verticalArrangement = Arrangement.Center,
+                                                modifier = Modifier.padding(horizontal = 6.dp, vertical = 4.dp)
+                                            ) {
+                                                Icon(
+                                                    imageVector = AppIcons.EventSeat,
+                                                    contentDescription = null,
+                                                    tint = when {
+                                                        !isSelectable -> FilterCoffeeMuted.copy(alpha = 0.45f)
+                                                        isSelected -> Color.White
+                                                        else -> FilterCoffee
+                                                    },
+                                                    modifier = Modifier.size(18.dp)
+                                                )
+                                                Text(
+                                                    text = "${state.chairIndex + 1}",
+                                                    style = MaterialTheme.typography.labelSmall,
+                                                    color = when {
+                                                        !isSelectable -> FilterCoffeeMuted.copy(alpha = 0.45f)
+                                                        isSelected -> Color.White
+                                                        else -> FilterCoffee
+                                                    },
+                                                    fontWeight = FontWeight.Bold
+                                                )
+                                                if (isOtherLinked && state.ownerBadge.isNotBlank()) {
+                                                    Surface(
+                                                        shape = RoundedCornerShape(4.dp),
+                                                        color = TurmericSoft,
+                                                        border = BorderStroke(0.75.dp, Turmeric)
+                                                    ) {
+                                                        Text(
+                                                            text = state.ownerBadge,
+                                                            fontSize = 9.sp,
+                                                            lineHeight = 11.sp,
+                                                            fontWeight = FontWeight.Bold,
+                                                            color = FilterCoffee,
+                                                            maxLines = 1,
+                                                            modifier = Modifier.padding(horizontal = 4.dp, vertical = 1.dp)
+                                                        )
+                                                    }
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                OutlinedButton(
+                    onClick = onDismiss,
+                    modifier = Modifier
+                        .weight(1f)
+                        .height(48.dp)
+                        .testTag("link_seats_cancel_button")
+                ) {
+                    Text(strings.cancel)
+                }
+                Button(
+                    onClick = { onApply(selectedByChairId.values.toList()) },
+                    colors = ButtonDefaults.buttonColors(containerColor = BananaLeaf),
+                    modifier = Modifier
+                        .weight(1.4f)
+                        .height(48.dp)
+                        .testTag("link_seats_apply_button")
+                ) {
+                    Text(strings.applyLinkedSeats)
+                }
+            }
+        }
+    }
+}
+
+@Composable
+fun LinkedChairActionDialog(
+    chairState: ChairState,
+    strings: UiStrings,
+    onDismiss: () -> Unit,
+    onOpenPrimaryBill: ((RestaurantOrder) -> Unit)? = null,
+    onUnlinkSeat: ((RestaurantOrder, String) -> Unit)? = null
+) {
+    val ownerOrder = chairState.ownerOrder
+    val primaryName = chairState.ownerPrimaryTableName
+        .ifBlank { ownerOrder?.primaryTableNameOnly().orEmpty() }
+        .ifBlank { "Primary" }
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = {
+            Text(
+                text = "${chairState.tableName} · ${chairState.chairLabel}",
+                fontWeight = FontWeight.Bold
+            )
+        },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Text(
+                    text = strings.linkedChairOwnedByMsg.format(primaryName),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = FilterCoffee
+                )
+                if (ownerOrder != null && onOpenPrimaryBill != null) {
+                    Button(
+                        onClick = { onOpenPrimaryBill(ownerOrder) },
+                        colors = ButtonDefaults.buttonColors(containerColor = BananaLeaf),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(48.dp)
+                            .testTag("linked_chair_open_bill")
+                    ) {
+                        Text(strings.openPrimaryBill.format(primaryName))
+                    }
+                }
+                if (ownerOrder != null && onUnlinkSeat != null) {
+                    OutlinedButton(
+                        onClick = { onUnlinkSeat(ownerOrder, chairState.chairId) },
+                        colors = ButtonDefaults.outlinedButtonColors(contentColor = Chilli),
+                        border = BorderStroke(1.dp, Chilli),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(48.dp)
+                            .testTag("linked_chair_unlink_seat")
+                    ) {
+                        Text(strings.unlinkThisSeat)
+                    }
+                }
+            }
+        },
+        confirmButton = {},
+        dismissButton = {
+            TextButton(onClick = onDismiss) {
+                Text(strings.cancel)
+            }
+        }
+    )
 }
 
 @OptIn(ExperimentalLayoutApi::class)
@@ -987,6 +1482,9 @@ fun OrderSummaryCard(
                     if (!isTakeaway && order.peopleCount > 0) {
                         add(strings.peopleCountShort.format(order.peopleCount.toInt()))
                     }
+                    if (!isTakeaway && order.linkedSeats.isNotEmpty()) {
+                        add(strings.linkedSeatsCountLabel.format(order.linkedSeats.size))
+                    }
                     add(strings.itemsCountShort.format(order.totalItemsCount))
                     add(elapsed)
                 }
@@ -1008,6 +1506,86 @@ fun OrderSummaryCard(
     }
 }
 
+enum class ItemNameError {
+    REQUIRED_OR_TOO_LONG,
+    DUPLICATE
+}
+
+data class ItemEditorFormState(
+    val name: String = "",
+    val priceText: String = "",
+    val selectedCategoryId: String = "",
+    val active: Boolean = true,
+    val photoBase64: String = "",
+    val attemptedSave: Boolean = false,
+    val nameInteracted: Boolean = false,
+    val priceInteracted: Boolean = false,
+    val categoryInteracted: Boolean = false
+) {
+    val trimmedName: String get() = name.trim()
+    val parsedPaise: Long? get() = BusinessDayUtils.parseRupeesToPaise(priceText)
+
+    fun isDuplicateInCategory(allItems: List<MenuItem>, existingItemId: String?): Boolean {
+        return trimmedName.isNotEmpty() && allItems.any {
+            it.id != existingItemId &&
+                it.categoryId == selectedCategoryId &&
+                it.name.trim().equals(trimmedName, ignoreCase = true)
+        }
+    }
+
+    fun nameErrorType(allItems: List<MenuItem>, existingItemId: String?): ItemNameError? {
+        if (trimmedName.length !in 1..60) return ItemNameError.REQUIRED_OR_TOO_LONG
+        if (isDuplicateInCategory(allItems, existingItemId)) return ItemNameError.DUPLICATE
+        return null
+    }
+
+    fun isPriceValid(): Boolean = parsedPaise != null
+
+    fun isCategoryValid(): Boolean = selectedCategoryId.isNotBlank()
+
+    fun shouldShowNameError(allItems: List<MenuItem>, existingItemId: String?): Boolean =
+        (nameInteracted || attemptedSave) && nameErrorType(allItems, existingItemId) != null
+
+    fun shouldShowPriceError(): Boolean =
+        (priceInteracted || attemptedSave) && !isPriceValid()
+
+    fun shouldShowCategoryError(): Boolean =
+        (categoryInteracted || attemptedSave) && !isCategoryValid()
+
+    fun isFormValid(allItems: List<MenuItem>, existingItemId: String?): Boolean =
+        nameErrorType(allItems, existingItemId) == null && isPriceValid() && isCategoryValid()
+
+    fun withAttemptedSave(): ItemEditorFormState = copy(attemptedSave = true)
+
+    fun resetValidationFlags(): ItemEditorFormState = copy(
+        attemptedSave = false,
+        nameInteracted = false,
+        priceInteracted = false,
+        categoryInteracted = false
+    )
+
+    companion object {
+        fun initial(
+            existingItem: MenuItem?,
+            categories: List<MenuCategory>
+        ): ItemEditorFormState = ItemEditorFormState(
+            name = existingItem?.name.orEmpty(),
+            priceText = if (existingItem != null) {
+                BusinessDayUtils.formatPaiseForInput(existingItem.pricePaise)
+            } else {
+                ""
+            },
+            selectedCategoryId = existingItem?.categoryId ?: categories.firstOrNull()?.id.orEmpty(),
+            active = existingItem?.active ?: true,
+            photoBase64 = existingItem?.photoBase64.orEmpty(),
+            attemptedSave = false,
+            nameInteracted = false,
+            priceInteracted = false,
+            categoryInteracted = false
+        )
+    }
+}
+
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun ItemEditorDialog(
@@ -1023,20 +1601,37 @@ fun ItemEditorDialog(
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
 
-    var name by remember(existingItem) { mutableStateOf(existingItem?.name.orEmpty()) }
-    var priceText by remember(existingItem) {
-        mutableStateOf(if (existingItem != null) BusinessDayUtils.formatPaiseForInput(existingItem.pricePaise) else "")
+    var formState by remember(existingItem?.id) {
+        mutableStateOf(ItemEditorFormState.initial(existingItem, categories))
     }
-    var selectedCategoryId by remember(existingItem, categories) {
-        mutableStateOf(existingItem?.categoryId ?: categories.firstOrNull()?.id.orEmpty())
+    var nameHadFocus by remember(existingItem?.id) { mutableStateOf(false) }
+    var priceHadFocus by remember(existingItem?.id) { mutableStateOf(false) }
+    var imageError by remember(existingItem?.id) { mutableStateOf<String?>(null) }
+    var categoryExpanded by remember(existingItem?.id) { mutableStateOf(false) }
+    var showNewCatRow by remember(existingItem?.id) { mutableStateOf(false) }
+    var newCatName by remember(existingItem?.id) { mutableStateOf("") }
+    var showDeleteConfirm by remember(existingItem?.id) { mutableStateOf(false) }
+
+    LaunchedEffect(categories, existingItem?.id) {
+        if (formState.selectedCategoryId.isBlank() && !formState.categoryInteracted) {
+            val defaultCategoryId = existingItem?.categoryId?.takeIf { it.isNotBlank() }
+                ?: categories.firstOrNull()?.id.orEmpty()
+            if (defaultCategoryId.isNotBlank()) {
+                formState = formState.copy(selectedCategoryId = defaultCategoryId)
+            }
+        }
     }
-    var active by remember(existingItem) { mutableStateOf(existingItem?.active ?: true) }
-    var photoBase64 by remember(existingItem) { mutableStateOf(existingItem?.photoBase64.orEmpty()) }
-    var imageError by remember { mutableStateOf<String?>(null) }
-    var categoryExpanded by remember { mutableStateOf(false) }
-    var showNewCatRow by remember { mutableStateOf(false) }
-    var newCatName by remember { mutableStateOf("") }
-    var showDeleteConfirm by remember { mutableStateOf(false) }
+
+    DisposableEffect(existingItem?.id) {
+        onDispose {
+            formState = ItemEditorFormState.initial(existingItem, categories)
+        }
+    }
+
+    val handleDismiss = {
+        formState = ItemEditorFormState.initial(existingItem, categories)
+        onDismiss()
+    }
 
     val photoPickerLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.PickVisualMedia()
@@ -1045,7 +1640,9 @@ fun ItemEditorDialog(
             scope.launch {
                 imageError = null
                 when (val result = ImageUtils.processSquareThumbnail(context, uri)) {
-                    is ImageEncodeResult.Success -> photoBase64 = result.base64
+                    is ImageEncodeResult.Success -> {
+                        formState = formState.copy(photoBase64 = result.base64)
+                    }
                     ImageEncodeResult.TooLarge -> imageError = strings.errImageTooLarge
                     ImageEncodeResult.InvalidImage -> imageError = strings.errImageInvalid
                 }
@@ -1053,22 +1650,20 @@ fun ItemEditorDialog(
         }
     }
 
-    val trimmedName = name.trim()
-    val parsedPaise = BusinessDayUtils.parseRupeesToPaise(priceText)
-    val isDuplicateInCategory = remember(trimmedName, selectedCategoryId, allItems, existingItem?.id) {
-        trimmedName.isNotEmpty() && allItems.any {
-            it.id != existingItem?.id &&
-                it.categoryId == selectedCategoryId &&
-                it.name.trim().equals(trimmedName, ignoreCase = true)
-        }
+    val nameErrorType = remember(
+        formState.name,
+        formState.selectedCategoryId,
+        allItems,
+        existingItem?.id
+    ) {
+        formState.nameErrorType(allItems, existingItem?.id)
     }
-    val nameValid = trimmedName.length in 1..60 && !isDuplicateInCategory
-    val priceValid = parsedPaise != null
-    val categoryValid = selectedCategoryId.isNotBlank()
-    val formValid = nameValid && priceValid && categoryValid
+    val showNameError = formState.shouldShowNameError(allItems, existingItem?.id)
+    val showPriceError = formState.shouldShowPriceError()
+    val showCategoryError = formState.shouldShowCategoryError()
 
     AlertDialog(
-        onDismissRequest = onDismiss,
+        onDismissRequest = handleDismiss,
         title = {
             Text(
                 text = if (existingItem == null) strings.addItem else strings.edit,
@@ -1088,8 +1683,8 @@ fun ItemEditorDialog(
                     horizontalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
                     ItemThumbnail(
-                        name = trimmedName.ifEmpty { "A" },
-                        photoBase64 = photoBase64,
+                        name = formState.trimmedName.ifEmpty { "A" },
+                        photoBase64 = formState.photoBase64,
                         size = 64.dp
                     )
                     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -1105,8 +1700,8 @@ fun ItemEditorDialog(
                             Spacer(Modifier.width(6.dp))
                             Text(strings.pickPhoto)
                         }
-                        if (photoBase64.isNotBlank()) {
-                            TextButton(onClick = { photoBase64 = "" }) {
+                        if (formState.photoBase64.isNotBlank()) {
+                            TextButton(onClick = { formState = formState.copy(photoBase64 = "") }) {
                                 Text(strings.removePhoto, color = Chilli)
                             }
                         }
@@ -1117,70 +1712,117 @@ fun ItemEditorDialog(
                 }
 
                 OutlinedTextField(
-                    value = name,
-                    onValueChange = { if (it.length <= 60) name = it },
-                    label = { Text(strings.itemNameLabel) },
-                    singleLine = true,
-                    isError = name.isNotEmpty() && !nameValid,
-                    supportingText = {
-                        when {
-                            isDuplicateInCategory -> Text(strings.errItemDuplicate, color = Chilli)
-                            name.isNotEmpty() && trimmedName.isEmpty() -> Text(strings.errItemName, color = Chilli)
+                    value = formState.name,
+                    onValueChange = { input ->
+                        if (input.length <= 60) {
+                            formState = formState.copy(
+                                name = input,
+                                nameInteracted = true
+                            )
                         }
                     },
+                    label = { Text(strings.itemNameLabel) },
+                    singleLine = true,
+                    isError = showNameError,
+                    supportingText = if (showNameError) {
+                        {
+                            Text(
+                                text = if (nameErrorType == ItemNameError.DUPLICATE) {
+                                    strings.errItemDuplicate
+                                } else {
+                                    strings.errItemName
+                                },
+                                color = Chilli
+                            )
+                        }
+                    } else null,
                     modifier = Modifier
                         .fillMaxWidth()
+                        .onFocusChanged { focusState ->
+                            if (focusState.isFocused) {
+                                nameHadFocus = true
+                            } else if (nameHadFocus && !formState.nameInteracted) {
+                                formState = formState.copy(nameInteracted = true)
+                            }
+                        }
                         .testTag("item_name_input")
                 )
 
                 OutlinedTextField(
-                    value = priceText,
+                    value = formState.priceText,
                     onValueChange = { input ->
                         if (input.length <= 9 && input.all { it.isDigit() || it == '.' }) {
-                            priceText = input
+                            formState = formState.copy(
+                                priceText = input,
+                                priceInteracted = true
+                            )
                         }
                     },
                     label = { Text(strings.itemPriceLabel) },
                     singleLine = true,
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
-                    isError = priceText.isNotEmpty() && !priceValid,
-                    supportingText = {
-                        if (priceText.isNotEmpty() && !priceValid) {
-                            Text(strings.errItemPrice, color = Chilli)
-                        } else if (existingItem != null) {
-                            Text(strings.priceChangeNewOrdersNote)
+                    isError = showPriceError,
+                    supportingText = when {
+                        showPriceError -> {
+                            { Text(strings.errItemPrice, color = Chilli) }
                         }
+                        existingItem != null -> {
+                            { Text(strings.priceChangeNewOrdersNote) }
+                        }
+                        else -> null
                     },
                     modifier = Modifier
                         .fillMaxWidth()
+                        .onFocusChanged { focusState ->
+                            if (focusState.isFocused) {
+                                priceHadFocus = true
+                            } else if (priceHadFocus && !formState.priceInteracted) {
+                                formState = formState.copy(priceInteracted = true)
+                            }
+                        }
                         .testTag("item_price_input")
                 )
 
-                val selectedCategoryName = categories.firstOrNull { it.id == selectedCategoryId }?.name.orEmpty()
+                val selectedCategoryName = categories.firstOrNull { it.id == formState.selectedCategoryId }?.name.orEmpty()
                 ExposedDropdownMenuBox(
                     expanded = categoryExpanded,
-                    onExpandedChange = { categoryExpanded = it }
+                    onExpandedChange = { expanded ->
+                        if (!expanded && categoryExpanded) {
+                            formState = formState.copy(categoryInteracted = true)
+                        }
+                        categoryExpanded = expanded
+                    }
                 ) {
                     OutlinedTextField(
                         value = selectedCategoryName,
                         onValueChange = {},
                         readOnly = true,
                         label = { Text(strings.itemCategoryLabel) },
+                        isError = showCategoryError,
+                        supportingText = if (showCategoryError) {
+                            { Text(strings.errCategoryEmpty, color = Chilli) }
+                        } else null,
                         trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded = categoryExpanded) },
                         modifier = Modifier
-                            .menuAnchor()
+                            .menuAnchor(MenuAnchorType.PrimaryNotEditable, enabled = true)
                             .fillMaxWidth()
                             .testTag("item_category_dropdown")
                     )
                     ExposedDropdownMenu(
                         expanded = categoryExpanded,
-                        onDismissRequest = { categoryExpanded = false }
+                        onDismissRequest = {
+                            categoryExpanded = false
+                            formState = formState.copy(categoryInteracted = true)
+                        }
                     ) {
                         categories.forEach { cat ->
                             DropdownMenuItem(
                                 text = { Text(cat.name) },
                                 onClick = {
-                                    selectedCategoryId = cat.id
+                                    formState = formState.copy(
+                                        selectedCategoryId = cat.id,
+                                        categoryInteracted = true
+                                    )
                                     categoryExpanded = false
                                 }
                             )
@@ -1213,7 +1855,10 @@ fun ItemEditorDialog(
                                 val trimmed = newCatName.trim()
                                 if (trimmed.isNotEmpty()) {
                                     onAddInlineCategory(trimmed) { newId ->
-                                        selectedCategoryId = newId
+                                        formState = formState.copy(
+                                            selectedCategoryId = newId,
+                                            categoryInteracted = true
+                                        )
                                         newCatName = ""
                                         showNewCatRow = false
                                     }
@@ -1234,8 +1879,8 @@ fun ItemEditorDialog(
                 ) {
                     Text(strings.itemActiveLabel, style = MaterialTheme.typography.bodyLarge)
                     Switch(
-                        checked = active,
-                        onCheckedChange = { active = it },
+                        checked = formState.active,
+                        onCheckedChange = { formState = formState.copy(active = it) },
                         modifier = Modifier.testTag("item_active_switch")
                     )
                 }
@@ -1255,11 +1900,20 @@ fun ItemEditorDialog(
         confirmButton = {
             Button(
                 onClick = {
-                    if (parsedPaise != null) {
-                        onSave(trimmedName, parsedPaise, selectedCategoryId, active, photoBase64)
+                    val submitted = formState.withAttemptedSave()
+                    formState = submitted
+                    val paise = submitted.parsedPaise
+                    if (submitted.isFormValid(allItems, existingItem?.id) && paise != null) {
+                        formState = submitted.resetValidationFlags()
+                        onSave(
+                            submitted.trimmedName,
+                            paise,
+                            submitted.selectedCategoryId,
+                            submitted.active,
+                            submitted.photoBase64
+                        )
                     }
                 },
-                enabled = formValid,
                 colors = ButtonDefaults.buttonColors(containerColor = BananaLeaf),
                 modifier = Modifier.testTag("save_item_button")
             ) {
@@ -1267,7 +1921,7 @@ fun ItemEditorDialog(
             }
         },
         dismissButton = {
-            TextButton(onClick = onDismiss) {
+            TextButton(onClick = handleDismiss) {
                 Text(strings.cancel)
             }
         }

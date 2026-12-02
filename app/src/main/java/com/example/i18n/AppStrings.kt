@@ -286,6 +286,31 @@ interface UiStrings {
     val mergedBadgeLabel: String
     val mergedTotalGuestsLabel: String
     val pickTablesAgain: String
+    val linkSeatsButton: String
+    val linkSeatsTitle: String
+    val linkSeatsHint: String
+    val linkedSeatsCountLabel: String
+    val linkedChairOwnedByMsg: String
+    val openPrimaryBill: String
+    val unlinkThisSeat: String
+    val applyLinkedSeats: String
+    val noOtherTablesToLinkMsg: String
+    val unlockSessionSubtitle: String
+    val signedInAsLabel: String
+    val enterPasswordLabel: String
+    val enterPasswordOption: String
+    val useFingerprintOption: String
+    val forgotPasswordLink: String
+    val verifyingIdentity: String
+    val switchAccountSignOut: String
+    val deviceLockUnavailableMsg: String
+    val deviceLockPromptTitle: String
+    val deviceLockPromptSubtitle: String
+    val wrongGoogleAccountError: String
+    val resetAppPasswordPromptTitle: String
+    val resetAppPasswordPromptMsg: String
+    val skipForNow: String
+    val saveNewPassword: String
 }
 
 object AppStrings {
@@ -570,6 +595,31 @@ private object EnglishStrings : UiStrings {
     override val mergedBadgeLabel = "+%1\$d merged"
     override val mergedTotalGuestsLabel = "Combined: %1\$d seats"
     override val pickTablesAgain = "Pick tables again"
+    override val linkSeatsButton = "Link Seats"
+    override val linkSeatsTitle = "Link seats to %1\$s"
+    override val linkSeatsHint = "Multi-select free chairs from other tables to share this single bill."
+    override val linkedSeatsCountLabel = "+%1\$d linked"
+    override val linkedChairOwnedByMsg = "This chair is currently linked to %1\$s's bill."
+    override val openPrimaryBill = "Open %1\$s bill"
+    override val unlinkThisSeat = "Unlink this seat"
+    override val applyLinkedSeats = "Save linked seats"
+    override val noOtherTablesToLinkMsg = "No other tables available to link seats."
+    override val unlockSessionSubtitle = "Confirm your identity to open your restaurant orders and sales."
+    override val signedInAsLabel = "Signed in account"
+    override val enterPasswordLabel = "Enter Password"
+    override val enterPasswordOption = "Enter Password"
+    override val useFingerprintOption = "Use Fingerprint"
+    override val forgotPasswordLink = "Forgot password?"
+    override val verifyingIdentity = "Verifying..."
+    override val switchAccountSignOut = "Switch Account / Sign Out"
+    override val deviceLockUnavailableMsg = "Fingerprint biometric is not enrolled on this phone. Please use your password or Forgot password."
+    override val deviceLockPromptTitle = "Unlock KadaiOrder"
+    override val deviceLockPromptSubtitle = "Touch the fingerprint sensor to continue"
+    override val wrongGoogleAccountError = "Please choose the signed-in Google account (%1\$s)"
+    override val resetAppPasswordPromptTitle = "Reset App Password?"
+    override val resetAppPasswordPromptMsg = "Google verified your account. You can set a new app password now or tap Skip to continue."
+    override val skipForNow = "Skip"
+    override val saveNewPassword = "Save Password"
 }
 
 private object TanglishStrings : UiStrings {
@@ -846,6 +896,31 @@ private object TanglishStrings : UiStrings {
     override val mergedBadgeLabel = "+%1\$d மெர்ஜ்"
     override val mergedTotalGuestsLabel = "மொத்தம்: %1\$d சீட்ஸ்"
     override val pickTablesAgain = "டேபிள் மீண்டும் தேர்வு"
+    override val linkSeatsButton = "சீட்ஸ் லிங்க்"
+    override val linkSeatsTitle = "%1\$s உடன் சீட்ஸ் லிங்க்"
+    override val linkSeatsHint = "இந்த ஒரே பில்லில் சேர்க்க மற்ற டேபிள்களில் காலி சீட்களைத் தேர்வு செய்யவும்."
+    override val linkedSeatsCountLabel = "+%1\$d லிங்க்"
+    override val linkedChairOwnedByMsg = "இந்த சீட் %1\$s பில்லுடன் இணைக்கப்பட்டுள்ளது."
+    override val openPrimaryBill = "%1\$s பில் திற"
+    override val unlinkThisSeat = "சீட் அன்லிங்க்"
+    override val applyLinkedSeats = "லிங்க் சேவ்"
+    override val noOtherTablesToLinkMsg = "சீட்ஸ் லிங்க் செய்ய வேறு டேபிள்கள் இல்லை."
+    override val unlockSessionSubtitle = "உங்கள் ரெஸ்டாரன்ட் ஆர்டர் மற்றும் சேல்ஸை திறக்க சரிபார்க்கவும்."
+    override val signedInAsLabel = "சைன் இன் செய்த அக்கவுண்ட்"
+    override val enterPasswordLabel = "பாஸ்வேர்ட் உள்ளிடவும்"
+    override val enterPasswordOption = "பாஸ்வேர்ட் உள்ளிடவும்"
+    override val useFingerprintOption = "ஃபிங்கர்பிரிண்ட் பயன்படுத்து"
+    override val forgotPasswordLink = "பாஸ்வேர்ட் மறந்துவிட்டதா?"
+    override val verifyingIdentity = "சரிபார்க்கிறது..."
+    override val switchAccountSignOut = "அக்கவுண்ட் மாற்று / சைன் அவுட்"
+    override val deviceLockUnavailableMsg = "இந்த போனில் ஃபிங்கர்பிரிண்ட் செட் செய்யப்படவில்லை. பாஸ்வேர்ட் அல்லது பாஸ்வேர்ட் மறந்துவிட்டதா என்பதைப் பயன்படுத்தவும்."
+    override val deviceLockPromptTitle = "கடைஆர்டர் அன்லாக்"
+    override val deviceLockPromptSubtitle = "தொடர ஃபிங்கர்பிரிண்ட் சென்சாரை தொடவும்"
+    override val wrongGoogleAccountError = "தயவுசெய்து சைன் இன் செய்த கூகுள் அக்கவுண்டைத் (%1\$s) தேர்ந்தெடுக்கவும்"
+    override val resetAppPasswordPromptTitle = "ஆப் பாஸ்வேர்டை மாற்றவா?"
+    override val resetAppPasswordPromptMsg = "உங்கள் கூகுள் அக்கவுண்ட் சரிபார்க்கப்பட்டது. புதிய பாஸ்வேர்ட் அமைக்கலாம் அல்லது Skip அழுத்தலாம்."
+    override val skipForNow = "தவிர்"
+    override val saveNewPassword = "பாஸ்வேர்ட் சேவ்"
 }
 
 private object HinglishStrings : UiStrings {
@@ -1122,4 +1197,29 @@ private object HinglishStrings : UiStrings {
     override val mergedBadgeLabel = "+%1\$d मर्ज"
     override val mergedTotalGuestsLabel = "कुल: %1\$d सीट्स"
     override val pickTablesAgain = "टेबल फिर चुनें"
+    override val linkSeatsButton = "सीट्स लिंक करें"
+    override val linkSeatsTitle = "%1\$s से सीट्स लिंक करें"
+    override val linkSeatsHint = "इस एक ही बिल में जोड़ने के लिए दूसरे टेबल से खाली कुर्सियां चुनें।"
+    override val linkedSeatsCountLabel = "+%1\$d लिंक"
+    override val linkedChairOwnedByMsg = "यह कुर्सी अभी %1\$s के बिल से जुड़ी है।"
+    override val openPrimaryBill = "%1\$s का बिल खोलें"
+    override val unlinkThisSeat = "सीट अनलिंक करें"
+    override val applyLinkedSeats = "लिंक सेव करें"
+    override val noOtherTablesToLinkMsg = "सीट्स लिंक करने के लिए कोई अन्य टेबल उपलब्ध नहीं है।"
+    override val unlockSessionSubtitle = "अपने रेस्टोरेंट ऑर्डर और सेल्स खोलने के लिए पहचान कन्फर्म करें।"
+    override val signedInAsLabel = "साइन इन अकाउंट"
+    override val enterPasswordLabel = "पासवर्ड दर्ज करें"
+    override val enterPasswordOption = "पासवर्ड दर्ज करें"
+    override val useFingerprintOption = "फिंगरप्रिंट उपयोग करें"
+    override val forgotPasswordLink = "पासवर्ड भूल गए?"
+    override val verifyingIdentity = "सत्यापन हो रहा है..."
+    override val switchAccountSignOut = "अकाउंट बदलें / साइन आउट"
+    override val deviceLockUnavailableMsg = "इस फ़ोन में फिंगरप्रिंट सेट नहीं है। कृपया पासवर्ड या पासवर्ड भूल गए विकल्प का उपयोग करें।"
+    override val deviceLockPromptTitle = "कड़ाईऑर्डर अनलॉक करें"
+    override val deviceLockPromptSubtitle = "जारी रखने के लिए फिंगरप्रिंट सेंसर छुएं"
+    override val wrongGoogleAccountError = "कृपया साइन इन किया हुआ गूगल अकाउंट (%1\$s) चुनें"
+    override val resetAppPasswordPromptTitle = "ऐप पासवर्ड रीसेट करें?"
+    override val resetAppPasswordPromptMsg = "आपका गूगल अकाउंट सत्यापित हो गया है। नया पासवर्ड सेट करें या आगे बढ़ने के लिए स्किप करें।"
+    override val skipForNow = "स्किप करें"
+    override val saveNewPassword = "पासवर्ड सेव करें"
 }

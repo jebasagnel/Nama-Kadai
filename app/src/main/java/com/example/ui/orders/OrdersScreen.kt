@@ -85,7 +85,8 @@ fun OrdersScreen(
         if (q.isEmpty()) base else base.filter { ord ->
             ord.tableName.contains(q, ignoreCase = true) ||
                 ord.takeawayCode.contains(q, ignoreCase = true) ||
-                ord.customerName.contains(q, ignoreCase = true)
+                ord.customerName.contains(q, ignoreCase = true) ||
+                ord.linkedSeats.any { it.tableName.contains(q, ignoreCase = true) }
         }
     }
 
@@ -143,7 +144,8 @@ fun OrdersScreen(
                             strings = strings,
                             viewModel = viewModel,
                             onTakePayment = { onOpenPayment(selectedOrder.id) },
-                            onAfterCancel = { onSelectOrder(null) }
+                            onAfterCancel = { onSelectOrder(null) },
+                            onOpenOrder = { onSelectOrder(it) }
                         )
                     } else {
                         Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
@@ -166,7 +168,8 @@ fun OrdersScreen(
                     viewModel = viewModel,
                     onTakePayment = { onOpenPayment(selectedOrder.id) },
                     onAfterCancel = { onSelectOrder(null) },
-                    onBack = { onSelectOrder(null) }
+                    onBack = { onSelectOrder(null) },
+                    onOpenOrder = { onSelectOrder(it) }
                 )
             } else {
                 OrdersListContent(

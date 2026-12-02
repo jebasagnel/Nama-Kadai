@@ -145,6 +145,58 @@ data class TableSeatAllocation(
     )
 }
 
+@Keep
+@IgnoreExtraProperties
+data class LinkedSeat(
+    val tableId: String = "",
+    val tableName: String = "",
+    val chairId: String = "",
+    val chairLabel: String = ""
+) {
+    fun toMap(): Map<String, Any> = mapOf(
+        "tableId" to tableId,
+        "tableName" to tableName,
+        "chairId" to chairId,
+        "chairLabel" to chairLabel
+    )
+}
+
+fun buildChairId(tableId: String, chairIndex: Int): String = "${tableId}_seat_$chairIndex"
+
+fun parseChairIndex(chairId: String): Int? =
+    chairId.substringAfterLast("_seat_", "").toIntOrNull()
+
+fun buildChairLabel(chairIndex: Int): String = "Seat ${chairIndex + 1}"
+
+fun shortTableBadge(tableName: String): String {
+    val trimmed = tableName.trim()
+    if (trimmed.isEmpty()) return ""
+    val tableNumMatch = Regex("^table\\s+(.+)$", RegexOption.IGNORE_CASE).find(trimmed)
+    if (tableNumMatch != null) {
+        return "T${tableNumMatch.groupValues[1].trim()}"
+    }
+    return if (trimmed.length <= 5) trimmed else trimmed.take(4)
+}
+
+enum class ChairOccupancyStatus {
+    FREE,
+    OCCUPIED_PRIMARY,
+    OCCUPIED_LINKED
+}
+
+data class ChairState(
+    val tableId: String,
+    val tableName: String,
+    val chairIndex: Int,
+    val chairId: String,
+    val chairLabel: String,
+    val status: ChairOccupancyStatus,
+    val ownerOrder: RestaurantOrder? = null,
+    val ownerPrimaryTableName: String = "",
+    val ownerBadge: String = "",
+    val linkedSeat: LinkedSeat? = null
+)
+
 fun mergeSeatAllocations(allocations: List<TableSeatAllocation>): List<TableSeatAllocation> {
     if (allocations.isEmpty()) return emptyList()
     val byId = linkedMapOf<String, TableSeatAllocation>()
@@ -182,6 +234,7 @@ data class RestaurantOrder(
     val tableName: String = "",
     val peopleCount: Long = 0L,
     val seatAllocations: List<TableSeatAllocation> = emptyList(),
+    val linkedSeats: List<LinkedSeat> = emptyList(),
     val takeawayCode: String = "",
     val takeawayNumber: Long = 0L,
     val customerName: String = "",
@@ -201,11 +254,44 @@ data class RestaurantOrder(
     val paymentEnum: PaymentMethod get() = PaymentMethod.fromRaw(paymentMethod)
     val totalItemsCount: Int get() = lines.sumOf { it.quantity.toInt() }
 
+    fun primaryTableNameOnly(): String {
+        val allocName = seatAllocations.firstOrNull { it.tableId == tableId }?.tableName?.trim().orEmpty()
+        if (allocName.isNotEmpty()) return allocName
+        val raw = tableName.trim()
+        return if (raw.contains(" + ")) raw.substringBefore(" + ").trim() else raw
+    }
+
+    fun primarySeatsCount(): Long {
+        if (typeEnum != OrderType.DINE_IN) return 0L
+        val fromAlloc = seatAllocations.firstOrNull { it.tableId == tableId }?.seatsCount
+        if (fromAlloc != null && fromAlloc > 0L) return fromAlloc
+        return (peopleCount - linkedSeats.size.toLong()).coerceAtLeast(if (tableId.isNotBlank() && peopleCount > 0L) 1L else 0L)
+    }
+
     fun effectiveAllocations(): List<TableSeatAllocation> {
         if (typeEnum != OrderType.DINE_IN) return emptyList()
         if (seatAllocations.isNotEmpty()) {
             val normalized = mergeSeatAllocations(seatAllocations)
             if (normalized.isNotEmpty()) return normalized
+        }
+        if (linkedSeats.isNotEmpty() && tableId.isNotBlank()) {
+            val ownCount = (peopleCount - linkedSeats.size.toLong()).coerceAtLeast(1L)
+            val primary = TableSeatAllocation(
+                tableId = tableId,
+                tableName = primaryTableNameOnly(),
+                seatsCount = ownCount
+            )
+            val linkedAllocs = linkedSeats
+                .filter { it.tableId.isNotBlank() }
+                .groupBy { it.tableId }
+                .map { (tid, seats) ->
+                    TableSeatAllocation(
+                        tableId = tid,
+                        tableName = seats.first().tableName,
+                        seatsCount = seats.size.toLong()
+                    )
+                }
+            return mergeSeatAllocations(listOf(primary) + linkedAllocs)
         }
         return if (tableId.isNotBlank() && peopleCount > 0L) {
             listOf(TableSeatAllocation(tableId = tableId, tableName = tableName, seatsCount = peopleCount))
@@ -215,7 +301,7 @@ data class RestaurantOrder(
     }
 
     val isMergedTableOrder: Boolean
-        get() = effectiveAllocations().size > 1
+        get() = linkedSeats.isNotEmpty() || effectiveAllocations().size > 1
 
     fun formattedTableDisplay(): String {
         val allocs = effectiveAllocations()

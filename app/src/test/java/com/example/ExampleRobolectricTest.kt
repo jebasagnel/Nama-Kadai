@@ -30,6 +30,11 @@ class ExampleRobolectricTest {
             assertFalse(strings.unsyncedLogoutTitle.isBlank())
             assertFalse(strings.syncAndLogOut.isBlank())
             assertFalse(strings.discardAndLogOut.isBlank())
+            assertFalse(strings.linkSeatsButton.isBlank())
+            assertFalse(strings.linkSeatsTitle.isBlank())
+            assertFalse(strings.applyLinkedSeats.isBlank())
+            assertFalse(strings.unlinkThisSeat.isBlank())
+            assertFalse(strings.openPrimaryBill.isBlank())
         }
     }
 }

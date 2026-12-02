@@ -101,6 +101,7 @@ import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.ViewModelStore
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.navigation.NavController
 import androidx.navigation.NavType
 import androidx.navigation.compose.NavHost
@@ -111,17 +112,22 @@ import com.example.R
 import com.example.data.firebase.AccountCacheManager
 import com.example.data.model.AppLanguage
 import com.example.data.repository.RestaurantRepository
+import com.example.data.repository.ReturningSecurityPrefs
 import com.example.util.ImageUtils
 import com.example.i18n.AppStrings
 import com.example.i18n.UiStrings
 import com.example.security.AppSettingsSessionManager
+import com.example.security.PinSecurity
+import com.example.security.SessionGateViewModel
 import com.example.ui.AppUiState
 import com.example.ui.MainViewModel
 import com.example.ui.RestaurantSnapshot
 import com.example.ui.auth.AuthScreen
+import com.example.ui.auth.ReturningAuthAccount
 import com.example.ui.auth.signOut
 import com.example.ui.components.ErrorStateView
 import com.example.ui.components.OfflineBanner
+import com.example.ui.components.PasscodeTextField
 import com.example.ui.components.SkeletonLoadingCards
 import com.example.ui.home.HomeScreen
 import com.example.ui.orders.NewOrderScreen
@@ -170,21 +176,39 @@ private fun NavController.popBackStackSafely() {
 }
 
 @Composable
-fun KadaiOrderApp() {
+fun KadaiOrderApp(
+    sessionGateViewModel: SessionGateViewModel = viewModel()
+) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val credentialManager = remember(context) { CredentialManager.create(context) }
 
+    val isSessionUnlocked by sessionGateViewModel.isSessionUnlocked.collectAsStateWithLifecycle()
+    val pendingPasswordResetPrompt by sessionGateViewModel.pendingPasswordResetPrompt.collectAsStateWithLifecycle()
     var currentUser by remember { mutableStateOf(Firebase.auth.currentUser) }
+    var isAuthStateResolved by remember { mutableStateOf(false) }
+    var returningPrefs by remember { mutableStateOf<ReturningSecurityPrefs?>(null) }
+    var isReturningPrefsResolved by remember { mutableStateOf(false) }
     var readyUid by remember { mutableStateOf<String?>(null) }
     var isLoggingOut by remember { mutableStateOf(false) }
+    var isSwitchingAccount by remember { mutableStateOf(false) }
     var authLanguage by rememberSaveable { mutableStateOf(AppLanguage.ENGLISH) }
-    var showSplash by rememberSaveable { mutableStateOf(true) }
+    var minSplashElapsed by remember { mutableStateOf(false) }
+
+    val showSplash = !isAuthStateResolved ||
+        !minSplashElapsed ||
+        (currentUser != null && !isSessionUnlocked && !isReturningPrefsResolved)
 
     LaunchedEffect(Unit) {
-        if (showSplash) {
-            delay(220L)
-            showSplash = false
+        delay(220L)
+        minSplashElapsed = true
+    }
+
+    LaunchedEffect(Unit) {
+        delay(1500L)
+        if (!isAuthStateResolved) {
+            currentUser = Firebase.auth.currentUser
+            isAuthStateResolved = true
         }
     }
 
@@ -195,8 +219,12 @@ fun KadaiOrderApp() {
             AppSettingsSessionManager.onAuthUidChanged(user?.uid)
             if (user == null) {
                 readyUid = null
+                returningPrefs = null
+                isReturningPrefsResolved = false
+                sessionGateViewModel.lockSession()
             }
             currentUser = user
+            isAuthStateResolved = true
         }
         auth.addAuthStateListener(listener)
         onDispose {
@@ -204,17 +232,93 @@ fun KadaiOrderApp() {
         }
     }
 
+    LaunchedEffect(currentUser?.uid, isAuthStateResolved, isSessionUnlocked) {
+        val activeUser = currentUser
+        if (isAuthStateResolved && activeUser != null && !isSessionUnlocked) {
+            isReturningPrefsResolved = false
+            AccountCacheManager.ensureIsolatedForUser(context.applicationContext, activeUser.uid)
+            readyUid = activeUser.uid
+            returningPrefs = RestaurantRepository(context.applicationContext)
+                .fetchReturningUserSecurityPrefs(activeUser.uid)
+            isReturningPrefsResolved = true
+        } else if (activeUser == null) {
+            returningPrefs = null
+            isReturningPrefsResolved = false
+        }
+    }
+
     Box(modifier = Modifier.fillMaxSize()) {
         val user = currentUser
-        if (user == null) {
+        if (!isAuthStateResolved) {
+            KadaiOrderTheme(language = authLanguage) {
+                Surface(
+                    modifier = Modifier.fillMaxSize(),
+                    color = MaterialTheme.colorScheme.background
+                ) {}
+            }
+        } else if (user == null) {
             KadaiOrderTheme(language = authLanguage) {
                 AuthScreen(
                     selectedLanguage = authLanguage,
                     onLanguageSelected = { authLanguage = it },
                     onAuthSuccess = {
                         currentUser = Firebase.auth.currentUser
+                        sessionGateViewModel.unlockSession()
                     }
                 )
+            }
+        } else if (!isSessionUnlocked) {
+            if (!isReturningPrefsResolved) {
+                KadaiOrderTheme(language = authLanguage) {
+                    Surface(
+                        modifier = Modifier.fillMaxSize(),
+                        color = MaterialTheme.colorScheme.background
+                    ) {}
+                }
+            } else {
+                val prefs = returningPrefs ?: ReturningSecurityPrefs()
+                val returningLanguage = if (prefs.hasProfile) prefs.language else authLanguage
+                KadaiOrderTheme(language = returningLanguage) {
+                    AuthScreen(
+                        selectedLanguage = returningLanguage,
+                        onLanguageSelected = { authLanguage = it },
+                        onAuthSuccess = {
+                            currentUser = Firebase.auth.currentUser
+                            sessionGateViewModel.unlockSession()
+                        },
+                        returningAccount = ReturningAuthAccount(
+                            uid = user.uid,
+                            email = user.email.orEmpty()
+                                .ifBlank { user.displayName.orEmpty().ifBlank { user.uid } },
+                            settingsPinHash = prefs.settingsPinHash,
+                            biometricEnabled = prefs.biometricEnabled
+                        ),
+                        isSplashVisible = showSplash,
+                        isSwitchingAccount = isSwitchingAccount,
+                        onReturningUnlocked = { promptPasswordReset ->
+                            currentUser = Firebase.auth.currentUser
+                            sessionGateViewModel.unlockSession(promptPasswordReset = promptPasswordReset)
+                        },
+                        onSwitchAccount = {
+                            isSwitchingAccount = true
+                            readyUid = null
+                            returningPrefs = null
+                            isReturningPrefsResolved = false
+                            signOut(
+                                credentialManager = credentialManager,
+                                scope = scope,
+                                onBeforeFirebaseSignOut = {
+                                    AccountCacheManager.teardownAndClearCache(context.applicationContext) {}
+                                },
+                                onSignOutComplete = {
+                                    sessionGateViewModel.lockSession()
+                                    isSwitchingAccount = false
+                                    currentUser = null
+                                }
+                            )
+                        }
+                    )
+                }
             }
         } else {
             LaunchedEffect(user.uid, isLoggingOut) {
@@ -289,6 +393,8 @@ fun KadaiOrderApp() {
                         viewModel.onUserLoggedOut()
                         isLoggingOut = true
                         readyUid = null
+                        returningPrefs = null
+                        isReturningPrefsResolved = false
                         signOut(
                             credentialManager = credentialManager,
                             scope = scope,
@@ -298,6 +404,7 @@ fun KadaiOrderApp() {
                                 }
                             },
                             onSignOutComplete = {
+                                sessionGateViewModel.lockSession()
                                 isLoggingOut = false
                                 currentUser = null
                             }
@@ -488,6 +595,84 @@ fun KadaiOrderApp() {
                                     ) {
                                         Text(strings.discardAndLogOut)
                                     }
+                                }
+                            }
+                        )
+                    }
+
+                    if (pendingPasswordResetPrompt) {
+                        var newPwd by remember { mutableStateOf("") }
+                        var confirmPwd by remember { mutableStateOf("") }
+                        var resetPwdError by remember { mutableStateOf<String?>(null) }
+                        var isSavingResetPwd by remember { mutableStateOf(false) }
+
+                        AlertDialog(
+                            onDismissRequest = {
+                                if (!isSavingResetPwd) sessionGateViewModel.dismissPasswordResetPrompt()
+                            },
+                            title = { Text(strings.resetAppPasswordPromptTitle, fontWeight = FontWeight.Bold) },
+                            text = {
+                                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                                    Text(strings.resetAppPasswordPromptMsg, style = MaterialTheme.typography.bodyMedium)
+                                    PasscodeTextField(
+                                        value = newPwd,
+                                        onValueChange = { newPwd = it; resetPwdError = null },
+                                        label = strings.newPasscodeLabel,
+                                        strings = strings,
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .testTag("reset_app_password_input")
+                                    )
+                                    PasscodeTextField(
+                                        value = confirmPwd,
+                                        onValueChange = { confirmPwd = it; resetPwdError = null },
+                                        label = strings.confirmPasscodeLabel,
+                                        strings = strings,
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .testTag("reset_app_password_confirm_input")
+                                    )
+                                    if (!resetPwdError.isNullOrBlank()) {
+                                        Text(
+                                            text = resetPwdError.orEmpty(),
+                                            color = Chilli,
+                                            style = MaterialTheme.typography.bodySmall
+                                        )
+                                    }
+                                }
+                            },
+                            dismissButton = {
+                                TextButton(
+                                    enabled = !isSavingResetPwd,
+                                    onClick = { sessionGateViewModel.dismissPasswordResetPrompt() },
+                                    modifier = Modifier.testTag("skip_reset_app_password_button")
+                                ) {
+                                    Text(strings.skipForNow, color = FilterCoffee)
+                                }
+                            },
+                            confirmButton = {
+                                Button(
+                                    enabled = !isSavingResetPwd,
+                                    onClick = {
+                                        when {
+                                            !PinSecurity.isValidPinFormat(newPwd) ->
+                                                resetPwdError = strings.errPasscodeRule
+                                            newPwd != confirmPwd ->
+                                                resetPwdError = strings.errPasscodeMismatch
+                                            else -> {
+                                                isSavingResetPwd = true
+                                                viewModel.updateSettingsPasscode(PinSecurity.hashPin(newPwd.trim())) { res ->
+                                                    isSavingResetPwd = false
+                                                    res.onSuccess { sessionGateViewModel.dismissPasswordResetPrompt() }
+                                                    res.onFailure { resetPwdError = it.localizedMessage }
+                                                }
+                                            }
+                                        }
+                                    },
+                                    colors = ButtonDefaults.buttonColors(containerColor = BananaLeaf),
+                                    modifier = Modifier.testTag("save_reset_app_password_button")
+                                ) {
+                                    Text(strings.saveNewPassword)
                                 }
                             }
                         )
@@ -696,6 +881,12 @@ private fun AuthenticatedNavRoot(
                         navController.popBackStackSafely()
                         currentTab = TopTab.HOME
                         scope.launch { snackbarHostState.showSnackbar(strings.orderSavedMsg) }
+                    },
+                    onOpenOrder = { targetOrderId ->
+                        navController.popBackStackSafely()
+                        ordersCompletedTab = false
+                        selectedOrderId = targetOrderId
+                        currentTab = TopTab.ORDERS
                     },
                     onExit = {
                         navController.popBackStackSafely()

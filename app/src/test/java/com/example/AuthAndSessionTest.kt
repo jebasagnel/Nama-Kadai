@@ -4,7 +4,10 @@ import android.content.SharedPreferences
 import com.example.data.firebase.AccountScopeTracker
 import com.example.data.firebase.SyncFreshnessPolicy
 import com.example.data.firebase.SyncTrigger
+import com.example.data.model.AppLanguage
 import com.example.data.model.DiningTable
+import com.example.data.model.MenuCategory
+import com.example.data.model.MenuItem
 import com.example.data.model.OrderLine
 import com.example.data.model.OrderStatus
 import com.example.data.model.OrderType
@@ -14,10 +17,15 @@ import com.example.data.model.RestaurantProfile
 import com.example.data.model.TableSeatAllocation
 import com.example.data.model.buildCombinedTableName
 import com.example.data.model.mergeSeatAllocations
+import com.example.i18n.AppStrings
 import com.example.security.AuthSessionCoordinator
 import com.example.security.PinSecurity
+import com.example.security.SessionGateViewModel
 import com.example.security.SettingsSessionManager
 import com.example.ui.RestaurantSnapshot
+import com.example.ui.auth.isMatchingGoogleEmail
+import com.example.ui.components.ItemEditorFormState
+import com.example.ui.components.ItemNameError
 import com.example.util.BusinessDayUtils
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -362,6 +370,113 @@ class AuthAndSessionTest {
         assertEquals(2, snapshot.freeSeatsForTable(t4)) // 4 total - (1 merged + 1 legacy)
         assertEquals(2, snapshot.activeOrderLabelsForTable("t4").size)
         assertEquals(emptyMap<String, Int>(), snapshot.activeOrderLabelsForTable("t1"))
+    }
+
+    @Test
+    fun `SESSION-GATE in-memory SessionGateViewModel starts locked on fresh launch and manages unlock and password reset prompt`() {
+        val gate = SessionGateViewModel()
+        assertFalse(gate.isSessionUnlocked.value)
+        assertFalse(gate.pendingPasswordResetPrompt.value)
+
+        gate.unlockSession()
+        assertTrue(gate.isSessionUnlocked.value)
+        assertFalse(gate.pendingPasswordResetPrompt.value)
+
+        gate.lockSession()
+        assertFalse(gate.isSessionUnlocked.value)
+        assertFalse(gate.pendingPasswordResetPrompt.value)
+
+        // Google Forgot password recovery unlocks and optionally schedules password reset prompt
+        gate.unlockSession(promptPasswordReset = true)
+        assertTrue(gate.isSessionUnlocked.value)
+        assertTrue(gate.pendingPasswordResetPrompt.value)
+
+        gate.dismissPasswordResetPrompt()
+        assertFalse(gate.pendingPasswordResetPrompt.value)
+
+        // Fresh ViewModel instance (simulating new process launch) always defaults to locked
+        val freshLaunchGate = SessionGateViewModel()
+        assertFalse(freshLaunchGate.isSessionUnlocked.value)
+        assertFalse(freshLaunchGate.pendingPasswordResetPrompt.value)
+    }
+
+    @Test
+    fun `SESSION-UNLOCK Google account verification enforces signed-in Gmail match`() {
+        assertTrue(isMatchingGoogleEmail("owner@gmail.com", "Owner@Gmail.com "))
+        assertFalse(isMatchingGoogleEmail("owner@gmail.com", "other@gmail.com"))
+        assertFalse(isMatchingGoogleEmail("owner@gmail.com", ""))
+        assertFalse(isMatchingGoogleEmail("owner@gmail.com", null))
+    }
+
+    @Test
+    fun `SESSION-UNLOCK localized strings exist for English, Tanglish, and Hinglish`() {
+        AppLanguage.entries.forEach { lang ->
+            val strings = AppStrings.get(lang)
+            assertTrue(strings.unlockSessionSubtitle.isNotBlank())
+            assertTrue(strings.enterPasswordLabel.isNotBlank())
+            assertTrue(strings.enterPasswordOption.isNotBlank())
+            assertTrue(strings.useFingerprintOption.isNotBlank())
+            assertTrue(strings.forgotPasswordLink.isNotBlank())
+            assertTrue(strings.switchAccountSignOut.isNotBlank())
+            assertTrue(strings.deviceLockPromptTitle.isNotBlank())
+            assertTrue(strings.deviceLockUnavailableMsg.isNotBlank())
+            assertTrue(strings.wrongGoogleAccountError.isNotBlank())
+            assertTrue(strings.resetAppPasswordPromptTitle.isNotBlank())
+        }
+    }
+
+    @Test
+    fun `ITEM-FORM premature validation errors stay hidden until field interaction or attemptedSave`() {
+        val categories = listOf(MenuCategory(id = "cat1", name = "Tiffin"))
+        val existingItems = listOf(
+            MenuItem(id = "item1", categoryId = "cat1", name = "Idli", pricePaise = 3000L)
+        )
+
+        // Initial Add form with empty fields must NOT display errors prematurely
+        val initialAdd = ItemEditorFormState.initial(existingItem = null, categories = categories)
+        assertFalse(initialAdd.attemptedSave)
+        assertFalse(initialAdd.nameInteracted)
+        assertFalse(initialAdd.priceInteracted)
+        assertFalse(initialAdd.categoryInteracted)
+        assertFalse(initialAdd.shouldShowNameError(existingItems, null))
+        assertFalse(initialAdd.shouldShowPriceError())
+        assertFalse(initialAdd.shouldShowCategoryError())
+        assertFalse(initialAdd.isFormValid(existingItems, null))
+
+        // Interacting with name as duplicate shows only name error, price error stays hidden
+        val dupNameState = initialAdd.copy(name = "Idli", nameInteracted = true)
+        assertTrue(dupNameState.shouldShowNameError(existingItems, null))
+        assertEquals(ItemNameError.DUPLICATE, dupNameState.nameErrorType(existingItems, null))
+        assertFalse(dupNameState.shouldShowPriceError())
+
+        // Tapping Save reveals all invalid fields (attemptedSave == true)
+        val attemptedEmpty = initialAdd.withAttemptedSave()
+        assertTrue(attemptedEmpty.attemptedSave)
+        assertTrue(attemptedEmpty.shouldShowNameError(existingItems, null))
+        assertEquals(ItemNameError.REQUIRED_OR_TOO_LONG, attemptedEmpty.nameErrorType(existingItems, null))
+        assertTrue(attemptedEmpty.shouldShowPriceError())
+        assertFalse(attemptedEmpty.shouldShowCategoryError()) // cat1 was pre-selected
+
+        // Empty categories only show category error after interaction or attemptedSave
+        val noCatInitial = ItemEditorFormState.initial(existingItem = null, categories = emptyList())
+        assertFalse(noCatInitial.shouldShowCategoryError())
+        assertTrue(noCatInitial.withAttemptedSave().shouldShowCategoryError())
+
+        // Valid input passes validation and resets flags cleanly
+        val validState = initialAdd.copy(
+            name = "Pongal",
+            priceText = "65",
+            nameInteracted = true,
+            priceInteracted = true
+        ).withAttemptedSave()
+        assertTrue(validState.isFormValid(existingItems, null))
+        assertEquals(6500L, validState.parsedPaise)
+
+        val reset = validState.resetValidationFlags()
+        assertFalse(reset.attemptedSave)
+        assertFalse(reset.nameInteracted)
+        assertFalse(reset.priceInteracted)
+        assertFalse(reset.categoryInteracted)
     }
 
     private class InMemorySharedPreferences : SharedPreferences {

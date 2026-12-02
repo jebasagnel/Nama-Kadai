@@ -81,6 +81,7 @@
         "tableName": { "type": "string" },
         "peopleCount": { "type": "integer" },
         "seatAllocations": { "type": "array", "description": "Per-table seat breakdown when multiple tables are merged into one bill" },
+        "linkedSeats": { "type": "array", "description": "Optional list of extra chairs linked from other tables onto this primary bill" },
         "takeawayCode": { "type": "string" },
         "takeawayNumber": { "type": "integer" },
         "customerName": { "type": "string" },

@@ -275,3 +275,49 @@ test("Merged-table dine-in orders support multi-table seatAllocations and mid-or
   );
 });
 
+test("Dine-in orders support optional linkedSeats creation and linking/unlinking updates", async () => {
+  const aliceDb = testEnv.authenticatedContext(ALICE_UID).firestore();
+  const now = new Date(Date.now() - 5000);
+
+  const linkedOrder = {
+    ...validOrder(now),
+    requestId: "req_linked_1",
+    tableId: "table_1",
+    tableName: "Table 1",
+    peopleCount: 5,
+    seatAllocations: [
+      { tableId: "table_1", tableName: "Table 1", seatsCount: 2 },
+      { tableId: "table_3", tableName: "Table 3", seatsCount: 2 },
+      { tableId: "table_4", tableName: "Table 4", seatsCount: 1 },
+    ],
+    linkedSeats: [
+      { tableId: "table_3", tableName: "Table 3", chairId: "table_3_seat_0", chairLabel: "Seat 1" },
+      { tableId: "table_3", tableName: "Table 3", chairId: "table_3_seat_1", chairLabel: "Seat 2" },
+      { tableId: "table_4", tableName: "Table 4", chairId: "table_4_seat_0", chairLabel: "Seat 1" },
+    ],
+  };
+
+  await assertSucceeds(
+    aliceDb.collection("users").doc(ALICE_UID).collection("orders").doc("order_linked_1").set(linkedOrder)
+  );
+
+  // Unlink one seat from Table 4
+  await assertSucceeds(
+    aliceDb.collection("users").doc(ALICE_UID).collection("orders").doc("order_linked_1").update({
+      tableId: "table_1",
+      tableName: "Table 1",
+      peopleCount: 4,
+      seatAllocations: [
+        { tableId: "table_1", tableName: "Table 1", seatsCount: 2 },
+        { tableId: "table_3", tableName: "Table 3", seatsCount: 2 },
+      ],
+      linkedSeats: [
+        { tableId: "table_3", tableName: "Table 3", chairId: "table_3_seat_0", chairLabel: "Seat 1" },
+        { tableId: "table_3", tableName: "Table 3", chairId: "table_3_seat_1", chairLabel: "Seat 2" },
+      ],
+      updatedAt: new Date(Date.now() - 1000),
+    })
+  );
+});
+
+

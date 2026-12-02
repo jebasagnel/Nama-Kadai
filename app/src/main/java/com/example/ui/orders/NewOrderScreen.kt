@@ -73,7 +73,10 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.launch
+import com.example.data.model.ChairOccupancyStatus
+import com.example.data.model.ChairState
 import com.example.data.model.DiningTable
+import com.example.data.model.LinkedSeat
 import com.example.data.model.MenuItem
 import com.example.data.model.OrderLine
 import com.example.data.model.OrderType
@@ -84,7 +87,8 @@ import com.example.ui.MainViewModel
 import com.example.ui.RestaurantSnapshot
 import com.example.ui.components.InteractiveChairPicker
 import com.example.ui.components.ItemThumbnail
-import com.example.ui.components.MergeTablesDialog
+import com.example.ui.components.LinkSeatsBottomSheet
+import com.example.ui.components.LinkedChairActionDialog
 import com.example.ui.components.QuantityStepper
 import com.example.ui.components.TableSeatCard
 import com.example.ui.theme.BananaLeaf
@@ -107,12 +111,16 @@ fun NewOrderScreen(
     viewModel: MainViewModel,
     onOpenSettings: () -> Unit,
     onOrderSaved: () -> Unit,
-    onExit: () -> Unit
+    onExit: () -> Unit,
+    onOpenOrder: ((String) -> Unit)? = null
 ) {
     val scope = rememberCoroutineScope()
     val activeItems = remember(snapshot.items) { snapshot.items.filter { it.active && !it.archived } }
     val hasValidMenu = remember(snapshot.categories, activeItems) {
         snapshot.categories.isNotEmpty() && activeItems.isNotEmpty()
+    }
+    val chairStatesByTable = remember(snapshot.tables, snapshot.orders) {
+        snapshot.tables.associate { it.id to snapshot.deriveChairStatesForTable(it) }
     }
 
     var step by remember { mutableIntStateOf(1) }
@@ -120,8 +128,9 @@ fun NewOrderScreen(
     var selectedTable by remember { mutableStateOf<DiningTable?>(null) }
     var selectedChairIndices by remember { mutableStateOf(emptySet<Int>()) }
     var peopleCount by remember { mutableIntStateOf(1) }
-    var mergedSeatsByTable by remember { mutableStateOf<Map<String, Set<Int>>>(emptyMap()) }
-    var showMergeTablesDialog by remember { mutableStateOf(false) }
+    var linkedSeats by remember { mutableStateOf<List<LinkedSeat>>(emptyList()) }
+    var showLinkSeatsSheet by remember { mutableStateOf(false) }
+    var tappedLinkedChair by remember { mutableStateOf<ChairState?>(null) }
     var customerName by remember { mutableStateOf("") }
 
     var selectedCategoryId by remember { mutableStateOf<String?>(null) }
@@ -133,20 +142,23 @@ fun NewOrderScreen(
     var errorMessage by remember { mutableStateOf<String?>(null) }
     var conflictOrder by remember { mutableStateOf<RestaurantOrder?>(null) }
 
-    val mergedAllocations = remember(snapshot.tables, snapshot.orders, mergedSeatsByTable, selectedTable?.id) {
-        snapshot.tables.mapNotNull { tbl ->
-            if (tbl.id == selectedTable?.id) return@mapNotNull null
-            val free = snapshot.freeSeatsForTable(tbl)
-            val count = (mergedSeatsByTable[tbl.id]?.size ?: 0).coerceAtMost(free)
-            if (count > 0) {
-                TableSeatAllocation(tableId = tbl.id, tableName = tbl.name, seatsCount = count.toLong())
-            } else {
-                null
-            }
+    val cleanLinkedSeats = remember(linkedSeats, selectedTable?.id, chairStatesByTable) {
+        linkedSeats.filter { seat ->
+            if (seat.tableId == selectedTable?.id) return@filter false
+            val states = chairStatesByTable[seat.tableId].orEmpty()
+            val match = states.firstOrNull { it.chairId == seat.chairId }
+            match == null || match.status == ChairOccupancyStatus.FREE
         }
     }
-    val totalGuestsWithMerged = if (orderType == OrderType.DINE_IN) {
-        peopleCount + mergedAllocations.sumOf { it.seatsCount.toInt() }
+    val linkedAllocations = remember(cleanLinkedSeats) {
+        cleanLinkedSeats
+            .groupBy { it.tableId }
+            .map { (tid, seats) ->
+                TableSeatAllocation(tableId = tid, tableName = seats.first().tableName, seatsCount = seats.size.toLong())
+            }
+    }
+    val totalGuestsWithLinked = if (orderType == OrderType.DINE_IN) {
+        peopleCount + cleanLinkedSeats.size
     } else {
         0
     }
@@ -346,6 +358,14 @@ fun NewOrderScreen(
                                 val currentSelected = selectedTable?.let { sel ->
                                     snapshot.tables.firstOrNull { it.id == sel.id }
                                 }
+                                val currentChairStates = remember(currentSelected?.id, chairStatesByTable) {
+                                    currentSelected?.let { chairStatesByTable[it.id] }.orEmpty()
+                                }
+                                val currentFreeChairIndices = remember(currentChairStates) {
+                                    currentChairStates
+                                        .filter { it.status == ChairOccupancyStatus.FREE }
+                                        .map { it.chairIndex }
+                                }
                                 val currentTotalSeats = currentSelected?.totalSeats?.toInt()?.coerceAtLeast(1) ?: 0
                                 val currentFree = currentSelected?.let { snapshot.freeSeatsForTable(it) } ?: 0
                                 val currentTaken = (currentTotalSeats - currentFree).coerceIn(0, currentTotalSeats)
@@ -410,10 +430,9 @@ fun NewOrderScreen(
                                         ) {
                                             items(snapshot.tables, key = { it.id }, contentType = { "table_card" }) { table ->
                                                 val free = snapshot.freeSeatsForTable(table)
-                                                val total = table.totalSeats.toInt().coerceAtLeast(1)
-                                                val taken = (total - free).coerceIn(0, total)
-                                                val mergedCount = if (currentSelected?.id != table.id) {
-                                                    (mergedSeatsByTable[table.id]?.size ?: 0).coerceAtMost(free)
+                                                val tableChairStates = chairStatesByTable[table.id].orEmpty()
+                                                val linkedCount = if (currentSelected?.id != table.id) {
+                                                    cleanLinkedSeats.count { it.tableId == table.id }.coerceAtMost(free)
                                                 } else {
                                                     0
                                                 }
@@ -422,14 +441,19 @@ fun NewOrderScreen(
                                                     freeSeats = free,
                                                     selected = currentSelected?.id == table.id,
                                                     strings = strings,
-                                                    mergedSelectedSeats = mergedCount,
+                                                    mergedSelectedSeats = linkedCount,
+                                                    chairStates = tableChairStates,
+                                                    allowClickWhenFull = true,
                                                     onClick = {
                                                         selectedTable = table
-                                                        if (mergedSeatsByTable.containsKey(table.id)) {
-                                                            mergedSeatsByTable = mergedSeatsByTable - table.id
+                                                        if (linkedSeats.any { it.tableId == table.id }) {
+                                                            linkedSeats = linkedSeats.filterNot { it.tableId == table.id }
                                                         }
-                                                        if (free > 0) {
-                                                            selectedChairIndices = setOf(taken)
+                                                        val freeIdx = tableChairStates
+                                                            .firstOrNull { it.status == ChairOccupancyStatus.FREE }
+                                                            ?.chairIndex
+                                                        if (free > 0 && freeIdx != null) {
+                                                            selectedChairIndices = setOf(freeIdx)
                                                             peopleCount = 1
                                                         } else {
                                                             selectedChairIndices = emptySet()
@@ -455,14 +479,18 @@ fun NewOrderScreen(
                                                 .widthIn(max = 600.dp),
                                             verticalArrangement = Arrangement.spacedBy(12.dp)
                                         ) {
-                                            if (currentSelected != null && currentFree > 0) {
+                                            if (currentSelected != null) {
                                                 InteractiveChairPicker(
                                                     totalSeats = currentTotalSeats,
                                                     takenSeats = currentTaken,
                                                     selectedIndices = selectedChairIndices,
                                                     strings = strings,
+                                                    chairStates = currentChairStates,
                                                     onToggleSeat = { seatIdx ->
-                                                        if (seatIdx >= currentTaken && seatIdx < currentTotalSeats) {
+                                                        val isChairFree = currentChairStates.getOrNull(seatIdx)
+                                                            ?.let { it.status == ChairOccupancyStatus.FREE }
+                                                            ?: (seatIdx in currentTaken until currentTotalSeats)
+                                                        if (isChairFree) {
                                                             val nextSet = selectedChairIndices.toMutableSet()
                                                             if (nextSet.contains(seatIdx)) {
                                                                 nextSet.remove(seatIdx)
@@ -472,104 +500,107 @@ fun NewOrderScreen(
                                                             selectedChairIndices = nextSet
                                                             peopleCount = nextSet.size
                                                         }
+                                                    },
+                                                    onTapLinkedChair = { state ->
+                                                        tappedLinkedChair = state
                                                     }
                                                 )
-                                                Row(
-                                                    modifier = Modifier.fillMaxWidth(),
-                                                    verticalAlignment = Alignment.CenterVertically,
-                                                    horizontalArrangement = Arrangement.SpaceBetween
-                                                ) {
-                                                    Text(
-                                                        text = strings.howManyPeople,
-                                                        style = MaterialTheme.typography.titleMedium,
-                                                        fontWeight = FontWeight.Bold
-                                                    )
-                                                    QuantityStepper(
-                                                        quantity = peopleCount.coerceIn(0, currentFree),
-                                                        onDecrement = {
-                                                            val nextCount = (peopleCount - 1).coerceAtLeast(1)
-                                                            peopleCount = nextCount
-                                                            selectedChairIndices = (currentTaken until currentTotalSeats)
-                                                                .take(nextCount)
-                                                                .toSet()
-                                                        },
-                                                        onIncrement = {
-                                                            val nextCount = (peopleCount + 1).coerceAtMost(currentFree)
-                                                            peopleCount = nextCount
-                                                            selectedChairIndices = (currentTaken until currentTotalSeats)
-                                                                .take(nextCount)
-                                                                .toSet()
-                                                        },
-                                                        canDecrement = peopleCount > 1,
-                                                        canIncrement = peopleCount < currentFree,
-                                                        testTagPrefix = "dinein_people"
-                                                    )
-                                                }
-                                                val hasOtherFreeTables = remember(snapshot.tables, snapshot.orders, currentSelected.id) {
-                                                    snapshot.tables.any {
-                                                        it.id != currentSelected.id && snapshot.freeSeatsForTable(it) > 0
-                                                    }
-                                                }
-                                                if (hasOtherFreeTables || mergedAllocations.isNotEmpty()) {
-                                                    OutlinedButton(
-                                                        onClick = { showMergeTablesDialog = true },
-                                                        border = BorderStroke(1.dp, BananaLeaf),
-                                                        modifier = Modifier
-                                                            .fillMaxWidth()
-                                                            .height(48.dp)
-                                                            .testTag("merge_table_button")
+                                                if (currentFree > 0) {
+                                                    Row(
+                                                        modifier = Modifier.fillMaxWidth(),
+                                                        verticalAlignment = Alignment.CenterVertically,
+                                                        horizontalArrangement = Arrangement.SpaceBetween
                                                     ) {
-                                                        Icon(
-                                                            imageVector = AppIcons.TableRestaurant,
-                                                            contentDescription = null,
-                                                            tint = BananaLeaf,
-                                                            modifier = Modifier.size(18.dp)
-                                                        )
-                                                        Spacer(Modifier.width(8.dp))
                                                         Text(
-                                                            text = strings.mergeTableButton,
-                                                            color = BananaLeaf,
-                                                            fontWeight = FontWeight.SemiBold
+                                                            text = strings.howManyPeople,
+                                                            style = MaterialTheme.typography.titleMedium,
+                                                            fontWeight = FontWeight.Bold
+                                                        )
+                                                        QuantityStepper(
+                                                            quantity = peopleCount.coerceIn(0, currentFree),
+                                                            onDecrement = {
+                                                                val nextCount = (peopleCount - 1).coerceAtLeast(1)
+                                                                peopleCount = nextCount
+                                                                selectedChairIndices = currentFreeChairIndices
+                                                                    .take(nextCount)
+                                                                    .toSet()
+                                                            },
+                                                            onIncrement = {
+                                                                val nextCount = (peopleCount + 1).coerceAtMost(currentFree)
+                                                                peopleCount = nextCount
+                                                                selectedChairIndices = currentFreeChairIndices
+                                                                    .take(nextCount)
+                                                                    .toSet()
+                                                            },
+                                                            canDecrement = peopleCount > 1,
+                                                            canIncrement = peopleCount < currentFree,
+                                                            testTagPrefix = "dinein_people"
                                                         )
                                                     }
-                                                }
-                                                if (mergedAllocations.isNotEmpty()) {
-                                                    val combinedSummary = (listOf(
-                                                        TableSeatAllocation(
-                                                            currentSelected.id,
-                                                            currentSelected.name,
-                                                            peopleCount.toLong()
-                                                        )
-                                                    ) + mergedAllocations).joinToString(" + ") { "${it.tableName} (${it.seatsCount})" }
-                                                    Surface(
-                                                        shape = MaterialTheme.shapes.small,
-                                                        color = BananaLeafSoft,
-                                                        border = BorderStroke(1.dp, BananaLeaf.copy(alpha = 0.4f)),
-                                                        modifier = Modifier.fillMaxWidth()
-                                                    ) {
-                                                        Row(
-                                                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
-                                                            verticalAlignment = Alignment.CenterVertically,
-                                                            horizontalArrangement = Arrangement.SpaceBetween
+                                                    val hasOtherTables = remember(snapshot.tables, currentSelected.id) {
+                                                        snapshot.tables.any { it.id != currentSelected.id }
+                                                    }
+                                                    if (hasOtherTables || linkedAllocations.isNotEmpty()) {
+                                                        OutlinedButton(
+                                                            onClick = { showLinkSeatsSheet = true },
+                                                            border = BorderStroke(1.dp, BananaLeaf),
+                                                            modifier = Modifier
+                                                                .fillMaxWidth()
+                                                                .height(48.dp)
+                                                                .testTag("link_seats_button")
                                                         ) {
-                                                            Column(modifier = Modifier.weight(1f)) {
-                                                                Text(
-                                                                    text = strings.mergedTotalGuestsLabel.format(totalGuestsWithMerged),
-                                                                    style = MaterialTheme.typography.labelLarge,
-                                                                    fontWeight = FontWeight.Bold,
-                                                                    color = BananaLeaf
-                                                                )
-                                                                Text(
-                                                                    text = combinedSummary,
-                                                                    style = MaterialTheme.typography.bodySmall,
-                                                                    color = FilterCoffee
-                                                                )
-                                                            }
-                                                            TextButton(
-                                                                onClick = { mergedSeatsByTable = emptyMap() },
-                                                                modifier = Modifier.testTag("clear_merge_button")
+                                                            Icon(
+                                                                imageVector = AppIcons.TableRestaurant,
+                                                                contentDescription = null,
+                                                                tint = BananaLeaf,
+                                                                modifier = Modifier.size(18.dp)
+                                                            )
+                                                            Spacer(Modifier.width(8.dp))
+                                                            Text(
+                                                                text = strings.linkSeatsButton,
+                                                                color = BananaLeaf,
+                                                                fontWeight = FontWeight.SemiBold
+                                                            )
+                                                        }
+                                                    }
+                                                    if (linkedAllocations.isNotEmpty()) {
+                                                        val combinedSummary = (listOf(
+                                                            TableSeatAllocation(
+                                                                currentSelected.id,
+                                                                currentSelected.name,
+                                                                peopleCount.toLong()
+                                                            )
+                                                        ) + linkedAllocations).joinToString(" + ") { "${it.tableName} (${it.seatsCount})" }
+                                                        Surface(
+                                                            shape = MaterialTheme.shapes.small,
+                                                            color = BananaLeafSoft,
+                                                            border = BorderStroke(1.dp, BananaLeaf.copy(alpha = 0.4f)),
+                                                            modifier = Modifier.fillMaxWidth()
+                                                        ) {
+                                                            Row(
+                                                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+                                                                verticalAlignment = Alignment.CenterVertically,
+                                                                horizontalArrangement = Arrangement.SpaceBetween
                                                             ) {
-                                                                Text(strings.clearMerge, color = Chilli)
+                                                                Column(modifier = Modifier.weight(1f)) {
+                                                                    Text(
+                                                                        text = strings.mergedTotalGuestsLabel.format(totalGuestsWithLinked),
+                                                                        style = MaterialTheme.typography.labelLarge,
+                                                                        fontWeight = FontWeight.Bold,
+                                                                        color = BananaLeaf
+                                                                    )
+                                                                    Text(
+                                                                        text = combinedSummary,
+                                                                        style = MaterialTheme.typography.bodySmall,
+                                                                        color = FilterCoffee
+                                                                    )
+                                                                }
+                                                                TextButton(
+                                                                    onClick = { linkedSeats = emptyList() },
+                                                                    modifier = Modifier.testTag("clear_merge_button")
+                                                                ) {
+                                                                    Text(strings.clearMerge, color = Chilli)
+                                                                }
                                                             }
                                                         }
                                                     }
@@ -899,7 +930,8 @@ fun NewOrderScreen(
                                                 peopleCount = peopleCount,
                                                 customerName = customerName,
                                                 lines = cartLines,
-                                                mergedAllocations = mergedAllocations,
+                                                mergedAllocations = linkedAllocations,
+                                                linkedSeats = cleanLinkedSeats,
                                                 onSuccess = {
                                                     isSubmitting = false
                                                     onOrderSaved()
@@ -933,25 +965,47 @@ fun NewOrderScreen(
     }
     }
 
-    if (showMergeTablesDialog && selectedTable != null) {
+    if (showLinkSeatsSheet && selectedTable != null) {
         val currentPrimary = snapshot.tables.firstOrNull { it.id == selectedTable?.id } ?: selectedTable!!
-        MergeTablesDialog(
-            tables = snapshot.tables,
-            freeSeatsForTable = { snapshot.freeSeatsForTable(it) },
-            baseAllocations = listOf(
-                TableSeatAllocation(
-                    tableId = currentPrimary.id,
-                    tableName = currentPrimary.name,
-                    seatsCount = peopleCount.coerceAtLeast(1).toLong()
-                )
-            ),
-            initialExtraSeatsByTable = mergedSeatsByTable,
-            excludedTableIds = setOf(currentPrimary.id),
+        LinkSeatsBottomSheet(
+            primaryTableId = currentPrimary.id,
+            primaryTableName = currentPrimary.name,
+            primarySeatsCount = peopleCount.coerceAtLeast(1),
+            otherTables = snapshot.tables,
+            chairStatesByTable = chairStatesByTable,
+            currentOrderId = null,
+            initialLinkedSeats = cleanLinkedSeats,
             strings = strings,
-            onDismiss = { showMergeTablesDialog = false },
-            onApply = { selectedMap ->
-                mergedSeatsByTable = selectedMap
-                showMergeTablesDialog = false
+            onDismiss = { showLinkSeatsSheet = false },
+            onApply = { selected ->
+                linkedSeats = selected
+                showLinkSeatsSheet = false
+            },
+            onTapOtherLinkedChair = { state ->
+                showLinkSeatsSheet = false
+                tappedLinkedChair = state
+            }
+        )
+    }
+
+    tappedLinkedChair?.let { chairState ->
+        LinkedChairActionDialog(
+            chairState = chairState,
+            strings = strings,
+            onDismiss = { tappedLinkedChair = null },
+            onOpenPrimaryBill = if (onOpenOrder != null) {
+                { ownerOrder ->
+                    tappedLinkedChair = null
+                    onOpenOrder(ownerOrder.id)
+                }
+            } else {
+                null
+            },
+            onUnlinkSeat = { ownerOrder, chairId ->
+                tappedLinkedChair = null
+                viewModel.unlinkSingleSeat(ownerOrder, chairId) { res ->
+                    res.onFailure { errorMessage = it.localizedMessage }
+                }
             }
         )
     }
