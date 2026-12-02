@@ -30,11 +30,11 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.relocation.BringIntoViewRequester
 import androidx.compose.foundation.relocation.bringIntoViewRequester
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
-import androidx.compose.material.icons.rounded.Search
 import com.example.ui.theme.AppIcons
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
@@ -87,9 +87,12 @@ import com.example.ui.MainViewModel
 import com.example.ui.RestaurantSnapshot
 import com.example.ui.components.InteractiveChairPicker
 import com.example.ui.components.ItemThumbnail
+import com.example.ui.components.KadaiPillSearchBar
+import com.example.ui.components.KadaiSegmentedTabs
 import com.example.ui.components.LinkSeatsBottomSheet
 import com.example.ui.components.LinkedChairActionDialog
 import com.example.ui.components.QuantityStepper
+import com.example.ui.components.SegmentedTabOption
 import com.example.ui.components.TableSeatCard
 import com.example.ui.theme.BananaLeaf
 import com.example.ui.theme.BananaLeafSoft
@@ -320,6 +323,28 @@ fun NewOrderScreen(
                     }
 
                     2 -> {
+                        Column(modifier = Modifier.fillMaxSize()) {
+                            val typeOptions = remember(strings) {
+                                listOf(
+                                    SegmentedTabOption(strings.dineInLabel, "step2_switch_dine_in"),
+                                    SegmentedTabOption(strings.takeawayLabel, "step2_switch_takeaway")
+                                )
+                            }
+                            Surface(
+                                color = SurfaceWhite,
+                                border = BorderStroke(1.dp, Steel),
+                                modifier = Modifier.fillMaxWidth()
+                            ) {
+                                KadaiSegmentedTabs(
+                                    options = typeOptions,
+                                    selectedIndex = if (orderType == OrderType.TAKEAWAY) 1 else 0,
+                                    onSelect = { idx ->
+                                        orderType = if (idx == 1) OrderType.TAKEAWAY else OrderType.DINE_IN
+                                    },
+                                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 10.dp)
+                                )
+                            }
+                            Box(modifier = Modifier.weight(1f)) {
                         if (orderType == OrderType.DINE_IN) {
                             if (snapshot.tables.isEmpty()) {
                                 Box(
@@ -696,6 +721,7 @@ fun NewOrderScreen(
                                     )
                                     Button(
                                         onClick = { step = 3 },
+                                        shape = CircleShape,
                                         colors = ButtonDefaults.buttonColors(containerColor = BananaLeaf),
                                         modifier = Modifier
                                             .fillMaxWidth()
@@ -705,6 +731,8 @@ fun NewOrderScreen(
                                         Text(strings.continueLabel)
                                     }
                                 }
+                            }
+                        }
                             }
                         }
                     }
@@ -719,20 +747,33 @@ fun NewOrderScreen(
                             }
                         }
                         Column(modifier = Modifier.fillMaxSize()) {
+                            KadaiPillSearchBar(
+                                query = searchQuery,
+                                onQueryChange = { searchQuery = it },
+                                placeholder = strings.searchMenuHint,
+                                clearDescription = strings.clearSearchDesc,
+                                inputTestTag = "menu_search_input",
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(start = 16.dp, top = 12.dp, end = 16.dp, bottom = 4.dp)
+                            )
+
                             Row(
                                 modifier = Modifier
                                     .fillMaxWidth()
                                     .horizontalScroll(rememberScrollState())
-                                    .padding(horizontal = 16.dp, vertical = 10.dp),
+                                    .padding(horizontal = 16.dp, vertical = 6.dp),
                                 horizontalArrangement = Arrangement.spacedBy(8.dp)
                             ) {
                                 FilterChip(
                                     selected = selectedCategoryId == null,
                                     onClick = { selectedCategoryId = null },
+                                    shape = CircleShape,
                                     label = { Text(strings.allChip) },
                                     colors = FilterChipDefaults.filterChipColors(
-                                        selectedContainerColor = BananaLeafSoft,
-                                        selectedLabelColor = BananaLeaf
+                                        selectedContainerColor = BananaLeaf,
+                                        selectedLabelColor = Color.White,
+                                        containerColor = SurfaceWhite
                                     )
                                 )
                                 snapshot.categories.forEach { cat ->
@@ -740,27 +781,17 @@ fun NewOrderScreen(
                                         FilterChip(
                                             selected = selectedCategoryId == cat.id,
                                             onClick = { selectedCategoryId = cat.id },
+                                            shape = CircleShape,
                                             label = { Text(cat.name) },
                                             colors = FilterChipDefaults.filterChipColors(
-                                                selectedContainerColor = BananaLeafSoft,
-                                                selectedLabelColor = BananaLeaf
+                                                selectedContainerColor = BananaLeaf,
+                                                selectedLabelColor = Color.White,
+                                                containerColor = SurfaceWhite
                                             )
                                         )
                                     }
                                 }
                             }
-
-                            OutlinedTextField(
-                                value = searchQuery,
-                                onValueChange = { searchQuery = it },
-                                placeholder = { Text(strings.searchMenuHint) },
-                                leadingIcon = { Icon(Icons.Rounded.Search, contentDescription = null) },
-                                singleLine = true,
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .padding(horizontal = 16.dp)
-                                    .testTag("menu_search_input")
-                            )
 
                             BoxWithConstraints(modifier = Modifier.weight(1f)) {
                                 val cols = when {
@@ -817,6 +848,7 @@ fun NewOrderScreen(
                                     Button(
                                         onClick = { step = 4 },
                                         enabled = cartItemCount > 0,
+                                        shape = CircleShape,
                                         colors = ButtonDefaults.buttonColors(containerColor = BananaLeaf),
                                         modifier = Modifier
                                             .height(48.dp)
@@ -1141,7 +1173,7 @@ fun MenuTile(
     onIncrement: () -> Unit
 ) {
     Surface(
-        shape = MaterialTheme.shapes.medium,
+        shape = MaterialTheme.shapes.large,
         color = if (quantity > 0) BananaLeafSoft else SurfaceWhite,
         border = BorderStroke(if (quantity > 0) 2.dp else 1.dp, if (quantity > 0) BananaLeaf else Steel),
         modifier = Modifier

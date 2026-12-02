@@ -2,19 +2,25 @@ package com.example.ui.settings
 
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
@@ -29,28 +35,40 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.example.data.model.AppLanguage
 import com.example.i18n.UiStrings
 import com.example.ui.MainViewModel
 import com.example.ui.RestaurantSnapshot
+import com.example.ui.components.KadaiSegmentedTabs
+import com.example.ui.components.SegmentedTabOption
 import com.example.ui.theme.AppIcons
 import com.example.ui.theme.BananaLeaf
+import com.example.ui.theme.BananaLeafSoft
 import com.example.ui.theme.Chilli
+import com.example.ui.theme.ChilliSoft
 import com.example.ui.theme.FilterCoffee
 import com.example.ui.theme.FilterCoffeeMuted
 import com.example.ui.theme.Steel
 import com.example.ui.theme.SurfaceWhite
+import com.example.ui.theme.TurmericSoft
+import com.example.util.BusinessDayUtils
 import kotlinx.coroutines.delay
 
 enum class SettingsSection {
@@ -66,6 +84,17 @@ enum class SettingsSection {
     ABOUT,
     DELETE_ACCOUNT
 }
+
+private data class SettingsRowModel(
+    val section: SettingsSection,
+    val title: String,
+    val subtitle: String,
+    val icon: ImageVector,
+    val iconBg: Color,
+    val iconTint: Color,
+    val isStoreGroup: Boolean,
+    val isDanger: Boolean = false
+)
 
 @Composable
 fun SettingsScreen(
@@ -148,68 +177,68 @@ fun SettingsScreen(
                 .imePadding(),
             contentAlignment = Alignment.TopCenter
         ) {
-        Column(
-            modifier = Modifier
-                .widthIn(max = 680.dp)
-                .fillMaxSize()
-        ) {
-            if (section != SettingsSection.LIST) {
-                Surface(color = SurfaceWhite, border = BorderStroke(1.dp, Steel)) {
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = 8.dp, vertical = 6.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        IconButton(onClick = { section = SettingsSection.LIST }) {
-                            Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = strings.back)
+            Column(
+                modifier = Modifier
+                    .widthIn(max = 680.dp)
+                    .fillMaxSize()
+            ) {
+                if (section != SettingsSection.LIST) {
+                    Surface(color = SurfaceWhite, border = BorderStroke(1.dp, Steel)) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 8.dp, vertical = 6.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            IconButton(onClick = { section = SettingsSection.LIST }) {
+                                Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = strings.back)
+                            }
+                            Text(
+                                text = sectionTitle(section, strings),
+                                style = MaterialTheme.typography.titleLarge,
+                                fontWeight = FontWeight.Bold
+                            )
                         }
-                        Text(
-                            text = sectionTitle(section, strings),
-                            style = MaterialTheme.typography.titleLarge,
-                            fontWeight = FontWeight.Bold
-                        )
+                    }
+                }
+
+                when (section) {
+                    SettingsSection.LIST -> {
+                        SettingsMenuList(snapshot = snapshot, strings = strings, onSelect = { section = it })
+                    }
+                    SettingsSection.ACCOUNT -> {
+                        AccountSettingsPane(snapshot, strings, viewModel, onShowMessage)
+                    }
+                    SettingsSection.SECURITY -> {
+                        SecuritySettingsPane(snapshot, strings, viewModel, onShowMessage)
+                    }
+                    SettingsSection.MENU -> {
+                        MenuSettingsPane(snapshot, strings, viewModel)
+                    }
+                    SettingsSection.TABLES -> {
+                        TablesSettingsPane(snapshot, strings, viewModel)
+                    }
+                    SettingsSection.PAYMENTS -> {
+                        PaymentsSettingsPane(snapshot, strings, viewModel, onShowMessage)
+                    }
+                    SettingsSection.LANGUAGE -> {
+                        LanguageSettingsPane(snapshot, strings, viewModel)
+                    }
+                    SettingsSection.BUSINESS_DAY -> {
+                        BusinessDaySettingsPane(snapshot, strings, viewModel, onShowMessage)
+                    }
+                    SettingsSection.BACKUP -> {
+                        BackupSettingsPane(snapshot, isOnline, strings, viewModel, onShowMessage)
+                    }
+                    SettingsSection.ABOUT -> {
+                        AboutSettingsPane(strings, onLogOut)
+                    }
+                    SettingsSection.DELETE_ACCOUNT -> {
+                        DeleteAccountPane(snapshot, strings, viewModel, onLogOut)
                     }
                 }
             }
-
-            when (section) {
-                SettingsSection.LIST -> {
-                    SettingsMenuList(strings = strings, onSelect = { section = it })
-                }
-                SettingsSection.ACCOUNT -> {
-                    AccountSettingsPane(snapshot, strings, viewModel, onShowMessage)
-                }
-                SettingsSection.SECURITY -> {
-                    SecuritySettingsPane(snapshot, strings, viewModel, onShowMessage)
-                }
-                SettingsSection.MENU -> {
-                    MenuSettingsPane(snapshot, strings, viewModel)
-                }
-                SettingsSection.TABLES -> {
-                    TablesSettingsPane(snapshot, strings, viewModel)
-                }
-                SettingsSection.PAYMENTS -> {
-                    PaymentsSettingsPane(snapshot, strings, viewModel, onShowMessage)
-                }
-                SettingsSection.LANGUAGE -> {
-                    LanguageSettingsPane(snapshot, strings, viewModel)
-                }
-                SettingsSection.BUSINESS_DAY -> {
-                    BusinessDaySettingsPane(snapshot, strings, viewModel, onShowMessage)
-                }
-                SettingsSection.BACKUP -> {
-                    BackupSettingsPane(snapshot, isOnline, strings, viewModel, onShowMessage)
-                }
-                SettingsSection.ABOUT -> {
-                    AboutSettingsPane(strings, onLogOut)
-                }
-                SettingsSection.DELETE_ACCOUNT -> {
-                    DeleteAccountPane(snapshot, strings, viewModel, onLogOut)
-                }
-            }
         }
-    }
     }
 }
 
@@ -229,65 +258,298 @@ private fun sectionTitle(section: SettingsSection, strings: UiStrings): String =
 
 @Composable
 private fun SettingsMenuList(
+    snapshot: RestaurantSnapshot,
     strings: UiStrings,
     onSelect: (SettingsSection) -> Unit
 ) {
-    val rows = remember(strings) {
+    var filterIndex by remember { mutableIntStateOf(0) }
+    val filterOptions = remember(strings) {
         listOf(
-            Triple(SettingsSection.ACCOUNT, strings.settingsAccount, Icons.Rounded.Person),
-            Triple(SettingsSection.SECURITY, strings.settingsSecurity, AppIcons.Security),
-            Triple(SettingsSection.MENU, strings.settingsMenu, AppIcons.RestaurantMenu),
-            Triple(SettingsSection.TABLES, strings.settingsTables, AppIcons.TableRestaurant),
-            Triple(SettingsSection.PAYMENTS, strings.settingsPayments, AppIcons.QrCode2),
-            Triple(SettingsSection.LANGUAGE, strings.settingsLanguage, AppIcons.Language),
-            Triple(SettingsSection.BUSINESS_DAY, strings.settingsBusinessDay, AppIcons.Schedule),
-            Triple(SettingsSection.BACKUP, strings.settingsBackup, AppIcons.CloudDone),
-            Triple(SettingsSection.ABOUT, strings.settingsAbout, Icons.Rounded.Info),
-            Triple(SettingsSection.DELETE_ACCOUNT, strings.settingsDeleteAccount, AppIcons.DeleteForever)
+            SegmentedTabOption(strings.settingsFilterAll, "settings_filter_all"),
+            SegmentedTabOption(strings.settingsFilterStore, "settings_filter_store"),
+            SegmentedTabOption(strings.settingsFilterApp, "settings_filter_app")
         )
     }
+
+    val profile = snapshot.profile
+    val activeItemsCount = remember(snapshot.items) { snapshot.items.count { !it.archived } }
+    val categoriesCount = snapshot.categories.size
+    val tablesCount = snapshot.tables.size
+    val totalSeats = snapshot.totalSeats
+    val upiConfigured = !profile?.upiId.isNullOrBlank() || !profile?.upiQrBase64.isNullOrBlank()
+    val languageLabel = when (profile?.appLanguage ?: AppLanguage.ENGLISH) {
+        AppLanguage.ENGLISH -> "English"
+        AppLanguage.TANGLISH -> "தங்கிலீஷ்"
+        AppLanguage.HINGLISH -> "हिंग्लिश"
+    }
+    val endTimeLabel = BusinessDayUtils.formatEndTimeOfDay(
+        BusinessDayUtils.effectiveBusinessDayEndMinutes(profile)
+    )
+
+    val allRows = remember(snapshot, strings, upiConfigured, languageLabel, endTimeLabel) {
+        listOf(
+            SettingsRowModel(
+                section = SettingsSection.PAYMENTS,
+                title = strings.settingsPayments,
+                subtitle = if (upiConfigured) strings.upiConfiguredStatus else strings.upiNotConfiguredStatus,
+                icon = AppIcons.QrCode2,
+                iconBg = BananaLeafSoft,
+                iconTint = BananaLeaf,
+                isStoreGroup = true
+            ),
+            SettingsRowModel(
+                section = SettingsSection.BUSINESS_DAY,
+                title = strings.settingsBusinessDay,
+                subtitle = "${strings.businessDayEndsAt}: $endTimeLabel",
+                icon = AppIcons.Schedule,
+                iconBg = TurmericSoft,
+                iconTint = FilterCoffee,
+                isStoreGroup = true
+            ),
+            SettingsRowModel(
+                section = SettingsSection.ACCOUNT,
+                title = strings.settingsAccount,
+                subtitle = profile?.restaurantName?.ifBlank { profile.ownerName }.orEmpty(),
+                icon = Icons.Rounded.Person,
+                iconBg = BananaLeafSoft,
+                iconTint = BananaLeaf,
+                isStoreGroup = false
+            ),
+            SettingsRowModel(
+                section = SettingsSection.SECURITY,
+                title = strings.settingsSecurity,
+                subtitle = if (profile?.biometricEnabled != false) strings.useFingerprintLabel else strings.enterPasscodeLabel,
+                icon = AppIcons.Security,
+                iconBg = BananaLeafSoft,
+                iconTint = BananaLeaf,
+                isStoreGroup = false
+            ),
+            SettingsRowModel(
+                section = SettingsSection.LANGUAGE,
+                title = strings.settingsLanguage,
+                subtitle = languageLabel,
+                icon = AppIcons.Language,
+                iconBg = TurmericSoft,
+                iconTint = FilterCoffee,
+                isStoreGroup = false
+            ),
+            SettingsRowModel(
+                section = SettingsSection.BACKUP,
+                title = strings.settingsBackup,
+                subtitle = if (snapshot.hasPendingWrites) strings.pendingSyncStatusLabel else strings.syncedStatusLabel,
+                icon = AppIcons.CloudDone,
+                iconBg = BananaLeafSoft,
+                iconTint = BananaLeaf,
+                isStoreGroup = false
+            ),
+            SettingsRowModel(
+                section = SettingsSection.ABOUT,
+                title = strings.settingsAbout,
+                subtitle = strings.privacyPolicyLabel,
+                icon = Icons.Rounded.Info,
+                iconBg = TurmericSoft,
+                iconTint = FilterCoffee,
+                isStoreGroup = false
+            ),
+            SettingsRowModel(
+                section = SettingsSection.DELETE_ACCOUNT,
+                title = strings.settingsDeleteAccount,
+                subtitle = "",
+                icon = AppIcons.DeleteForever,
+                iconBg = ChilliSoft,
+                iconTint = Chilli,
+                isStoreGroup = false,
+                isDanger = true
+            )
+        )
+    }
+
+    val visibleRows = remember(allRows, filterIndex) {
+        when (filterIndex) {
+            1 -> allRows.filter { it.isStoreGroup }
+            2 -> allRows.filter { !it.isStoreGroup }
+            else -> allRows
+        }
+    }
+
     LazyColumn(
         contentPadding = PaddingValues(16.dp),
-        verticalArrangement = Arrangement.spacedBy(8.dp)
+        verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
+        item(key = "settings_filter_tabs", contentType = "segmented_tabs") {
+            KadaiSegmentedTabs(
+                options = filterOptions,
+                selectedIndex = filterIndex,
+                onSelect = { filterIndex = it }
+            )
+        }
+
+        if (filterIndex != 2) {
+            item(key = "settings_quick_cards", contentType = "quick_cards") {
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(IntrinsicSize.Max)
+                ) {
+                    SettingsQuickTile(
+                        title = strings.settingsMenu,
+                        subtitle = "$activeItemsCount ${strings.itemsTab} · $categoriesCount ${strings.categoriesTab}",
+                        icon = AppIcons.RestaurantMenu,
+                        iconBg = BananaLeafSoft,
+                        iconTint = BananaLeaf,
+                        onClick = { onSelect(SettingsSection.MENU) },
+                        testTag = "settings_row_menu",
+                        modifier = Modifier
+                            .weight(1f)
+                            .fillMaxHeight()
+                    )
+                    SettingsQuickTile(
+                        title = strings.settingsTables,
+                        subtitle = "$tablesCount ${strings.tablesCountLabel} · $totalSeats ${strings.seatsLabel}",
+                        icon = AppIcons.TableRestaurant,
+                        iconBg = TurmericSoft,
+                        iconTint = FilterCoffee,
+                        onClick = { onSelect(SettingsSection.TABLES) },
+                        testTag = "settings_row_tables",
+                        modifier = Modifier
+                            .weight(1f)
+                            .fillMaxHeight()
+                    )
+                }
+            }
+        }
+
         items(
-            items = rows,
-            key = { (sec, _, _) -> sec.name },
+            items = visibleRows,
+            key = { it.section.name },
             contentType = { "settings_menu_row" }
-        ) { (sec, label, icon) ->
-            val isDanger = sec == SettingsSection.DELETE_ACCOUNT
+        ) { row ->
             Surface(
-                shape = MaterialTheme.shapes.medium,
+                shape = MaterialTheme.shapes.large,
                 color = SurfaceWhite,
-                border = BorderStroke(1.dp, Steel),
+                border = BorderStroke(1.dp, if (row.isDanger) Chilli.copy(alpha = 0.25f) else Steel),
                 modifier = Modifier
                     .fillMaxWidth()
-                    .clickable { onSelect(sec) }
-                    .testTag("settings_row_${sec.name.lowercase()}")
+                    .clickable { onSelect(row.section) }
+                    .testTag("settings_row_${row.section.name.lowercase()}")
             ) {
                 Row(
-                    modifier = Modifier.padding(16.dp),
+                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 14.dp),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(14.dp)
                 ) {
-                    Icon(
-                        imageVector = icon,
-                        contentDescription = null,
-                        tint = if (isDanger) Chilli else BananaLeaf
-                    )
-                    Text(
-                        text = label,
-                        style = MaterialTheme.typography.titleMedium,
-                        fontWeight = FontWeight.SemiBold,
-                        color = if (isDanger) Chilli else FilterCoffee,
-                        modifier = Modifier.weight(1f)
-                    )
+                    Box(
+                        contentAlignment = Alignment.Center,
+                        modifier = Modifier
+                            .size(42.dp)
+                            .clip(RoundedCornerShape(12.dp))
+                            .background(row.iconBg)
+                    ) {
+                        Icon(
+                            imageVector = row.icon,
+                            contentDescription = null,
+                            tint = row.iconTint,
+                            modifier = Modifier.size(22.dp)
+                        )
+                    }
+                    Column(
+                        modifier = Modifier.weight(1f),
+                        verticalArrangement = Arrangement.spacedBy(2.dp)
+                    ) {
+                        Text(
+                            text = row.title,
+                            style = MaterialTheme.typography.titleMedium,
+                            fontWeight = FontWeight.SemiBold,
+                            color = if (row.isDanger) Chilli else FilterCoffee,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                        if (row.subtitle.isNotBlank()) {
+                            Text(
+                                text = row.subtitle,
+                                style = MaterialTheme.typography.bodySmall,
+                                color = FilterCoffeeMuted,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+                    }
                     Icon(
                         imageVector = Icons.AutoMirrored.Rounded.KeyboardArrowRight,
                         contentDescription = null,
                         tint = FilterCoffeeMuted
                     )
                 }
+            }
+        }
+    }
+}
+
+@Composable
+private fun SettingsQuickTile(
+    title: String,
+    subtitle: String,
+    icon: ImageVector,
+    iconBg: Color,
+    iconTint: Color,
+    onClick: () -> Unit,
+    testTag: String,
+    modifier: Modifier = Modifier
+) {
+    Surface(
+        shape = MaterialTheme.shapes.large,
+        color = SurfaceWhite,
+        border = BorderStroke(1.dp, Steel),
+        modifier = modifier
+            .clickable(onClick = onClick)
+            .testTag(testTag)
+    ) {
+        Column(
+            modifier = Modifier.padding(14.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Box(
+                    contentAlignment = Alignment.Center,
+                    modifier = Modifier
+                        .size(40.dp)
+                        .clip(RoundedCornerShape(12.dp))
+                        .background(iconBg)
+                ) {
+                    Icon(
+                        imageVector = icon,
+                        contentDescription = null,
+                        tint = iconTint,
+                        modifier = Modifier.size(22.dp)
+                    )
+                }
+                Icon(
+                    imageVector = Icons.AutoMirrored.Rounded.KeyboardArrowRight,
+                    contentDescription = null,
+                    tint = FilterCoffeeMuted
+                )
+            }
+            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                Text(
+                    text = title,
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.Bold,
+                    color = FilterCoffee,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+                Text(
+                    text = subtitle,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = FilterCoffeeMuted,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis
+                )
             }
         }
     }

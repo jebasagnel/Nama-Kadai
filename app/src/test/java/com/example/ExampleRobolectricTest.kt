@@ -35,6 +35,15 @@ class ExampleRobolectricTest {
             assertFalse(strings.applyLinkedSeats.isBlank())
             assertFalse(strings.unlinkThisSeat.isBlank())
             assertFalse(strings.openPrimaryBill.isBlank())
+            assertFalse(strings.viewAll.isBlank())
+            assertFalse(strings.clearSearchDesc.isBlank())
+            assertFalse(strings.settingsFilterAll.isBlank())
+            assertFalse(strings.settingsFilterStore.isBlank())
+            assertFalse(strings.settingsFilterApp.isBlank())
+            assertFalse(strings.settingsGroupStore.isBlank())
+            assertFalse(strings.settingsGroupAccount.isBlank())
+            assertFalse(strings.upiConfiguredStatus.isBlank())
+            assertFalse(strings.upiNotConfiguredStatus.isBlank())
         }
     }
 }

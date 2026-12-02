@@ -311,6 +311,15 @@ interface UiStrings {
     val resetAppPasswordPromptMsg: String
     val skipForNow: String
     val saveNewPassword: String
+    val viewAll: String
+    val clearSearchDesc: String
+    val settingsFilterAll: String
+    val settingsFilterStore: String
+    val settingsFilterApp: String
+    val settingsGroupStore: String
+    val settingsGroupAccount: String
+    val upiConfiguredStatus: String
+    val upiNotConfiguredStatus: String
 }
 
 object AppStrings {
@@ -620,6 +629,15 @@ private object EnglishStrings : UiStrings {
     override val resetAppPasswordPromptMsg = "Google verified your account. You can set a new app password now or tap Skip to continue."
     override val skipForNow = "Skip"
     override val saveNewPassword = "Save Password"
+    override val viewAll = "View all"
+    override val clearSearchDesc = "Clear search"
+    override val settingsFilterAll = "All"
+    override val settingsFilterStore = "Store"
+    override val settingsFilterApp = "Account"
+    override val settingsGroupStore = "Store & operations"
+    override val settingsGroupAccount = "Account & system"
+    override val upiConfiguredStatus = "UPI ready"
+    override val upiNotConfiguredStatus = "Tap to set UPI ID or QR"
 }
 
 private object TanglishStrings : UiStrings {
@@ -921,6 +939,15 @@ private object TanglishStrings : UiStrings {
     override val resetAppPasswordPromptMsg = "உங்கள் கூகுள் அக்கவுண்ட் சரிபார்க்கப்பட்டது. புதிய பாஸ்வேர்ட் அமைக்கலாம் அல்லது Skip அழுத்தலாம்."
     override val skipForNow = "தவிர்"
     override val saveNewPassword = "பாஸ்வேர்ட் சேவ்"
+    override val viewAll = "அனைத்தும் பார்"
+    override val clearSearchDesc = "தேடலை அழி"
+    override val settingsFilterAll = "ஆல்"
+    override val settingsFilterStore = "கடை"
+    override val settingsFilterApp = "அக்கவுண்ட்"
+    override val settingsGroupStore = "கடை மற்றும் மெனு"
+    override val settingsGroupAccount = "அக்கவுண்ட் மற்றும் சிஸ்டம்"
+    override val upiConfiguredStatus = "யுபிஐ ரெடி"
+    override val upiNotConfiguredStatus = "யுபிஐ ஐடி அல்லது க்யூஆர் சேர்க்கவும்"
 }
 
 private object HinglishStrings : UiStrings {
@@ -1222,4 +1249,13 @@ private object HinglishStrings : UiStrings {
     override val resetAppPasswordPromptMsg = "आपका गूगल अकाउंट सत्यापित हो गया है। नया पासवर्ड सेट करें या आगे बढ़ने के लिए स्किप करें।"
     override val skipForNow = "स्किप करें"
     override val saveNewPassword = "पासवर्ड सेव करें"
+    override val viewAll = "सभी देखें"
+    override val clearSearchDesc = "सर्च हटाएं"
+    override val settingsFilterAll = "ऑल"
+    override val settingsFilterStore = "स्टोर"
+    override val settingsFilterApp = "अकाउंट"
+    override val settingsGroupStore = "स्टोर और मेन्यू"
+    override val settingsGroupAccount = "अकाउंट और सिस्टम"
+    override val upiConfiguredStatus = "यूपीआई तैयार"
+    override val upiNotConfiguredStatus = "यूपीआई आईडी या क्यूआर जोड़ें"
 }

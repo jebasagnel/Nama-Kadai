@@ -36,6 +36,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.Home
 import androidx.compose.material.icons.rounded.Lock
 import androidx.compose.material.icons.rounded.Menu
@@ -126,6 +127,7 @@ import com.example.ui.auth.AuthScreen
 import com.example.ui.auth.ReturningAuthAccount
 import com.example.ui.auth.signOut
 import com.example.ui.components.ErrorStateView
+import com.example.ui.components.FloatingPillBottomBar
 import com.example.ui.components.OfflineBanner
 import com.example.ui.components.PasscodeTextField
 import com.example.ui.components.SkeletonLoadingCards
@@ -973,6 +975,7 @@ private fun AdaptiveMainShell(
         val width = maxWidth
 
         val scaffoldContent: @Composable (showMenuButton: Boolean) -> Unit = { showMenuButton ->
+            val showCompactBottomBar = showMenuButton && !(currentTab == TopTab.ORDERS && selectedOrderId != null)
             Scaffold(
                 containerColor = KolamWhite,
                 snackbarHost = { SnackbarHost(hostState = snackbarHostState) },
@@ -1005,6 +1008,29 @@ private fun AdaptiveMainShell(
                             navigationIconContentColor = FilterCoffee
                         )
                     )
+                },
+                bottomBar = {
+                    if (showCompactBottomBar) {
+                        FloatingPillBottomBar(
+                            isHomeSelected = currentTab == TopTab.HOME,
+                            isOrdersSelected = currentTab == TopTab.ORDERS,
+                            isSalesSelected = currentTab == TopTab.SALES,
+                            isSettingsSelected = currentTab == TopTab.SETTINGS,
+                            activeOrdersCount = snapshot.activeOrders.size,
+                            strings = strings,
+                            onSelectHome = { onSelectTab(TopTab.HOME) },
+                            onSelectOrders = {
+                                if (currentTab == TopTab.ORDERS) {
+                                    onSelectOrder(null)
+                                } else {
+                                    onSelectTab(TopTab.ORDERS)
+                                }
+                            },
+                            onOpenNewOrder = onOpenNewOrder,
+                            onSelectSales = { onSelectTab(TopTab.SALES) },
+                            onSelectSettings = { onSelectTab(TopTab.SETTINGS) }
+                        )
+                    }
                 }
             ) { innerPadding ->
                 Column(
@@ -1105,7 +1131,25 @@ private fun AdaptiveMainShell(
                                 .size(44.dp)
                                 .clip(CircleShape)
                         )
-                        Spacer(Modifier.height(16.dp))
+                        Spacer(Modifier.height(14.dp))
+                        Surface(
+                            onClick = onOpenNewOrder,
+                            shape = CircleShape,
+                            color = Turmeric,
+                            shadowElevation = 2.dp,
+                            modifier = Modifier
+                                .size(48.dp)
+                                .testTag("rail_new_order")
+                        ) {
+                            Box(contentAlignment = Alignment.Center) {
+                                Icon(
+                                    imageVector = Icons.Rounded.Add,
+                                    contentDescription = strings.newOrder,
+                                    tint = FilterCoffee
+                                )
+                            }
+                        }
+                        Spacer(Modifier.height(12.dp))
                         RailItem(
                             selected = currentTab == TopTab.HOME,
                             icon = Icons.Rounded.Home,

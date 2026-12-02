@@ -163,10 +163,12 @@ fun SalesScreen(
                                 isCustomRange = false
                                 selectedDate = todayBizDate
                             },
+                            shape = CircleShape,
                             label = { Text(strings.todayLabel) },
                             colors = FilterChipDefaults.filterChipColors(
-                                selectedContainerColor = BananaLeafSoft,
-                                selectedLabelColor = BananaLeaf
+                                selectedContainerColor = BananaLeaf,
+                                selectedLabelColor = Color.White,
+                                containerColor = SurfaceWhite
                             ),
                             modifier = Modifier.testTag("sales_chip_today")
                         )
@@ -176,10 +178,12 @@ fun SalesScreen(
                                 isCustomRange = false
                                 selectedDate = yesterdayBizDate
                             },
+                            shape = CircleShape,
                             label = { Text(strings.yesterdayLabel) },
                             colors = FilterChipDefaults.filterChipColors(
-                                selectedContainerColor = BananaLeafSoft,
-                                selectedLabelColor = BananaLeaf
+                                selectedContainerColor = BananaLeaf,
+                                selectedLabelColor = Color.White,
+                                containerColor = SurfaceWhite
                             ),
                             modifier = Modifier.testTag("sales_chip_yesterday")
                         )
@@ -191,6 +195,7 @@ fun SalesScreen(
                                     selectedDate = it
                                 }
                             },
+                            shape = CircleShape,
                             leadingIcon = { Icon(AppIcons.CalendarMonth, contentDescription = null, modifier = Modifier.size(18.dp)) },
                             label = {
                                 Text(
@@ -202,19 +207,22 @@ fun SalesScreen(
                                 )
                             },
                             colors = FilterChipDefaults.filterChipColors(
-                                selectedContainerColor = BananaLeafSoft,
-                                selectedLabelColor = BananaLeaf
+                                selectedContainerColor = BananaLeaf,
+                                selectedLabelColor = Color.White,
+                                containerColor = SurfaceWhite
                             ),
                             modifier = Modifier.testTag("sales_chip_pick_date")
                         )
                         FilterChip(
                             selected = isCustomRange,
                             onClick = { isCustomRange = true },
+                            shape = CircleShape,
                             leadingIcon = { Icon(Icons.Rounded.DateRange, contentDescription = null, modifier = Modifier.size(18.dp)) },
                             label = { Text(strings.customRangeLabel) },
                             colors = FilterChipDefaults.filterChipColors(
-                                selectedContainerColor = BananaLeafSoft,
-                                selectedLabelColor = BananaLeaf
+                                selectedContainerColor = BananaLeaf,
+                                selectedLabelColor = Color.White,
+                                containerColor = SurfaceWhite
                             ),
                             modifier = Modifier.testTag("sales_chip_custom_range")
                         )
@@ -443,7 +451,7 @@ private fun SalesKpiCard(
     modifier: Modifier = Modifier
 ) {
     Surface(
-        shape = MaterialTheme.shapes.medium,
+        shape = MaterialTheme.shapes.large,
         color = SurfaceWhite,
         border = BorderStroke(1.dp, Steel),
         modifier = modifier

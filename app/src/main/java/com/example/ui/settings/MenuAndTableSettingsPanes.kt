@@ -14,10 +14,10 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.Edit
-import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -27,8 +27,6 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
-import androidx.compose.material3.Tab
-import androidx.compose.material3.TabRow
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -50,7 +48,10 @@ import com.example.ui.MainViewModel
 import com.example.ui.RestaurantSnapshot
 import com.example.ui.components.ItemEditorDialog
 import com.example.ui.components.ItemThumbnail
+import com.example.ui.components.KadaiPillSearchBar
+import com.example.ui.components.KadaiSegmentedTabs
 import com.example.ui.components.QuantityStepper
+import com.example.ui.components.SegmentedTabOption
 import com.example.ui.theme.AppIcons
 import com.example.ui.theme.BananaLeaf
 import com.example.ui.theme.Chilli
@@ -75,11 +76,20 @@ internal fun MenuSettingsPane(
     var showItemDialog by remember { mutableStateOf(false) }
     var editingItem by remember { mutableStateOf<MenuItem?>(null) }
 
+    val menuTabOptions = remember(strings) {
+        listOf(
+            SegmentedTabOption(strings.itemsTab, "menu_tab_items"),
+            SegmentedTabOption(strings.categoriesTab, "menu_tab_categories")
+        )
+    }
+
     Column(modifier = Modifier.fillMaxSize()) {
-        TabRow(selectedTabIndex = tabIndex, containerColor = SurfaceWhite, contentColor = BananaLeaf) {
-            Tab(selected = tabIndex == 0, onClick = { tabIndex = 0 }, text = { Text(strings.itemsTab) })
-            Tab(selected = tabIndex == 1, onClick = { tabIndex = 1 }, text = { Text(strings.categoriesTab) })
-        }
+        KadaiSegmentedTabs(
+            options = menuTabOptions,
+            selectedIndex = tabIndex,
+            onSelect = { tabIndex = it },
+            modifier = Modifier.padding(start = 16.dp, top = 12.dp, end = 16.dp)
+        )
 
         if (tabIndex == 0) {
             Column(
@@ -93,12 +103,11 @@ internal fun MenuSettingsPane(
                     verticalAlignment = Alignment.CenterVertically,
                     modifier = Modifier.fillMaxWidth()
                 ) {
-                    OutlinedTextField(
-                        value = searchQuery,
-                        onValueChange = { searchQuery = it },
-                        placeholder = { Text(strings.searchMenuHint) },
-                        leadingIcon = { Icon(Icons.Rounded.Search, contentDescription = null) },
-                        singleLine = true,
+                    KadaiPillSearchBar(
+                        query = searchQuery,
+                        onQueryChange = { searchQuery = it },
+                        placeholder = strings.searchMenuHint,
+                        clearDescription = strings.clearSearchDesc,
                         modifier = Modifier.weight(1f)
                     )
                     Button(
@@ -106,6 +115,7 @@ internal fun MenuSettingsPane(
                             editingItem = null
                             showItemDialog = true
                         },
+                        shape = CircleShape,
                         colors = ButtonDefaults.buttonColors(containerColor = BananaLeaf),
                         modifier = Modifier.height(52.dp)
                     ) {
@@ -371,47 +381,60 @@ internal fun TablesSettingsPane(
             .padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
-        OutlinedTextField(
-            value = nameInput,
-            onValueChange = { if (it.length <= 20) nameInput = it; errorMsg = null },
-            label = { Text(strings.tableNameLabel) },
-            singleLine = true,
+        Surface(
+            shape = MaterialTheme.shapes.large,
+            color = SurfaceWhite,
+            border = BorderStroke(1.dp, Steel),
             modifier = Modifier.fillMaxWidth()
-        )
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.SpaceBetween
         ) {
-            Text(strings.seatsLabel, style = MaterialTheme.typography.titleMedium)
-            QuantityStepper(
-                quantity = seatsInput,
-                onDecrement = { if (seatsInput > 1) seatsInput -= 1 },
-                onIncrement = { if (seatsInput < 20) seatsInput += 1 },
-                canDecrement = seatsInput > 1,
-                canIncrement = seatsInput < 20
-            )
-        }
-        if (errorMsg != null) Text(errorMsg.orEmpty(), color = Chilli)
-        Button(
-            onClick = {
-                val trimmed = nameInput.trim()
-                when {
-                    trimmed.isEmpty() -> errorMsg = strings.errTableName
-                    snapshot.tables.any { it.name.equals(trimmed, ignoreCase = true) } ->
-                        errorMsg = strings.errTableDuplicate
-                    else -> viewModel.saveTable(null, trimmed, seatsInput.toLong()) { res ->
-                        res.onSuccess { nameInput = "" }
-                        res.onFailure { errorMsg = it.localizedMessage }
-                    }
+            Column(
+                modifier = Modifier.padding(14.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                OutlinedTextField(
+                    value = nameInput,
+                    onValueChange = { if (it.length <= 20) nameInput = it; errorMsg = null },
+                    label = { Text(strings.tableNameLabel) },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth()
+                )
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
+                    Text(strings.seatsLabel, style = MaterialTheme.typography.titleMedium)
+                    QuantityStepper(
+                        quantity = seatsInput,
+                        onDecrement = { if (seatsInput > 1) seatsInput -= 1 },
+                        onIncrement = { if (seatsInput < 20) seatsInput += 1 },
+                        canDecrement = seatsInput > 1,
+                        canIncrement = seatsInput < 20
+                    )
                 }
-            },
-            colors = ButtonDefaults.buttonColors(containerColor = BananaLeaf),
-            modifier = Modifier
-                .fillMaxWidth()
-                .height(50.dp)
-        ) {
-            Text(strings.addTable)
+                if (errorMsg != null) Text(errorMsg.orEmpty(), color = Chilli)
+                Button(
+                    onClick = {
+                        val trimmed = nameInput.trim()
+                        when {
+                            trimmed.isEmpty() -> errorMsg = strings.errTableName
+                            snapshot.tables.any { it.name.equals(trimmed, ignoreCase = true) } ->
+                                errorMsg = strings.errTableDuplicate
+                            else -> viewModel.saveTable(null, trimmed, seatsInput.toLong()) { res ->
+                                res.onSuccess { nameInput = "" }
+                                res.onFailure { errorMsg = it.localizedMessage }
+                            }
+                        }
+                    },
+                    shape = CircleShape,
+                    colors = ButtonDefaults.buttonColors(containerColor = BananaLeaf),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(50.dp)
+                ) {
+                    Text(strings.addTable)
+                }
+            }
         }
 
         val tableUsageById = remember(snapshot.orders, snapshot.tables) {
