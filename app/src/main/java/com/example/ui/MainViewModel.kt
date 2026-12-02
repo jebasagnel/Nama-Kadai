@@ -18,7 +18,9 @@ import com.example.data.model.RestaurantOrder
 import com.example.data.model.RestaurantProfile
 import com.example.data.repository.RestaurantRepository
 import com.example.data.repository.SeatConflictException
-import com.example.util.BackgroundLockGuard
+import com.example.security.AppSettingsSessionManager
+import com.example.security.PinSecurity
+import com.example.security.SettingsSessionManager
 import com.example.util.BusinessDayUtils
 import com.example.util.ConnectivityObserver
 import com.google.firebase.Timestamp
@@ -99,16 +101,13 @@ data class RestaurantSnapshot(
 class MainViewModel(
     private val repository: RestaurantRepository,
     connectivityObserver: ConnectivityObserver,
-    private val currentUserId: String
+    private val currentUserId: String,
+    private val settingsSessionManager: SettingsSessionManager = AppSettingsSessionManager
 ) : ViewModel() {
 
     private val _retryTrigger = MutableStateFlow(0)
-    private val _isSettingsUnlocked = MutableStateFlow(false)
+    private val _isSettingsUnlocked = MutableStateFlow(settingsSessionManager.isAuthorized(currentUserId))
     val isSettingsUnlocked: StateFlow<Boolean> = _isSettingsUnlocked.asStateFlow()
-
-    private val _isAppLocked = MutableStateFlow(false)
-    val isAppLocked: StateFlow<Boolean> = _isAppLocked.asStateFlow()
-    private var appLockInitialized = false
 
     private val _localLanguageOverride = MutableStateFlow<AppLanguage?>(null)
     val localLanguageOverride: StateFlow<AppLanguage?> = _localLanguageOverride.asStateFlow()
@@ -168,37 +167,48 @@ class MainViewModel(
         _retryTrigger.value += 1
     }
 
+    fun unlockSettings() {
+        settingsSessionManager.grant(currentUserId)
+        _isSettingsUnlocked.value = settingsSessionManager.isAuthorized(currentUserId)
+    }
+
     fun lockSettings() {
+        settingsSessionManager.invalidate()
         _isSettingsUnlocked.value = false
     }
 
-    fun unlockSettings() {
-        _isSettingsUnlocked.value = true
+    fun refreshSettingsAuthState(): Boolean {
+        val authorized = settingsSessionManager.isAuthorized(currentUserId)
+        if (_isSettingsUnlocked.value != authorized) {
+            _isSettingsUnlocked.value = authorized
+        }
+        return authorized
     }
 
-    fun initializeAppLockIfNeeded(profile: RestaurantProfile?) {
-        if (!appLockInitialized && profile != null) {
-            appLockInitialized = true
-            if (profile.effectiveAppLockEnabled && profile.setupCompleted) {
-                _isAppLocked.value = true
+    fun remainingSettingsAuthMillis(): Long =
+        settingsSessionManager.remainingMillis(currentUserId)
+
+    fun verifySettingsPin(pin: String, storedHash: String): Boolean {
+        val matches = PinSecurity.verifyPin(pin, storedHash)
+        if (matches && PinSecurity.needsUpgrade(storedHash)) {
+            val upgradedHash = PinSecurity.hashPin(pin)
+            viewModelScope.launch {
+                repository.patchProfile(mapOf("settingsPinHash" to upgradedHash))
             }
         }
+        return matches
     }
 
-    fun onAppBackgrounded() {
-        if (BackgroundLockGuard.suppressNextStopLock) {
-            BackgroundLockGuard.suppressNextStopLock = false
-            return
-        }
+    fun onUserLoggedOut() {
+        settingsSessionManager.invalidate()
         _isSettingsUnlocked.value = false
-        val profile = (uiState.value as? AppUiState.Success)?.data?.profile
-        if (profile?.effectiveAppLockEnabled == true && profile.setupCompleted) {
-            _isAppLocked.value = true
-        }
+        _localLanguageOverride.value = null
+        _seatConflictOrder.value = null
     }
 
-    fun unlockApp() {
-        _isAppLocked.value = false
+    override fun onCleared() {
+        settingsSessionManager.invalidate()
+        super.onCleared()
     }
 
     fun setLocalLanguage(language: AppLanguage) {
@@ -245,8 +255,7 @@ class MainViewModel(
                 settingsPinHash = settingsPinHash.ifBlank { existing?.settingsPinHash.orEmpty() },
                 upiQrBase64 = existing?.upiQrBase64.orEmpty(),
                 upiId = upiId,
-                biometricEnabled = existing?.biometricEnabled ?: true,
-                appLockEnabled = existing?.appLockEnabled ?: true
+                biometricEnabled = existing?.biometricEnabled ?: true
             )
             onResult(result)
         }
@@ -273,19 +282,10 @@ class MainViewModel(
 
     fun updateSecurityPreferences(
         biometricEnabled: Boolean,
-        appLockEnabled: Boolean,
         onResult: (Result<Unit>) -> Unit
     ) {
         viewModelScope.launch {
-            onResult(
-                repository.patchProfile(
-                    mapOf(
-                        "biometricEnabled" to biometricEnabled,
-                        "appLockEnabled" to appLockEnabled,
-                        "appLockConfigured" to true
-                    )
-                )
-            )
+            onResult(repository.patchProfile(mapOf("biometricEnabled" to biometricEnabled)))
         }
     }
 
@@ -530,7 +530,11 @@ class MainViewModel(
 
     fun deleteAllData(onResult: (Result<Unit>) -> Unit) {
         viewModelScope.launch {
-            onResult(repository.deleteAllAccountData())
+            val res = repository.deleteAllAccountData()
+            if (res.isSuccess) {
+                onUserLoggedOut()
+            }
+            onResult(res)
         }
     }
 
@@ -547,9 +551,6 @@ class MainViewModel(
         val normEnd = if (startDate <= endDate) endDate else startDate
         val isSingleDay = normStart == normEnd
 
-        val completed = orders.filter { it.statusEnum == OrderStatus.COMPLETED }
-        val rangeOrders = completed.filter { it.businessDate in normStart..normEnd }
-
         val chartDates = if (isSingleDay) {
             BusinessDayUtils.lastNDatesEndingAt(normEnd, 7)
         } else {
@@ -558,45 +559,84 @@ class MainViewModel(
         val spanDays = if (isSingleDay) 1 else BusinessDayUtils.daysCountInclusive(normStart, normEnd)
         val prevEnd = BusinessDayUtils.shiftBusinessDate(normStart, -1)
         val prevStart = BusinessDayUtils.shiftBusinessDate(normStart, -spanDays)
-        val prevOrders = completed.filter { it.businessDate in prevStart..prevEnd }
 
-        val totalSales = rangeOrders.sumOf { it.totalPaise }
-        val prevSales = prevOrders.sumOf { it.totalPaise }
-        val count = rangeOrders.size
-        val prevCount = prevOrders.size
-        val guests = rangeOrders.filter { it.typeEnum == OrderType.DINE_IN }.sumOf { it.peopleCount.toInt() }
-        val prevGuests = prevOrders.filter { it.typeEnum == OrderType.DINE_IN }.sumOf { it.peopleCount.toInt() }
+        var totalSales = 0L
+        var prevSales = 0L
+        var count = 0
+        var prevCount = 0
+        var guests = 0
+        var prevGuests = 0
+        var cashSales = 0L
+        var cashCount = 0
+        var upiSales = 0L
+        var upiCount = 0
+        var dineInSales = 0L
+        var dineInCount = 0
+        var takeawaySales = 0L
+        var takeawayCount = 0
+
+        val daySalesMap = HashMap<String, Long>()
+        val dayCountMap = HashMap<String, Int>()
+        val catMap = linkedMapOf<String, Pair<Int, Long>>()
+        val itemMap = linkedMapOf<String, Pair<Int, Long>>()
+
+        for (ord in orders) {
+            if (ord.statusEnum != OrderStatus.COMPLETED) continue
+            val bizDate = ord.businessDate
+            daySalesMap[bizDate] = (daySalesMap[bizDate] ?: 0L) + ord.totalPaise
+            dayCountMap[bizDate] = (dayCountMap[bizDate] ?: 0) + 1
+
+            if (bizDate in normStart..normEnd) {
+                totalSales += ord.totalPaise
+                count += 1
+                if (ord.typeEnum == OrderType.DINE_IN) {
+                    guests += ord.peopleCount.toInt()
+                    dineInSales += ord.totalPaise
+                    dineInCount += 1
+                } else {
+                    takeawaySales += ord.totalPaise
+                    takeawayCount += 1
+                }
+                when (ord.paymentEnum) {
+                    PaymentMethod.CASH -> {
+                        cashSales += ord.totalPaise
+                        cashCount += 1
+                    }
+                    PaymentMethod.UPI -> {
+                        upiSales += ord.totalPaise
+                        upiCount += 1
+                    }
+                    PaymentMethod.NONE -> Unit
+                }
+                for (line in ord.lines) {
+                    val qty = line.quantity.toInt()
+                    val catKey = line.categoryName.ifBlank { "Other" }
+                    val prevCat = catMap[catKey]
+                    catMap[catKey] = ((prevCat?.first ?: 0) + qty) to ((prevCat?.second ?: 0L) + line.lineTotalPaise)
+
+                    val itemKey = line.itemName
+                    val prevItem = itemMap[itemKey]
+                    itemMap[itemKey] = ((prevItem?.first ?: 0) + qty) to ((prevItem?.second ?: 0L) + line.lineTotalPaise)
+                }
+            } else if (bizDate in prevStart..prevEnd) {
+                prevSales += ord.totalPaise
+                prevCount += 1
+                if (ord.typeEnum == OrderType.DINE_IN) {
+                    prevGuests += ord.peopleCount.toInt()
+                }
+            }
+        }
+
         val avgBill = if (count > 0) totalSales / count else 0L
         val prevAvgBill = if (prevCount > 0) prevSales / prevCount else 0L
 
-        val cashOrders = rangeOrders.filter { it.paymentEnum == PaymentMethod.CASH }
-        val upiOrders = rangeOrders.filter { it.paymentEnum == PaymentMethod.UPI }
-        val dineInOrders = rangeOrders.filter { it.typeEnum == OrderType.DINE_IN }
-        val takeawayOrders = rangeOrders.filter { it.typeEnum == OrderType.TAKEAWAY }
-
-        val byDate = completed.groupBy { it.businessDate }
         val chartBars = chartDates.map { d ->
-            val list = byDate[d].orEmpty()
             DayBarStat(
                 businessDate = d,
                 label = BusinessDayUtils.formatShortDayLabel(d),
-                totalSalesPaise = list.sumOf { it.totalPaise },
-                ordersCount = list.size
+                totalSalesPaise = daySalesMap[d] ?: 0L,
+                ordersCount = dayCountMap[d] ?: 0
             )
-        }
-
-        val catMap = linkedMapOf<String, Pair<Int, Long>>()
-        val itemMap = linkedMapOf<String, Pair<Int, Long>>()
-        for (ord in rangeOrders) {
-            for (line in ord.lines) {
-                val catKey = line.categoryName.ifBlank { "Other" }
-                val prevCat = catMap[catKey] ?: (0 to 0L)
-                catMap[catKey] = (prevCat.first + line.quantity.toInt()) to (prevCat.second + line.lineTotalPaise)
-
-                val itemKey = line.itemName
-                val prevItem = itemMap[itemKey] ?: (0 to 0L)
-                itemMap[itemKey] = (prevItem.first + line.quantity.toInt()) to (prevItem.second + line.lineTotalPaise)
-            }
         }
 
         val categoryStats = catMap.entries
@@ -616,14 +656,14 @@ class MainViewModel(
             previousGuestsServed = prevGuests,
             averageBillPaise = avgBill,
             previousAverageBillPaise = prevAvgBill,
-            cashSalesPaise = cashOrders.sumOf { it.totalPaise },
-            cashOrdersCount = cashOrders.size,
-            upiSalesPaise = upiOrders.sumOf { it.totalPaise },
-            upiOrdersCount = upiOrders.size,
-            dineInSalesPaise = dineInOrders.sumOf { it.totalPaise },
-            dineInOrdersCount = dineInOrders.size,
-            takeawaySalesPaise = takeawayOrders.sumOf { it.totalPaise },
-            takeawayOrdersCount = takeawayOrders.size,
+            cashSalesPaise = cashSales,
+            cashOrdersCount = cashCount,
+            upiSalesPaise = upiSales,
+            upiOrdersCount = upiCount,
+            dineInSalesPaise = dineInSales,
+            dineInOrdersCount = dineInCount,
+            takeawaySalesPaise = takeawaySales,
+            takeawayOrdersCount = takeawayCount,
             last7Days = chartBars,
             categorySales = categoryStats,
             itemSales = itemStats

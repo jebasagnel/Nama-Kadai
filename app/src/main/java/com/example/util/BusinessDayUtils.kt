@@ -1,9 +1,6 @@
 package com.example.util
 
 import com.example.data.model.RestaurantProfile
-import java.security.MessageDigest
-import java.text.DecimalFormat
-import java.text.DecimalFormatSymbols
 import java.text.SimpleDateFormat
 import java.util.Calendar
 import java.util.Date
@@ -166,8 +163,5 @@ object BusinessDayUtils {
         return if (rem == 0L) rupees.toString() else String.format(Locale.US, "%d.%02d", rupees, rem)
     }
 
-    fun hashPin(pin: String): String {
-        val digest = MessageDigest.getInstance("SHA-256").digest(pin.toByteArray(Charsets.UTF_8))
-        return digest.joinToString("") { "%02x".format(it) }
-    }
+    fun hashPin(pin: String): String = com.example.security.PinSecurity.hashPin(pin)
 }

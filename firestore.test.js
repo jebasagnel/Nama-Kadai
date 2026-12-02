@@ -107,7 +107,6 @@ test("Authenticated owner profile CRUD and cross-user isolation", async () => {
       restaurantName: "Adyar Coffee",
       upiId: "adyar@okaxis",
       biometricEnabled: true,
-      appLockEnabled: true,
       updatedAt: new Date(Date.now() - 1000),
     })
   );

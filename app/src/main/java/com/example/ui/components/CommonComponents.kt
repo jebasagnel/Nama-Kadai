@@ -53,6 +53,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
@@ -83,7 +84,6 @@ import com.example.data.model.RestaurantOrder
 import com.example.i18n.UiStrings
 import com.example.ui.theme.BananaLeaf
 import com.example.ui.theme.BananaLeafSoft
-import com.example.util.BackgroundLockGuard
 import com.example.ui.theme.Chilli
 import com.example.ui.theme.ChilliSoft
 import com.example.ui.theme.FilterCoffee
@@ -502,10 +502,17 @@ fun ItemThumbnail(
     size: Dp = 56.dp,
     modifier: Modifier = Modifier
 ) {
-    val bitmap = remember(photoBase64) { ImageUtils.decodeCachedBitmap(photoBase64) }
+    val cachedBitmap = remember(photoBase64) { ImageUtils.getCachedBitmapIfPresent(photoBase64) }
+    val bitmap by produceState(initialValue = cachedBitmap, key1 = photoBase64) {
+        value = if (photoBase64.isBlank()) {
+            null
+        } else {
+            ImageUtils.getCachedBitmapIfPresent(photoBase64) ?: ImageUtils.decodeCachedBitmapAsync(photoBase64)
+        }
+    }
     if (bitmap != null) {
         Image(
-            bitmap = bitmap.asImageBitmap(),
+            bitmap = bitmap!!.asImageBitmap(),
             contentDescription = name,
             contentScale = ContentScale.Crop,
             modifier = modifier
@@ -763,7 +770,6 @@ fun ItemEditorDialog(
                     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                         OutlinedButton(
                             onClick = {
-                                BackgroundLockGuard.suppressNextStopLock = true
                                 photoPickerLauncher.launch(
                                     PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)
                                 )

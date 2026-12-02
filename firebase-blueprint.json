@@ -14,11 +14,10 @@
         "pendingBusinessDayEndMinutes": { "type": "integer", "description": "Next-day business day end time" },
         "pendingBusinessDayEffectiveDate": { "type": "string", "description": "YYYY-MM-DD when pending end time applies" },
         "setupCompleted": { "type": "boolean" },
-        "settingsPinHash": { "type": "string", "description": "SHA-256 hash of settings passcode" },
+        "settingsPinHash": { "type": "string", "description": "Salted PBKDF2-HMAC-SHA256 hash of settings passcode" },
         "upiQrBase64": { "type": "string", "description": "Compressed UPI QR image in Base64" },
         "upiId": { "type": "string", "description": "Merchant UPI VPA for dynamic amount QR codes" },
-        "biometricEnabled": { "type": "boolean", "description": "Whether fingerprint unlock is enabled" },
-        "appLockEnabled": { "type": "boolean", "description": "Whether app lock is active on launch" },
+        "biometricEnabled": { "type": "boolean", "description": "Whether fingerprint unlock for Settings is enabled" },
         "createdAt": { "type": "string", "format": "date-time" },
         "updatedAt": { "type": "string", "format": "date-time" }
       },

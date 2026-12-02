@@ -65,6 +65,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import com.example.data.model.AppLanguage
 import com.example.i18n.AppStrings
+import com.example.security.PinSecurity
 import com.example.ui.MainViewModel
 import com.example.ui.RestaurantSnapshot
 import com.example.ui.components.ItemEditorDialog
@@ -698,13 +699,13 @@ fun GuidedSetupScreen(
                                         !Regex("^[6-9][0-9]{9}$").matches(trimmedMob) -> stepError = strings.errMobileNumber
                                         trimmedUpi.isNotEmpty() && !QrCodeUtils.isValidUpiId(trimmedUpi) ->
                                             stepError = strings.errUpiIdInvalid
-                                        needsPin && (passcode != pinTrimmed || pinTrimmed.length !in 4..20) ->
+                                        needsPin && !PinSecurity.isValidPinFormat(passcode) ->
                                             stepError = strings.errPasscodeRule
                                         needsPin && passcode != confirmPasscode ->
                                             stepError = strings.errPasscodeMismatch
                                         else -> {
                                             isSaving = true
-                                            val hash = if (pinTrimmed.isNotEmpty()) BusinessDayUtils.hashPin(pinTrimmed) else ""
+                                            val hash = if (pinTrimmed.isNotEmpty()) PinSecurity.hashPin(pinTrimmed) else ""
                                             viewModel.saveAccountAndSetupProfile(
                                                 existing = profile,
                                                 ownerName = trimmedOwner,

@@ -6,9 +6,11 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -23,10 +25,16 @@ import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -38,11 +46,11 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.example.R
-import com.example.data.model.OrderStatus
 import com.example.data.model.OrderType
 import com.example.i18n.UiStrings
 import com.example.ui.RestaurantSnapshot
 import com.example.ui.components.OrderSummaryCard
+import com.example.ui.theme.AppIcons
 import com.example.ui.theme.BananaLeaf
 import com.example.ui.theme.FilterCoffee
 import com.example.ui.theme.FilterCoffeeMuted
@@ -60,12 +68,33 @@ fun HomeScreen(
     onOpenOrdersTab: (completedTab: Boolean) -> Unit,
     onOpenOrderDetail: (String) -> Unit
 ) {
-    val todayBizDate = BusinessDayUtils.currentBusinessDate(snapshot.profile)
-    val completedToday = snapshot.completedOrders.filter { it.businessDate == todayBizDate }
-    val salesTodayPaise = completedToday.sumOf { it.totalPaise }
-    val activeOrders = snapshot.activeOrders
+    val todayBizDate = remember(snapshot.profile) {
+        BusinessDayUtils.currentBusinessDate(snapshot.profile)
+    }
+    val completedToday = remember(snapshot.orders, todayBizDate) {
+        snapshot.completedOrders.filter { it.businessDate == todayBizDate }
+    }
+    val salesTodayPaise = remember(completedToday) {
+        completedToday.sumOf { it.totalPaise }
+    }
+    val activeOrders = remember(snapshot.orders) { snapshot.activeOrders }
     val freeSeats = snapshot.freeSeats
     val totalSeats = snapshot.totalSeats
+    val tableOrderLabels = remember(activeOrders) {
+        activeOrders
+            .asSequence()
+            .filter { it.typeEnum == OrderType.DINE_IN && it.tableId.isNotBlank() }
+            .map { it.tableId }
+            .distinct()
+            .associateWith { snapshot.activeOrderLabelsForTable(it) }
+    }
+
+    var hideSalesToday by rememberSaveable { mutableStateOf(false) }
+    val salesValueDisplay = if (hideSalesToday) {
+        strings.salesHiddenMask
+    } else {
+        BusinessDayUtils.formatRupees(salesTodayPaise)
+    }
 
     BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
         val isWide = maxWidth >= 600.dp
@@ -75,38 +104,50 @@ fun HomeScreen(
             contentPadding = PaddingValues(16.dp),
             verticalArrangement = Arrangement.spacedBy(16.dp)
         ) {
-            item {
+            item(contentType = "kpi_grid") {
                 if (isWide) {
                     Row(
                         horizontalArrangement = Arrangement.spacedBy(12.dp),
-                        modifier = Modifier.fillMaxWidth()
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(IntrinsicSize.Max)
                     ) {
-                        KpiCard(
+                        SalesKpiCard(
                             label = strings.kpiSalesToday,
-                            value = BusinessDayUtils.formatRupees(salesTodayPaise),
+                            value = salesValueDisplay,
+                            isHidden = hideSalesToday,
+                            toggleDescription = if (hideSalesToday) strings.showSalesDesc else strings.hideSalesDesc,
+                            onToggleVisibility = { hideSalesToday = !hideSalesToday },
                             onClick = onOpenSales,
-                            modifier = Modifier.weight(1f),
-                            testTag = "kpi_sales_today"
+                            modifier = Modifier
+                                .weight(1f)
+                                .fillMaxHeight()
                         )
                         KpiCard(
                             label = strings.kpiOrdersCompleted,
                             value = completedToday.size.toString(),
                             onClick = { onOpenOrdersTab(true) },
-                            modifier = Modifier.weight(1f),
+                            modifier = Modifier
+                                .weight(1f)
+                                .fillMaxHeight(),
                             testTag = "kpi_orders_completed"
                         )
                         KpiCard(
                             label = strings.kpiActiveOrders,
                             value = activeOrders.size.toString(),
                             onClick = { onOpenOrdersTab(false) },
-                            modifier = Modifier.weight(1f),
+                            modifier = Modifier
+                                .weight(1f)
+                                .fillMaxHeight(),
                             testTag = "kpi_active_orders"
                         )
                         KpiCard(
                             label = strings.kpiSeatsFree,
                             value = strings.ofTotalSeats.format(freeSeats, totalSeats),
                             onClick = { onOpenOrdersTab(false) },
-                            modifier = Modifier.weight(1f),
+                            modifier = Modifier
+                                .weight(1f)
+                                .fillMaxHeight(),
                             testTag = "kpi_seats_free"
                         )
                     }
@@ -114,39 +155,53 @@ fun HomeScreen(
                     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                         Row(
                             horizontalArrangement = Arrangement.spacedBy(10.dp),
-                            modifier = Modifier.fillMaxWidth()
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(IntrinsicSize.Max)
                         ) {
-                            KpiCard(
+                            SalesKpiCard(
                                 label = strings.kpiSalesToday,
-                                value = BusinessDayUtils.formatRupees(salesTodayPaise),
+                                value = salesValueDisplay,
+                                isHidden = hideSalesToday,
+                                toggleDescription = if (hideSalesToday) strings.showSalesDesc else strings.hideSalesDesc,
+                                onToggleVisibility = { hideSalesToday = !hideSalesToday },
                                 onClick = onOpenSales,
-                                modifier = Modifier.weight(1f),
-                                testTag = "kpi_sales_today"
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .fillMaxHeight()
                             )
                             KpiCard(
                                 label = strings.kpiOrdersCompleted,
                                 value = completedToday.size.toString(),
                                 onClick = { onOpenOrdersTab(true) },
-                                modifier = Modifier.weight(1f),
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .fillMaxHeight(),
                                 testTag = "kpi_orders_completed"
                             )
                         }
                         Row(
                             horizontalArrangement = Arrangement.spacedBy(10.dp),
-                            modifier = Modifier.fillMaxWidth()
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(IntrinsicSize.Max)
                         ) {
                             KpiCard(
                                 label = strings.kpiActiveOrders,
                                 value = activeOrders.size.toString(),
                                 onClick = { onOpenOrdersTab(false) },
-                                modifier = Modifier.weight(1f),
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .fillMaxHeight(),
                                 testTag = "kpi_active_orders"
                             )
                             KpiCard(
                                 label = strings.kpiSeatsFree,
                                 value = strings.ofTotalSeats.format(freeSeats, totalSeats),
                                 onClick = { onOpenOrdersTab(false) },
-                                modifier = Modifier.weight(1f),
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .fillMaxHeight(),
                                 testTag = "kpi_seats_free"
                             )
                         }
@@ -154,7 +209,7 @@ fun HomeScreen(
                 }
             }
 
-            item {
+            item(contentType = "new_order_cta") {
                 Button(
                     onClick = onOpenNewOrder,
                     colors = ButtonDefaults.buttonColors(
@@ -181,7 +236,7 @@ fun HomeScreen(
                 }
             }
 
-            item {
+            item(contentType = "section_header") {
                 Text(
                     text = strings.activeOrdersTitle,
                     style = MaterialTheme.typography.titleLarge,
@@ -191,7 +246,7 @@ fun HomeScreen(
             }
 
             if (activeOrders.isEmpty()) {
-                item {
+                item(contentType = "empty_active") {
                     Surface(
                         shape = MaterialTheme.shapes.large,
                         color = SurfaceWhite,
@@ -222,9 +277,13 @@ fun HomeScreen(
                     }
                 }
             } else {
-                items(activeOrders, key = { it.id }) { order ->
+                items(
+                    items = activeOrders,
+                    key = { it.id },
+                    contentType = { "active_order" }
+                ) { order ->
                     val tableOrderNumber = if (order.typeEnum == OrderType.DINE_IN) {
-                        snapshot.activeOrderLabelsForTable(order.tableId)[order.id]
+                        tableOrderLabels[order.tableId]?.get(order.id)
                     } else {
                         null
                     }
@@ -236,6 +295,68 @@ fun HomeScreen(
                     )
                 }
             }
+        }
+    }
+}
+
+@Composable
+private fun SalesKpiCard(
+    label: String,
+    value: String,
+    isHidden: Boolean,
+    toggleDescription: String,
+    onToggleVisibility: () -> Unit,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    Surface(
+        shape = MaterialTheme.shapes.medium,
+        color = SurfaceWhite,
+        border = BorderStroke(1.dp, Steel),
+        modifier = modifier
+            .clickable(onClick = onClick)
+            .testTag("kpi_sales_today")
+    ) {
+        Column(
+            modifier = Modifier.padding(start = 14.dp, top = 6.dp, end = 6.dp, bottom = 14.dp),
+            verticalArrangement = Arrangement.spacedBy(2.dp)
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween
+            ) {
+                Text(
+                    text = label,
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = FilterCoffeeMuted,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f)
+                )
+                IconButton(
+                    onClick = onToggleVisibility,
+                    modifier = Modifier
+                        .size(48.dp)
+                        .testTag("home_sales_visibility_toggle")
+                ) {
+                    Icon(
+                        imageVector = if (isHidden) AppIcons.VisibilityOff else AppIcons.Visibility,
+                        contentDescription = toggleDescription,
+                        tint = FilterCoffeeMuted,
+                        modifier = Modifier.size(20.dp)
+                    )
+                }
+            }
+            Text(
+                text = value,
+                style = MaterialTheme.typography.headlineMedium.copy(fontFeatureSettings = "tnum"),
+                fontWeight = FontWeight.Bold,
+                color = BananaLeaf,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.padding(end = 8.dp)
+            )
         }
     }
 }

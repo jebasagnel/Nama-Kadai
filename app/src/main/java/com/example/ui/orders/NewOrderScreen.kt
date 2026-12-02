@@ -54,6 +54,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateMapOf
@@ -141,24 +142,27 @@ fun NewOrderScreen(
 
     BackHandler(onBack = handleBack)
 
-    val cartLines = remember(cartQuantities.toMap(), snapshot.items, snapshot.categories) {
-        val catNames = snapshot.categories.associate { it.id to it.name }
-        cartQuantities.entries
-            .filter { it.value > 0 }
-            .mapNotNull { (itemId, qty) ->
-                val item = snapshot.items.firstOrNull { it.id == itemId } ?: return@mapNotNull null
-                OrderLine(
-                    itemId = item.id,
-                    itemName = item.name,
-                    categoryId = item.categoryId,
-                    categoryName = catNames[item.categoryId].orEmpty(),
-                    unitPricePaise = item.pricePaise,
-                    quantity = qty.toLong()
-                )
-            }
+    val cartLines by remember(snapshot.items, snapshot.categories) {
+        derivedStateOf {
+            val catNames = snapshot.categories.associate { it.id to it.name }
+            val itemsById = snapshot.items.associateBy { it.id }
+            cartQuantities.entries
+                .filter { it.value > 0 }
+                .mapNotNull { (itemId, qty) ->
+                    val item = itemsById[itemId] ?: return@mapNotNull null
+                    OrderLine(
+                        itemId = item.id,
+                        itemName = item.name,
+                        categoryId = item.categoryId,
+                        categoryName = catNames[item.categoryId].orEmpty(),
+                        unitPricePaise = item.pricePaise,
+                        quantity = qty.toLong()
+                    )
+                }
+        }
     }
-    val cartTotalPaise = cartLines.sumOf { it.lineTotalPaise }
-    val cartItemCount = cartLines.sumOf { it.quantity.toInt() }
+    val cartTotalPaise by remember { derivedStateOf { cartLines.sumOf { it.lineTotalPaise } } }
+    val cartItemCount by remember { derivedStateOf { cartLines.sumOf { it.quantity.toInt() } } }
 
     Scaffold(
         containerColor = KolamWhite,
@@ -375,7 +379,7 @@ fun NewOrderScreen(
                                             verticalArrangement = Arrangement.spacedBy(12.dp),
                                             modifier = Modifier.fillMaxSize()
                                         ) {
-                                            items(snapshot.tables, key = { it.id }) { table ->
+                                            items(snapshot.tables, key = { it.id }, contentType = { "table_card" }) { table ->
                                                 val free = snapshot.freeSeatsForTable(table)
                                                 val total = table.totalSeats.toInt().coerceAtLeast(1)
                                                 val taken = (total - free).coerceIn(0, total)
@@ -627,7 +631,7 @@ fun NewOrderScreen(
                                     verticalArrangement = Arrangement.spacedBy(12.dp),
                                     modifier = Modifier.fillMaxSize()
                                 ) {
-                                    items(filteredItems, key = { it.id }) { item ->
+                                    items(filteredItems, key = { it.id }, contentType = { "menu_tile" }) { item ->
                                         val qty = cartQuantities[item.id] ?: 0
                                         MenuTile(
                                             item = item,
@@ -688,7 +692,7 @@ fun NewOrderScreen(
                                 contentPadding = PaddingValues(16.dp),
                                 verticalArrangement = Arrangement.spacedBy(10.dp)
                             ) {
-                                items(cartLines, key = { it.itemId }) { line ->
+                                items(cartLines, key = { it.itemId }, contentType = { "cart_line" }) { line ->
                                     Surface(
                                         shape = MaterialTheme.shapes.medium,
                                         color = SurfaceWhite,

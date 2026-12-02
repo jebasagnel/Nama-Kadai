@@ -1,21 +1,31 @@
 package com.example
 
-import android.content.Context
-import androidx.test.core.app.ApplicationProvider
+import com.example.data.model.AppLanguage
+import com.example.i18n.AppStrings
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
 import org.junit.Test
-import org.junit.runner.RunWith
-import org.robolectric.RobolectricTestRunner
-import org.robolectric.annotation.Config
 
-@RunWith(RobolectricTestRunner::class)
-@Config(sdk = [36])
+/**
+ * Pure JVM sanity tests for localized strings and app metadata invariants
+ * (runs offline without requiring external Android SDK sandbox jars).
+ */
 class ExampleRobolectricTest {
 
-  @Test
-  fun `read string from context`() {
-    val context = ApplicationProvider.getApplicationContext<Context>()
-    val appName = context.getString(R.string.app_name)
-    assertEquals("KadaiOrder", appName)
-  }
+    @Test
+    fun `app localization bundles provide 15-minute settings unlock prompts`() {
+        assertEquals("KadaiOrder", AppStrings.get(AppLanguage.ENGLISH).appTitle)
+        listOf(AppLanguage.ENGLISH, AppLanguage.TANGLISH, AppLanguage.HINGLISH).forEach { lang ->
+            val strings = AppStrings.get(lang)
+            assertFalse(strings.appTitle.isBlank())
+            assertTrue(
+                "Prompt for $lang should mention 15",
+                strings.unlockSettingsPrompt.contains("15")
+            )
+            assertFalse(strings.showSalesDesc.isBlank())
+            assertFalse(strings.hideSalesDesc.isBlank())
+            assertTrue(strings.salesHiddenMask.contains("₹"))
+        }
+    }
 }

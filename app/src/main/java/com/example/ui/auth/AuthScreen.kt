@@ -62,6 +62,8 @@ import androidx.credentials.exceptions.GetCredentialCancellationException
 import com.example.R
 import com.example.data.model.AppLanguage
 import com.example.i18n.AppStrings
+import com.example.security.AppSettingsSessionManager
+import com.example.security.AuthSessionCoordinator
 import com.example.ui.theme.BananaLeaf
 import com.example.ui.theme.BananaLeafSoft
 import com.example.ui.theme.Chilli
@@ -94,6 +96,10 @@ fun attemptAutoSignIn(
         onAuthSuccess()
         return
     }
+    if (AuthSessionCoordinator.shouldSkipAutoSignIn()) {
+        onUnauthenticated()
+        return
+    }
     val clientId = try {
         context.getString(R.string.default_web_client_id)
     } catch (_: Exception) {
@@ -114,6 +120,7 @@ fun attemptAutoSignIn(
             if (cred is CustomCredential && cred.type == TYPE_GOOGLE_ID_TOKEN_CREDENTIAL) {
                 val token = GoogleIdTokenCredential.createFrom(cred.data).idToken
                 Firebase.auth.signInWithCredential(GoogleAuthProvider.getCredential(token, null)).await()
+                AuthSessionCoordinator.onInteractiveSignInSucceeded()
                 onAuthSuccess()
             } else {
                 onUnauthenticated()
@@ -150,15 +157,16 @@ fun onGoogleSignInClicked(
             if (cred is CustomCredential && cred.type == TYPE_GOOGLE_ID_TOKEN_CREDENTIAL) {
                 val token = GoogleIdTokenCredential.createFrom(cred.data).idToken
                 Firebase.auth.signInWithCredential(GoogleAuthProvider.getCredential(token, null)).await()
+                AuthSessionCoordinator.onInteractiveSignInSucceeded()
                 onAuthSuccess()
             } else {
                 onAuthError("Unexpected credential type")
             }
         } catch (e: GetCredentialCancellationException) {
-            Log.w("Auth", "Google Sign-In flow cancelled or dismissed: ${e.message}", e)
+            Log.w("Auth", "Google Sign-In flow cancelled or dismissed")
             onAuthCancelled()
         } catch (e: Exception) {
-            Log.e("Auth", "Google Sign-In failed", e)
+            Log.e("Auth", "Google Sign-In failed: ${e.javaClass.simpleName}")
             onAuthError(e.localizedMessage ?: "Sign in failed")
         }
     }
@@ -169,13 +177,16 @@ fun signOut(
     scope: CoroutineScope,
     onSignOutComplete: () -> Unit = {}
 ) {
+    AppSettingsSessionManager.invalidate()
+    AuthSessionCoordinator.markExplicitLogout()
     scope.launch {
         withContext(NonCancellable) {
             try {
                 credentialManager.clearCredentialState(ClearCredentialStateRequest())
             } catch (e: Exception) {
-                Log.w("Auth", "Failed to clear credential state: ${e.message}")
+                Log.w("Auth", "Failed to clear credential state: ${e.javaClass.simpleName}")
             } finally {
+                AppSettingsSessionManager.invalidate()
                 Firebase.auth.signOut()
                 onSignOutComplete()
             }

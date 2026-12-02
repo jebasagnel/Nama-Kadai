@@ -66,13 +66,10 @@ data class RestaurantProfile(
     val upiQrBase64: String = "",
     val upiId: String = "",
     val biometricEnabled: Boolean = true,
-    val appLockEnabled: Boolean = true,
-    val appLockConfigured: Boolean = false,
     @ServerTimestamp val createdAt: Timestamp? = null,
     @ServerTimestamp val updatedAt: Timestamp? = null
 ) {
     val appLanguage: AppLanguage get() = AppLanguage.fromRaw(language)
-    val effectiveAppLockEnabled: Boolean get() = if (appLockConfigured) appLockEnabled else true
 }
 
 @Keep

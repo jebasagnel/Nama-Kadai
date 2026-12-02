@@ -162,8 +162,7 @@ class RestaurantRepository(
         settingsPinHash: String,
         upiQrBase64: String,
         upiId: String = "",
-        biometricEnabled: Boolean = true,
-        appLockEnabled: Boolean = true
+        biometricEnabled: Boolean = true
     ): Result<Unit> {
         var docPath = "users/unauthenticated"
         return try {
@@ -186,8 +185,6 @@ class RestaurantRepository(
                     "upiQrBase64" to upiQrBase64,
                     "upiId" to upiId.trim().take(100),
                     "biometricEnabled" to biometricEnabled,
-                    "appLockEnabled" to appLockEnabled,
-                    "appLockConfigured" to true,
                     "createdAt" to FieldValue.serverTimestamp(),
                     "updatedAt" to FieldValue.serverTimestamp()
                 )
@@ -206,8 +203,6 @@ class RestaurantRepository(
                     "upiQrBase64" to upiQrBase64,
                     "upiId" to upiId.trim().take(100),
                     "biometricEnabled" to biometricEnabled,
-                    "appLockEnabled" to appLockEnabled,
-                    "appLockConfigured" to true,
                     "updatedAt" to FieldValue.serverTimestamp()
                 )
                 ref.update(updates).await()

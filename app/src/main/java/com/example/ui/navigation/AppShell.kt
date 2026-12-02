@@ -106,10 +106,10 @@ import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
 import com.example.R
 import com.example.data.model.AppLanguage
-import com.example.data.model.RestaurantProfile
 import com.example.data.repository.RestaurantRepository
 import com.example.i18n.AppStrings
 import com.example.i18n.UiStrings
+import com.example.security.AppSettingsSessionManager
 import com.example.ui.AppUiState
 import com.example.ui.MainViewModel
 import com.example.ui.RestaurantSnapshot
@@ -117,7 +117,6 @@ import com.example.ui.auth.AuthScreen
 import com.example.ui.auth.signOut
 import com.example.ui.components.ErrorStateView
 import com.example.ui.components.OfflineBanner
-import com.example.ui.components.PasscodeTextField
 import com.example.ui.components.SkeletonLoadingCards
 import com.example.ui.home.HomeScreen
 import com.example.ui.orders.NewOrderScreen
@@ -136,9 +135,6 @@ import com.example.ui.theme.KolamWhite
 import com.example.ui.theme.Steel
 import com.example.ui.theme.SurfaceWhite
 import com.example.ui.theme.Turmeric
-import com.example.util.BackgroundLockGuard
-import com.example.util.BiometricHelper
-import com.example.util.BusinessDayUtils
 import com.example.util.ConnectivityObserver
 import com.google.firebase.Firebase
 import com.google.firebase.auth.FirebaseAuth
@@ -155,9 +151,7 @@ private const val ROUTE_NEW_ORDER = "new_order"
 private const val ROUTE_PAYMENT = "payment/{orderId}"
 
 @Composable
-fun KadaiOrderApp(
-    onRegisterBackgroundLock: (() -> Unit) -> Unit
-) {
+fun KadaiOrderApp() {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val credentialManager = remember(context) { CredentialManager.create(context) }
@@ -168,28 +162,17 @@ fun KadaiOrderApp(
 
     LaunchedEffect(Unit) {
         if (showSplash) {
-            delay(680L)
+            delay(220L)
             showSplash = false
-        }
-    }
-
-    val rootLifecycleOwner = LocalLifecycleOwner.current
-    DisposableEffect(rootLifecycleOwner) {
-        val observer = LifecycleEventObserver { _, event ->
-            if (event == Lifecycle.Event.ON_RESUME) {
-                BackgroundLockGuard.suppressNextStopLock = false
-            }
-        }
-        rootLifecycleOwner.lifecycle.addObserver(observer)
-        onDispose {
-            rootLifecycleOwner.lifecycle.removeObserver(observer)
         }
     }
 
     DisposableEffect(Unit) {
         val auth = Firebase.auth
         val listener = FirebaseAuth.AuthStateListener { firebaseAuth ->
-            currentUser = firebaseAuth.currentUser
+            val user = firebaseAuth.currentUser
+            AppSettingsSessionManager.onAuthUidChanged(user?.uid)
+            currentUser = user
         }
         auth.addAuthStateListener(listener)
         onDispose {
@@ -200,10 +183,6 @@ fun KadaiOrderApp(
     Box(modifier = Modifier.fillMaxSize()) {
         val user = currentUser
         if (user == null) {
-            DisposableEffect(Unit) {
-                onRegisterBackgroundLock {}
-                onDispose {}
-            }
             KadaiOrderTheme(language = authLanguage) {
                 AuthScreen(
                     selectedLanguage = authLanguage,
@@ -232,15 +211,22 @@ fun KadaiOrderApp(
                     }
                 )
 
-                DisposableEffect(viewModel) {
-                    onRegisterBackgroundLock { viewModel.onAppBackgrounded() }
-                    onDispose { onRegisterBackgroundLock {} }
+                val lifecycleOwner = LocalLifecycleOwner.current
+                DisposableEffect(lifecycleOwner, viewModel) {
+                    val observer = LifecycleEventObserver { _, event ->
+                        if (event == Lifecycle.Event.ON_RESUME) {
+                            viewModel.refreshSettingsAuthState()
+                        }
+                    }
+                    lifecycleOwner.lifecycle.addObserver(observer)
+                    onDispose {
+                        lifecycleOwner.lifecycle.removeObserver(observer)
+                    }
                 }
 
                 val uiState by viewModel.uiState.collectAsStateWithLifecycle()
                 val isOnline by viewModel.isOnline.collectAsStateWithLifecycle()
                 val isSettingsUnlocked by viewModel.isSettingsUnlocked.collectAsStateWithLifecycle()
-                val isAppLocked by viewModel.isAppLocked.collectAsStateWithLifecycle()
                 val localLanguageOverride by viewModel.localLanguageOverride.collectAsStateWithLifecycle()
 
                 val activeLanguage = (uiState as? AppUiState.Success)?.data?.profile?.appLanguage
@@ -289,9 +275,6 @@ fun KadaiOrderApp(
                         is AppUiState.Success -> {
                             val snapshot = state.data
                             val profile = snapshot.profile
-                            LaunchedEffect(profile?.effectiveAppLockEnabled, profile?.setupCompleted) {
-                                viewModel.initializeAppLockIfNeeded(profile)
-                            }
                             if (profile == null || !profile.setupCompleted) {
                                 Column(modifier = Modifier.fillMaxSize()) {
                                     GuidedSetupScreen(
@@ -302,39 +285,19 @@ fun KadaiOrderApp(
                                     )
                                 }
                             } else {
-                                val appLockActive = isAppLocked && profile.effectiveAppLockEnabled
-                                Box(modifier = Modifier.fillMaxSize()) {
-                                    AuthenticatedNavRoot(
-                                        snapshot = snapshot,
-                                        strings = strings,
-                                        isOnline = isOnline,
-                                        isSettingsUnlocked = isSettingsUnlocked,
-                                        isAppLocked = appLockActive,
-                                        viewModel = viewModel,
-                                        onLogOut = {
-                                            viewModel.lockSettings()
-                                            signOut(credentialManager, scope) {
-                                                currentUser = null
-                                            }
+                                AuthenticatedNavRoot(
+                                    snapshot = snapshot,
+                                    strings = strings,
+                                    isOnline = isOnline,
+                                    isSettingsUnlocked = isSettingsUnlocked,
+                                    viewModel = viewModel,
+                                    onLogOut = {
+                                        viewModel.onUserLoggedOut()
+                                        signOut(credentialManager, scope) {
+                                            currentUser = null
                                         }
-                                    )
-
-                                    if (appLockActive) {
-                                        AppLockOverlay(
-                                            profile = profile,
-                                            strings = strings,
-                                            isSplashVisible = showSplash,
-                                            onUnlocked = { viewModel.unlockApp() },
-                                            onLogOut = {
-                                                viewModel.unlockApp()
-                                                viewModel.lockSettings()
-                                                signOut(credentialManager, scope) {
-                                                    currentUser = null
-                                                }
-                                            }
-                                        )
                                     }
-                                }
+                                )
                             }
                         }
                     }
@@ -344,8 +307,8 @@ fun KadaiOrderApp(
 
         AnimatedVisibility(
             visible = showSplash,
-            enter = fadeIn(tween(150)),
-            exit = fadeOut(tween(280))
+            enter = fadeIn(tween(120)),
+            exit = fadeOut(tween(160))
         ) {
             SplashOverlay()
         }
@@ -358,13 +321,13 @@ private fun SplashOverlay() {
     LaunchedEffect(Unit) { started = true }
 
     val logoScale by animateFloatAsState(
-        targetValue = if (started) 1f else 0.82f,
-        animationSpec = tween(durationMillis = 420, easing = FastOutSlowInEasing),
+        targetValue = if (started) 1f else 0.90f,
+        animationSpec = tween(durationMillis = 180, easing = FastOutSlowInEasing),
         label = "splashScale"
     )
     val contentAlpha by animateFloatAsState(
         targetValue = if (started) 1f else 0f,
-        animationSpec = tween(durationMillis = 360),
+        animationSpec = tween(durationMillis = 160),
         label = "splashAlpha"
     )
 
@@ -415,185 +378,11 @@ private fun SplashOverlay() {
 }
 
 @Composable
-private fun AppLockOverlay(
-    profile: RestaurantProfile,
-    strings: UiStrings,
-    isSplashVisible: Boolean,
-    onUnlocked: () -> Unit,
-    onLogOut: () -> Unit
-) {
-    val context = LocalContext.current
-    val lifecycleOwner = LocalLifecycleOwner.current
-    val biometricAvailable = remember(context) { BiometricHelper.isBiometricAvailable(context) }
-    val canUseBiometric = biometricAvailable && profile.biometricEnabled
-    val hasPasscode = profile.settingsPinHash.isNotBlank()
-
-    var pinInput by remember { mutableStateOf("") }
-    var errorMsg by remember { mutableStateOf<String?>(null) }
-    var isResumed by remember {
-        mutableStateOf(lifecycleOwner.lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED))
-    }
-    var hasPromptedThisCycle by remember { mutableStateOf(false) }
-
-    BackHandler(enabled = true) { /* Keep locked */ }
-
-    DisposableEffect(lifecycleOwner) {
-        val observer = LifecycleEventObserver { _, event ->
-            when (event) {
-                Lifecycle.Event.ON_RESUME -> isResumed = true
-                Lifecycle.Event.ON_PAUSE -> isResumed = false
-                Lifecycle.Event.ON_STOP -> {
-                    isResumed = false
-                    hasPromptedThisCycle = false
-                }
-                else -> Unit
-            }
-        }
-        lifecycleOwner.lifecycle.addObserver(observer)
-        onDispose {
-            lifecycleOwner.lifecycle.removeObserver(observer)
-        }
-    }
-
-    LaunchedEffect(canUseBiometric, isResumed, isSplashVisible, hasPromptedThisCycle) {
-        if (canUseBiometric && isResumed && !isSplashVisible && !hasPromptedThisCycle) {
-            hasPromptedThisCycle = true
-            BiometricHelper.showBiometricPrompt(
-                context = context,
-                title = strings.biometricPromptTitle,
-                subtitle = strings.biometricPromptSubtitle,
-                negativeButtonText = if (hasPasscode) strings.biometricUsePasscode else strings.cancel,
-                onSuccess = onUnlocked,
-                onError = { errorMsg = it }
-            )
-        }
-    }
-
-    Box(
-        modifier = Modifier
-            .fillMaxSize()
-            .background(KolamWhite)
-            .systemBarsPadding()
-            .imePadding()
-            .verticalScroll(rememberScrollState())
-            .padding(24.dp),
-        contentAlignment = Alignment.Center
-    ) {
-        Surface(
-            shape = MaterialTheme.shapes.large,
-            color = SurfaceWhite,
-            border = BorderStroke(1.dp, Steel),
-            modifier = Modifier
-                .widthIn(max = 420.dp)
-                .fillMaxWidth()
-        ) {
-            Column(
-                modifier = Modifier.padding(24.dp),
-                horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.spacedBy(14.dp)
-            ) {
-                Image(
-                    painter = painterResource(id = R.drawable.img_app_logo),
-                    contentDescription = strings.appTitle,
-                    contentScale = ContentScale.Crop,
-                    modifier = Modifier
-                        .size(80.dp)
-                        .clip(CircleShape)
-                )
-                Icon(Icons.Rounded.Lock, contentDescription = null, tint = BananaLeaf, modifier = Modifier.size(28.dp))
-                Text(
-                    text = profile.restaurantName.ifBlank { strings.appLockedTitle },
-                    style = MaterialTheme.typography.titleLarge,
-                    fontWeight = FontWeight.Bold,
-                    color = FilterCoffee,
-                    textAlign = TextAlign.Center
-                )
-                Text(
-                    text = strings.appLockedPrompt,
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = FilterCoffeeMuted,
-                    textAlign = TextAlign.Center
-                )
-
-                if (canUseBiometric) {
-                    Button(
-                        onClick = {
-                            BiometricHelper.showBiometricPrompt(
-                                context = context,
-                                title = strings.biometricPromptTitle,
-                                subtitle = strings.biometricPromptSubtitle,
-                                negativeButtonText = if (hasPasscode) strings.biometricUsePasscode else strings.cancel,
-                                onSuccess = onUnlocked,
-                                onError = { errorMsg = it }
-                            )
-                        },
-                        colors = ButtonDefaults.buttonColors(containerColor = BananaLeaf),
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(50.dp)
-                            .testTag("app_lock_fingerprint_button")
-                    ) {
-                        Icon(AppIcons.Fingerprint, contentDescription = null)
-                        Spacer(Modifier.width(8.dp))
-                        Text(strings.unlockWithFingerprint)
-                    }
-                }
-
-                if (hasPasscode) {
-                    PasscodeTextField(
-                        value = pinInput,
-                        onValueChange = { pinInput = it; errorMsg = null },
-                        label = strings.enterPasscodeLabel,
-                        strings = strings,
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .testTag("app_lock_passcode_input")
-                    )
-                    Button(
-                        onClick = {
-                            if (BusinessDayUtils.hashPin(pinInput) == profile.settingsPinHash) {
-                                onUnlocked()
-                            } else {
-                                errorMsg = strings.wrongPasscodeError
-                            }
-                        },
-                        colors = ButtonDefaults.buttonColors(containerColor = BananaLeaf),
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(50.dp)
-                            .testTag("app_lock_unlock_button")
-                    ) {
-                        Text(strings.unlockButton)
-                    }
-                } else if (!canUseBiometric) {
-                    Button(
-                        onClick = onUnlocked,
-                        colors = ButtonDefaults.buttonColors(containerColor = BananaLeaf),
-                        modifier = Modifier.fillMaxWidth()
-                    ) {
-                        Text(strings.unlockButton)
-                    }
-                }
-
-                if (errorMsg != null) {
-                    Text(errorMsg.orEmpty(), color = Chilli, style = MaterialTheme.typography.bodyMedium)
-                }
-
-                TextButton(onClick = onLogOut) {
-                    Text(strings.navLogOut, color = Chilli)
-                }
-            }
-        }
-    }
-}
-
-@Composable
 private fun AuthenticatedNavRoot(
     snapshot: RestaurantSnapshot,
     strings: UiStrings,
     isOnline: Boolean,
     isSettingsUnlocked: Boolean,
-    isAppLocked: Boolean,
     viewModel: MainViewModel,
     onLogOut: () -> Unit
 ) {
@@ -606,15 +395,16 @@ private fun AuthenticatedNavRoot(
     var selectedOrderId by rememberSaveable { mutableStateOf<String?>(null) }
 
     val navigateTab: (TopTab) -> Unit = { next ->
-        if (currentTab == TopTab.SETTINGS && next != TopTab.SETTINGS) {
-            viewModel.lockSettings()
-        }
         currentTab = next
     }
 
     NavHost(
         navController = navController,
-        startDestination = ROUTE_SHELL
+        startDestination = ROUTE_SHELL,
+        enterTransition = { fadeIn(tween(150)) },
+        exitTransition = { fadeOut(tween(120)) },
+        popEnterTransition = { fadeIn(tween(140)) },
+        popExitTransition = { fadeOut(tween(120)) }
     ) {
         composable(ROUTE_SHELL) {
             AdaptiveMainShell(
@@ -625,16 +415,13 @@ private fun AuthenticatedNavRoot(
                 ordersCompletedTab = ordersCompletedTab,
                 selectedOrderId = selectedOrderId,
                 isSettingsUnlocked = isSettingsUnlocked,
-                isAppLocked = isAppLocked,
                 snackbarHostState = snackbarHostState,
                 viewModel = viewModel,
                 onSelectTab = navigateTab,
                 onOpenNewOrder = {
-                    if (currentTab == TopTab.SETTINGS) viewModel.lockSettings()
                     navController.navigate(ROUTE_NEW_ORDER)
                 },
                 onOpenOrders = { completed, orderId ->
-                    if (currentTab == TopTab.SETTINGS) viewModel.lockSettings()
                     ordersCompletedTab = completed
                     selectedOrderId = orderId
                     currentTab = TopTab.ORDERS
@@ -708,7 +495,6 @@ private fun AdaptiveMainShell(
     ordersCompletedTab: Boolean,
     selectedOrderId: String?,
     isSettingsUnlocked: Boolean,
-    isAppLocked: Boolean,
     snackbarHostState: SnackbarHostState,
     viewModel: MainViewModel,
     onSelectTab: (TopTab) -> Unit,
@@ -790,7 +576,7 @@ private fun AdaptiveMainShell(
                     Box(modifier = Modifier.weight(1f)) {
                         Crossfade(
                             targetState = currentTab,
-                            animationSpec = tween(durationMillis = 200),
+                            animationSpec = tween(durationMillis = 140),
                             label = "mainTabCrossfade"
                         ) { tab ->
                             when (tab) {
@@ -830,7 +616,6 @@ private fun AdaptiveMainShell(
                                         snapshot = snapshot,
                                         strings = strings,
                                         isUnlocked = isSettingsUnlocked,
-                                        isAppLocked = isAppLocked,
                                         viewModel = viewModel,
                                         onLogOut = onLogOut,
                                         onShowMessage = onShowMessage

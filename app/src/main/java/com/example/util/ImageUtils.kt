@@ -7,6 +7,7 @@ import android.net.Uri
 import android.util.Base64
 import android.util.LruCache
 import java.io.ByteArrayOutputStream
+import java.security.MessageDigest
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
@@ -19,12 +20,46 @@ sealed interface ImageEncodeResult {
 object ImageUtils {
 
     private const val MAX_INPUT_BYTES = 10L * 1024L * 1024L
+    private const val MAX_CACHE_BYTES = 12 * 1024 * 1024
 
-    private val bitmapCache = object : LruCache<String, Bitmap>(64) {}
+    private val bitmapCache = object : LruCache<String, Bitmap>(MAX_CACHE_BYTES) {
+        override fun sizeOf(key: String, value: Bitmap): Int {
+            return value.allocationByteCount.coerceAtLeast(1)
+        }
+    }
+
+    private fun cacheKey(base64: String): String {
+        val digest = MessageDigest.getInstance("SHA-256")
+            .digest(base64.toByteArray(Charsets.UTF_8))
+        val hex = digest.joinToString("") { "%02x".format(it) }
+        return "$hex:${base64.length}"
+    }
+
+    fun getCachedBitmapIfPresent(base64: String): Bitmap? {
+        if (base64.isBlank()) return null
+        return bitmapCache.get(cacheKey(base64))
+    }
+
+    suspend fun decodeCachedBitmapAsync(base64: String): Bitmap? {
+        if (base64.isBlank()) return null
+        val key = cacheKey(base64)
+        bitmapCache.get(key)?.let { return it }
+        return withContext(Dispatchers.Default) {
+            bitmapCache.get(key)?.let { return@withContext it }
+            try {
+                val bytes = Base64.decode(base64, Base64.DEFAULT)
+                val bmp = BitmapFactory.decodeByteArray(bytes, 0, bytes.size)
+                if (bmp != null) bitmapCache.put(key, bmp)
+                bmp
+            } catch (_: Exception) {
+                null
+            }
+        }
+    }
 
     fun decodeCachedBitmap(base64: String): Bitmap? {
         if (base64.isBlank()) return null
-        val key = base64.hashCode().toString() + "_" + base64.length
+        val key = cacheKey(base64)
         bitmapCache.get(key)?.let { return it }
         return try {
             val bytes = Base64.decode(base64, Base64.DEFAULT)
