@@ -65,7 +65,9 @@ data class ReturningSecurityPrefs(
     val language: AppLanguage = AppLanguage.ENGLISH,
     val settingsPinHash: String = "",
     val biometricEnabled: Boolean = true,
-    val hasProfile: Boolean = false
+    val hasProfile: Boolean = false,
+    val profileConfirmedMissing: Boolean = false,
+    val permissionDenied: Boolean = false
 )
 
 class SeatConflictException : IllegalStateException("Seats are no longer free. Pick another table")
@@ -88,6 +90,8 @@ class RestaurantRepository(
             ?: throw IllegalStateException("User must be signed in with Google before accessing Firestore.")
     }
 
+    fun currentUserEmail(): String? = auth.currentUser?.email
+
     private fun userDoc(uid: String) = db.collection("users").document(uid)
     private fun categoriesCol(uid: String) = userDoc(uid).collection("categories")
     private fun itemsCol(uid: String) = userDoc(uid).collection("items")
@@ -107,16 +111,36 @@ class RestaurantRepository(
         val cachedSnap = runCatching {
             withTimeoutOrNull(450L) { ref.get(Source.CACHE).await() }
         }.getOrNull()
+        var isPermissionDenied = false
         val snap = if (cachedSnap != null && cachedSnap.exists()) {
             cachedSnap
         } else {
-            runCatching {
-                withTimeoutOrNull(1200L) { ref.get().await() }
-            }.getOrNull()
+            try {
+                withTimeoutOrNull(1800L) { ref.get(Source.SERVER).await() }
+                    ?: withTimeoutOrNull(1200L) { ref.get().await() }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                val fsErr = generateSequence(e as Throwable?) { it.cause }
+                    .filterIsInstance<FirebaseFirestoreException>()
+                    .firstOrNull()
+                if (fsErr?.code == FirebaseFirestoreException.Code.PERMISSION_DENIED) {
+                    isPermissionDenied = true
+                }
+                null
+            }
         }
-        val profile = snap?.takeIf { it.exists() }
-            ?.toObject(RestaurantProfile::class.java)
-            ?: return ReturningSecurityPrefs()
+        if (snap == null) {
+            return ReturningSecurityPrefs(permissionDenied = isPermissionDenied)
+        }
+        if (!snap.exists()) {
+            return ReturningSecurityPrefs(
+                hasProfile = false,
+                profileConfirmedMissing = true
+            )
+        }
+        val profile = snap.toObject(RestaurantProfile::class.java)
+            ?: return ReturningSecurityPrefs(hasProfile = false)
         return ReturningSecurityPrefs(
             language = profile.appLanguage,
             settingsPinHash = profile.settingsPinHash,

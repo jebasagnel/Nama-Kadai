@@ -16,11 +16,13 @@ Create new orders fast across both **Table Management ON** (full Dine-in/Takeawa
     - Top **Order Context Header Card** (`review_order_header_card`) showing Dine-in/Takeaway icon badge, Table/Takeaway title, guest count & optional customer name, item-count badge, and linked-seat tags (when Table Management is ON).
     - Single-column `ReviewOrderItemCard` list (`review_card_{itemId}`) with left `ItemThumbnail`, bold item name, category + unit price calculation, bold `BananaLeaf` line total, solid `BananaLeaf` `- qty +` pill stepper (`review_{itemId}_dec`, `review_{itemId}_inc`), and 48dp remove action (`review_{itemId}_remove`).
     - Sticky rounded `BananaLeaf` bottom bar (`review_sticky_summary_bar`) displaying `"N items  |  ₹total"` + context subtitle and warm-yellow `Turmeric` CTA (`confirm_order_button`: **`Confirm Order →`**) executing atomic `MainViewModel.placeOrder` with seat-conflict resolution.
-- **Table Management OFF (Direct Quick Counter Flow)**:
-  - Skips Steps 1, 2, and 4 completely; opens directly at **Step 3 (Menu Selection)**.
-  - Hides/disables all Link Table controls (`link_seats_button`, `LinkSeatsBottomSheet`, `LinkedChairActionDialog`) and clears any pending link-seat state.
-  - Hardware Back or TopAppBar Back exits directly back to the previous tab (with discard confirmation only if cart items > 0).
-  - Tapping the sticky bottom CTA (`menu_review_button` labeled **`Place Order →`**) saves `QuickCheckoutDraft(lines, customerName)` in `MainViewModel` and navigates directly to `ROUTE_PAYMENT_QUICK` (`PaymentScreen`) without creating a pending `ORDERED` document first (preventing orphaned active bills if the user abandons payment).
+- **Table Management OFF (Two-Mode Quick Flow)**:
+  - Skips Steps 1 & 2 completely; opens directly at **Step 3 (Menu Selection)** and hides/disables all Link Table controls (`link_seats_button`, `LinkSeatsBottomSheet`, `LinkedChairActionDialog`).
+  - **Mode A — Quick Billing (`Pay-Now`, default `quickPayNowEnabled = true`)**:
+    - Sticky bottom CTA (`menu_review_button` labeled **`Place Order →`**) stores `QuickCheckoutDraft(lines, customerName)` in `MainViewModel` and navigates directly to `ROUTE_PAYMENT_QUICK` (`PaymentScreen`), returning cleanly to Home on **`Done`**.
+  - **Mode B — Eat-Then-Pay (`Pay-Later`, `quickPayNowEnabled = false`)**:
+    - Sticky bottom CTA (`menu_review_button` labeled **`Review →`**) opens **Step 4 (Review Order)** configured for table-free `Takeaway / Counter` checkout (with optional `review_takeaway_customer_name` input and zero dine-in table/seat tags).
+    - **`Confirm Order →`** (`confirm_order_button`) saves a real `ORDERED` `OrderType.TAKEAWAY` bill onto **Home / Active Orders**, allowing staff to add items or settle/pay later via `OrderDetailPane`.
 
 ## 3. Menu Selection Layout (`Step 3`) & Toggle-Controlled Combos
 - **Top Controls**:

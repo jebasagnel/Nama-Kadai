@@ -269,6 +269,11 @@ class MainViewModel(
     )
     val tableManagementEnabled: StateFlow<Boolean> = _tableManagementEnabled.asStateFlow()
 
+    private val _quickPayNowEnabled = MutableStateFlow(
+        tableManagementPrefs?.isQuickPayNowEnabled(currentUserId) ?: true
+    )
+    val quickPayNowEnabled: StateFlow<Boolean> = _quickPayNowEnabled.asStateFlow()
+
     private val _combosEnabled = MutableStateFlow(
         combosPrefs?.isEnabled(currentUserId) ?: false
     )
@@ -361,7 +366,17 @@ class MainViewModel(
                             .firstOrNull()
                         if (firestoreError == null && error is CancellationException) throw error
                         val rootError = firestoreError ?: error
-                        emit(AppUiState.Error(rootError.localizedMessage ?: "Failed to load restaurant data"))
+                        val message = if (firestoreError?.code == FirebaseFirestoreException.Code.PERMISSION_DENIED) {
+                            val email = repository.currentUserEmail()?.trim().orEmpty()
+                            if (email.isNotBlank()) {
+                                "Access denied for $email. Verify this email is listed in lowercase in Firestore Rules allowedEmails() and tap Try again."
+                            } else {
+                                "Access denied by Firestore security rules. Verify this Google email is in allowedEmails() and tap Try again."
+                            }
+                        } else {
+                            rootError.localizedMessage ?: "Failed to load restaurant data"
+                        }
+                        emit(AppUiState.Error(message))
                     }
                 }
             }
@@ -428,8 +443,13 @@ class MainViewModel(
 
     fun retry() {
         _sessionActive.value = true
-        _retryTrigger.value += 1
-        triggerSyncAndAuthRefresh(SyncTrigger.APP_OPEN)
+        viewModelScope.launch {
+            if (isOnline.value) {
+                repository.refreshAuthSession(forceTokenRefresh = true)
+            }
+            _retryTrigger.value += 1
+            triggerSyncAndAuthRefresh(SyncTrigger.MANUAL)
+        }
     }
 
     fun refreshBusinessDateClock() {
@@ -514,6 +534,12 @@ class MainViewModel(
     fun setTableManagementEnabled(enabled: Boolean) {
         tableManagementPrefs?.setEnabled(currentUserId, enabled)
         _tableManagementEnabled.value = enabled
+        _quickCheckoutDraft.value = null
+    }
+
+    fun setQuickPayNowEnabled(enabled: Boolean) {
+        tableManagementPrefs?.setQuickPayNowEnabled(currentUserId, enabled)
+        _quickPayNowEnabled.value = enabled
         _quickCheckoutDraft.value = null
     }
 
@@ -667,8 +693,8 @@ class MainViewModel(
                 mobileNumber = mobileNumber,
                 language = language,
                 businessDayEndMinutes = businessDayEndMinutes,
-                pendingBusinessDayEndMinutes = existing?.pendingBusinessDayEndMinutes ?: businessDayEndMinutes,
-                pendingBusinessDayEffectiveDate = existing?.pendingBusinessDayEffectiveDate ?: "",
+                pendingBusinessDayEndMinutes = businessDayEndMinutes,
+                pendingBusinessDayEffectiveDate = "",
                 setupCompleted = setupCompleted,
                 settingsPinHash = settingsPinHash.ifBlank { existing?.settingsPinHash.orEmpty() },
                 upiQrBase64 = existing?.upiQrBase64.orEmpty(),
@@ -709,15 +735,29 @@ class MainViewModel(
         }
     }
 
-    fun scheduleBusinessDayEndTime(endMinutes: Long, onResult: (Result<Unit>) -> Unit) {
+    fun scheduleBusinessDayEndTime(
+        endMinutes: Long,
+        applyImmediately: Boolean = false,
+        onResult: (Result<Unit>) -> Unit
+    ) {
         viewModelScope.launch {
-            val tomorrow = BusinessDayUtils.nextCalendarDate()
+            val clamped = endMinutes.coerceIn(0L, 1439L)
+            val updates = if (applyImmediately) {
+                mapOf(
+                    "businessDayEndMinutes" to clamped,
+                    "pendingBusinessDayEndMinutes" to clamped,
+                    "pendingBusinessDayEffectiveDate" to ""
+                )
+            } else {
+                val tomorrow = BusinessDayUtils.nextCalendarDate()
+                mapOf(
+                    "pendingBusinessDayEndMinutes" to clamped,
+                    "pendingBusinessDayEffectiveDate" to tomorrow
+                )
+            }
             onResult(
                 repository.patchProfile(
-                    mapOf(
-                        "pendingBusinessDayEndMinutes" to endMinutes.coerceIn(0L, 1439L),
-                        "pendingBusinessDayEffectiveDate" to tomorrow
-                    ),
+                    updates,
                     isOnline = isOnline.value
                 )
             )

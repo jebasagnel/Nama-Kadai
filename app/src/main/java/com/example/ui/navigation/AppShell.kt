@@ -337,8 +337,19 @@ fun KadaiOrderApp(
                 }
             } else {
                 val prefs = returningPrefs ?: ReturningSecurityPrefs()
-                val returningLanguage = if (prefs.hasProfile) prefs.language else authLanguage
-                KadaiOrderTheme(language = returningLanguage) {
+                if ((prefs.profileConfirmedMissing && prefs.settingsPinHash.isBlank()) || prefs.permissionDenied) {
+                    LaunchedEffect(user.uid, prefs) {
+                        sessionGateViewModel.unlockSession()
+                    }
+                    KadaiOrderTheme(language = authLanguage) {
+                        Surface(
+                            modifier = Modifier.fillMaxSize(),
+                            color = MaterialTheme.colorScheme.background
+                        ) {}
+                    }
+                } else {
+                    val returningLanguage = if (prefs.hasProfile) prefs.language else authLanguage
+                    KadaiOrderTheme(language = returningLanguage) {
                     AuthScreen(
                         selectedLanguage = returningLanguage,
                         onLanguageSelected = { authLanguage = it },
@@ -378,6 +389,7 @@ fun KadaiOrderApp(
                             )
                         }
                     )
+                }
                 }
             }
         } else {
@@ -905,6 +917,7 @@ private fun AuthenticatedNavRoot(
     val snackbarHostState = remember { SnackbarHostState() }
     val scope = rememberCoroutineScope()
     val tableManagementEnabled by viewModel.tableManagementEnabled.collectAsStateWithLifecycle()
+    val quickPayNowEnabled by viewModel.quickPayNowEnabled.collectAsStateWithLifecycle()
     val quickCheckoutDraft by viewModel.quickCheckoutDraft.collectAsStateWithLifecycle()
     val currentBizDate by viewModel.currentBusinessDate.collectAsStateWithLifecycle()
 
@@ -1023,6 +1036,7 @@ private fun AuthenticatedNavRoot(
                     strings = strings,
                     viewModel = viewModel,
                     tableManagementEnabled = tableManagementEnabled,
+                    quickPayNowEnabled = quickPayNowEnabled,
                     onOpenSettings = {
                         navController.popBackStackSafely()
                         currentTab = TopTab.SETTINGS
@@ -1308,6 +1322,7 @@ private fun AdaptiveMainShell(
                             when (tab) {
                                 TopTab.HOME -> {
                                     val homeTableMgmtEnabled by viewModel.tableManagementEnabled.collectAsStateWithLifecycle()
+                                    val homeQuickPayNowEnabled by viewModel.quickPayNowEnabled.collectAsStateWithLifecycle()
                                     HomeScreen(
                                         snapshot = snapshot,
                                         strings = strings,
@@ -1316,6 +1331,7 @@ private fun AdaptiveMainShell(
                                         onOpenOrderDetail = { orderId -> onOpenOrders(false, orderId) },
                                         onOpenPayment = onOpenPayment,
                                         tableManagementEnabled = homeTableMgmtEnabled,
+                                        quickPayNowEnabled = homeQuickPayNowEnabled,
                                         todayBizDate = currentBizDate
                                     )
                                 }

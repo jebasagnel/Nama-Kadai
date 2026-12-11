@@ -20,7 +20,8 @@ Provide one unified, branded entry screen serving both **First-Time Google Sign-
 2. **Returning Customer Unlock (`currentUser != null && !isSessionUnlocked`)**:
    - Reuses the exact branded login card and hero artwork while hiding first-time language controls.
    - Displays signed-in Gmail (`currentUser.email`) cleanly in the card.
-   - Supports **Device Biometric / Screen Lock** (`BiometricPrompt` with `BIOMETRIC_STRONG` or `DEVICE_CREDENTIAL`), triggered automatically if biometric unlock is enabled, and **App Password / PIN** verification (`PinSecurity` PBKDF2-HMAC-SHA256).
+   - Supports **Device Biometric / Screen Lock** (`BiometricPrompt` with `BIOMETRIC_STRONG` or `DEVICE_CREDENTIAL`), triggered automatically if biometric unlock is enabled, **App Password / PIN** verification (`PinSecurity` PBKDF2-HMAC-SHA256), and a primary **Verify with Google** button (`auth_verify_google_continue_button`) whenever neither biometric nor PIN is available.
+   - Brand-new allowlisted accounts whose server check confirms no Firestore profile (`profileConfirmedMissing`) and no PIN yet, or newly allowlisted sessions retrying `PERMISSION_DENIED`, bypass the returning lock gate into `GuidedSetupScreen` or `ErrorStateHost` (`Try again` force-refreshes the Firebase ID token before re-subscribing).
    - **Forgot Password**: Re-authenticates via Google Sign-In matching the signed-in email (`isMatchingGoogleEmail`); upon verification, unlocks the session and sets `pendingPasswordResetPrompt = true` so the user can set a new passcode.
    - **Switch Account / Sign Out**: Signs out explicitly (`AuthSessionCoordinator.markExplicitLogout()`), clears settings authorization, and resets to First-Time Sign-In.
 

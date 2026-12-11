@@ -1,6 +1,21 @@
 # Changelog
 
-## Unreleased / Uncategorized Bulk Import & Veg / Non-Veg Dietary Markers
+## Unreleased / Two-Mode Quick Flow, Date Lag Recovery & Allowlist Onboarding Fix
+- **Two-Mode Quick Flow When Table Management Is OFF (`TableManagementPrefs.kt`, `MainViewModel.kt`, `MenuAndTableSettingsPanes.kt`, `SettingsScreen.kt`, `NewOrderScreen.kt`, `HomeScreen.kt`, `KadaiChromeComponents.kt`, `AppShell.kt`, `AppStrings.kt`)**:
+  - Added per-UID `quickPayNowEnabled` setting (default `true`) inside **Settings → Tables & Seats** (`tables_pane_quick_pay_card` / `tables_pane_quick_pay_switch`), grouped cleanly alongside the Table Management toggle rather than top-level overview settings.
+  - **Mode A (`Quick Pay-Now` ON)**: Item selection (`Place Order →`) routes directly to `PaymentScreen` (`ROUTE_PAYMENT_QUICK`) and `Done` returns cleanly to Home with zero orphaned pending bills.
+  - **Mode B (`Quick Pay-Now` OFF / Eat-Then-Pay)**: Item selection (`Review →`) opens a table-free **Takeaway / Counter** Review Order screen (with optional customer name `review_takeaway_customer_name`), saving a real `ORDERED` `OrderType.TAKEAWAY` bill to Home & Active Orders so staff can add items or settle payment later via `OrderDetailPane`.
+  - Replaced the bulky full-width green `home_quick_mode_card` on `HomeScreen` with a compact inline mode badge (`home_quick_mode_pill`) inside the `Active Orders` header row.
+- **1-Day Business-Day Date Lag Diagnosis & Recovery (`BusinessDayUtils.kt`, `MainViewModel.kt`, `GuidedSetupScreen.kt`, `StoreConfigAndBackupPanes.kt`, `SalesScreen.kt`, `NewOrderScreen.kt`)**:
+  - Identified root cause on affected existing accounts: storing a PM/daytime `businessDayEndMinutes` (`>= 360`, e.g., `10:00 PM` / `11:00 PM`) subtracts that duration from timestamps, shifting today's orders and today's filtered view back to yesterday's calendar date while leaving unaffected accounts untouched.
+  - Added `isTodayLaggingCalendarDate` and `shouldApplyBusinessDayChangeImmediately` so switching back from a daytime/PM cutoff (`>= 360`) to midnight/early-morning (`< 360`) applies immediately (clearing stale `pendingBusinessDayEffectiveDate`), added daytime warning + 1-tap reset in Guided Setup Step 2, Business Day Settings, and Sales Analytics, replaced frozen `remember(snapshot.profile)` dates in `NewOrderScreen` with reactive `currentBusinessDate`, and synced `SalesScreen` default 7-day range start.
+- **Firebase Email Allowlist & Returning Lock Recovery (`RestaurantRepository.kt`, `MainViewModel.kt`, `AppShell.kt`, `AuthScreen.kt`)**:
+  - Upgraded `MainViewModel.retry()` to force-refresh the Firebase ID token (`refreshAuthSession(forceTokenRefresh = true)`) before re-subscribing to Firestore and surfaced an explicit `PERMISSION_DENIED` guidance message showing the signed-in email.
+  - Added `profileConfirmedMissing` / `permissionDenied` server signals in `fetchReturningUserSecurityPrefs` so brand-new allowlisted users with no profile/PIN unlock cleanly into `GuidedSetupScreen` / `ErrorStateHost`, and added a `"Verify with Google"` primary button (`auth_verify_google_continue_button`) in `AuthScreen` when biometric & PIN are unavailable.
+- **QA Tests & Docs (`QaRegressionSuiteTest.kt`, `ExampleRobolectricTest.kt`, FRDs `01`, `03`, `04`, `07`, `08`)**:
+  - Added `QaRegressionSuiteTest.kt` and expanded `ExampleRobolectricTest.kt` across English, Tanglish, and Hinglish.
+
+## Prior / Uncategorized Bulk Import & Veg / Non-Veg Dietary Markers
 - **Uncategorized Bulk Import vs. Single-Item Category Flow (`RestaurantRepository.kt`, `MenuAndTableSettingsPanes.kt`, `GuidedSetupScreen.kt`)**:
   - Updated `importMenuCatalogBatch` so bulk menu imports (AI prompt/paste or file upload) never auto-create `"General"` or assign arbitrary existing categories; imported dishes save cleanly under `UNASSIGNED_CATEGORY_ID = "uncategorized"` inside **Items** so owners assign them intentionally afterward via **Edit Category → `+ Add`**.
   - Kept the existing category selector and inline new-category creation flow intact inside single-item **Add / Edit Item** (`ItemEditorDialog`).

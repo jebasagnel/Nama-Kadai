@@ -19,9 +19,9 @@ Provide an instant operational overview adapted to whether **Table Management** 
 - **Table Management ON — Live Floor Status (`home_floor_table_{tableId}`)**:
   - Displays horizontal/grid table cards showing occupied vs. total seats (derived live from `activeOrders`, including `linkedSeats`).
   - Tapping a table with a single active order opens that `OrderDetailPane`; tapping a free table or multi-order table navigates cleanly to start or inspect orders.
-- **Table Management OFF — Quick Counter Mode Card (`home_quick_mode_card`)**:
-  - Hides table/seat floor cards and displays a clean summary card explaining direct menu-to-payment billing with a direct **New Order** CTA (`onNewOrderClick`).
-  - Any previously opened active orders (created before toggling OFF) continue to appear safely below until settled or cancelled.
+- **Table Management OFF — Minimal Inline Mode Pill (`home_quick_mode_pill`)**:
+  - Hides table/seat floor cards and displays only a compact inline pill (`Quick: Pay-Now` or `Quick: Eat-Then-Pay`) beside the **Active orders** header (`SectionHeaderWithAction`), keeping Home focused on KPIs and live orders.
+  - Any Eat-Then-Pay `TAKEAWAY` orders or previously opened dine-in orders continue to appear cleanly below until settled or cancelled.
 
 ## 5. Stale-Order Cutoff Banner & Active Orders Feed
 - **Stale Banner (`home_stale_orders_banner`)**: Appears when one or more `ORDERED` bills belong to an earlier business day (`BusinessDayUtils.isOrderPastBusinessDayCutoff`), allowing one-tap jump to inspect/settle them.

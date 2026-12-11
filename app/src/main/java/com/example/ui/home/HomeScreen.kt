@@ -71,6 +71,7 @@ fun HomeScreen(
     onOpenOrderDetail: (String) -> Unit,
     onOpenPayment: (String) -> Unit,
     tableManagementEnabled: Boolean = true,
+    quickPayNowEnabled: Boolean = true,
     todayBizDate: String = BusinessDayUtils.currentBusinessDate(snapshot.profile)
 ) {
     val completedTodayCount = remember(snapshot.orders, snapshot.profile, todayBizDate) {
@@ -208,53 +209,7 @@ fun HomeScreen(
                     }
                 }
 
-                if (!tableManagementEnabled) {
-                    item(key = "home_quick_mode_card", contentType = "quick_mode_card") {
-                        Surface(
-                            shape = MaterialTheme.shapes.large,
-                            color = BananaLeafSoft,
-                            border = BorderStroke(1.dp, BananaLeaf.copy(alpha = 0.35f)),
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .clickable(onClick = onOpenNewOrder)
-                                .testTag("home_quick_mode_card")
-                        ) {
-                            Row(
-                                modifier = Modifier.padding(horizontal = 16.dp, vertical = 14.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(12.dp)
-                            ) {
-                                Box(
-                                    contentAlignment = Alignment.Center,
-                                    modifier = Modifier
-                                        .size(40.dp)
-                                        .clip(RoundedCornerShape(10.dp))
-                                        .background(SurfaceWhite)
-                                ) {
-                                    Icon(
-                                        imageVector = AppIcons.TakeoutDining,
-                                        contentDescription = null,
-                                        tint = BananaLeaf,
-                                        modifier = Modifier.size(22.dp)
-                                    )
-                                }
-                                Column(modifier = Modifier.weight(1f)) {
-                                    Text(
-                                        text = strings.homeQuickModeBannerTitle,
-                                        style = MaterialTheme.typography.titleMedium,
-                                        fontWeight = FontWeight.Bold,
-                                        color = BananaLeaf
-                                    )
-                                    Text(
-                                        text = strings.homeQuickModeBannerSub,
-                                        style = MaterialTheme.typography.bodySmall,
-                                        color = FilterCoffee
-                                    )
-                                }
-                            }
-                        }
-                    }
-                } else if (tableRows.isNotEmpty()) {
+                if (tableManagementEnabled && tableRows.isNotEmpty()) {
                     item(key = "home_live_floor_header", contentType = "section_header") {
                         SectionHeaderWithAction(title = strings.liveFloorTitle)
                     }
@@ -315,7 +270,13 @@ fun HomeScreen(
                         title = strings.activeOrdersTitle,
                         actionLabel = strings.viewAll,
                         onActionClick = { onOpenOrdersTab(false) },
-                        actionTestTag = "home_view_all_orders"
+                        actionTestTag = "home_view_all_orders",
+                        badgeText = if (!tableManagementEnabled) {
+                            if (quickPayNowEnabled) strings.quickModePayNowPill else strings.quickModePayLaterPill
+                        } else {
+                            null
+                        },
+                        badgeTestTag = if (!tableManagementEnabled) "home_quick_mode_pill" else null
                     )
                 }
 

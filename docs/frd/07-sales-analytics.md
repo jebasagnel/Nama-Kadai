@@ -8,7 +8,7 @@ Deliver fast, single-pass daily and multi-day revenue analytics computed off the
 ## 2. Period Filters & Live Business-Day Clock Sync
 - **Single Day**: `Today` (`sales_chip_today`), `Yesterday` (`sales_chip_yesterday`), `Pick date` (`sales_chip_pick_date`).
 - **Custom Range**: `Custom range` (`sales_chip_custom_range`) with `From` (`sales_range_from_button`) and `To` (`sales_range_to_button`) selectors up to 31 days (using UTC-isolated calendar arithmetic to prevent DST 23h off-by-one truncation).
-- **Reactive Date Sync**: Observes `MainViewModel.currentBusinessDate` (refreshed on foreground resume & 30s ticks) so `Today` auto-advances across midnight/cutoff rollovers, and displays the active business day & cutoff label (`sales_business_day_label`).
+- **Reactive Date Sync**: Observes `MainViewModel.currentBusinessDate` (refreshed on foreground resume & 30s ticks) so `Today` and default 7-day range bounds auto-advance across midnight/cutoff rollovers, displays the active business day & cutoff label (`sales_business_day_label`), and renders an inline 1-tap fix banner (`sales_date_lag_warning_card` / `sales_fix_date_lag_button`) whenever an account has a shifted daytime/PM cutoff (`BusinessDayUtils.isTodayLaggingCalendarDate`).
 
 ## 3. KPIs, Splits & Charts
 - **Period KPI Grid (`IntrinsicSize.Max` uniform row height, `MaterialTheme.shapes.large`)**:

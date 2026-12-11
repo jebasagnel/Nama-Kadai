@@ -81,6 +81,7 @@ import com.example.ui.theme.FilterCoffeeMuted
 import com.example.ui.theme.KolamWhite
 import com.example.ui.theme.Steel
 import com.example.ui.theme.SurfaceWhite
+import com.example.ui.theme.TurmericSoft
 import com.example.util.BusinessDayUtils
 import com.example.util.QrCodeUtils
 import kotlinx.coroutines.launch
@@ -301,6 +302,46 @@ fun GuidedSetupScreen(
                                         )
                                     }
                                     Icon(AppIcons.Schedule, contentDescription = null, tint = BananaLeaf)
+                                }
+                            }
+                            if (BusinessDayUtils.isDaytimeCutoffWarning(endMinutes)) {
+                                Surface(
+                                    shape = MaterialTheme.shapes.medium,
+                                    color = TurmericSoft,
+                                    border = BorderStroke(1.dp, Chilli.copy(alpha = 0.4f)),
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .testTag("setup_biz_day_warning")
+                                ) {
+                                    Column(
+                                        modifier = Modifier.padding(12.dp),
+                                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                                    ) {
+                                        Row(
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                        ) {
+                                            Icon(
+                                                imageVector = AppIcons.ErrorOutline,
+                                                contentDescription = null,
+                                                tint = Chilli,
+                                                modifier = Modifier.size(18.dp)
+                                            )
+                                            Text(
+                                                text = strings.daytimeCutoffWarning,
+                                                style = MaterialTheme.typography.bodySmall,
+                                                color = FilterCoffee,
+                                                modifier = Modifier.weight(1f)
+                                            )
+                                        }
+                                        OutlinedButton(
+                                            onClick = { endMinutes = 0 },
+                                            border = BorderStroke(1.dp, BananaLeaf),
+                                            modifier = Modifier.testTag("setup_biz_day_reset_midnight")
+                                        ) {
+                                            Text(strings.fixToMidnightNowButton, color = BananaLeaf)
+                                        }
+                                    }
                                 }
                             }
 

@@ -436,6 +436,18 @@ interface UiStrings {
     val vegLabel: String
     val nonVegLabel: String
     val dietaryTypeLabel: String
+    val settingsQuickPayNowTitle: String
+    val settingsQuickPayNowOnSub: String
+    val settingsQuickPayNowOffSub: String
+    val settingsQuickPayNowAppliesNote: String
+    val quickModePayNowPill: String
+    val quickModePayLaterPill: String
+    val eatThenPayQueueBarSub: String
+    val eatThenPayReviewSub: String
+    val fixToMidnightNowButton: String
+    val dateLagWarningMessage: String
+    val daytimeCutoffImmediateNote: String
+    val continueWithGoogleButton: String
 }
 
 object AppStrings {
@@ -870,6 +882,18 @@ private object EnglishStrings : UiStrings {
     override val vegLabel = "Veg"
     override val nonVegLabel = "Non-Veg"
     override val dietaryTypeLabel = "Dietary type"
+    override val settingsQuickPayNowTitle = "Quick Billing (Pay-Now)"
+    override val settingsQuickPayNowOnSub = "Skip review & go straight from item selection to payment."
+    override val settingsQuickPayNowOffSub = "Eat-Then-Pay: review & save order to Active Orders, collect payment later."
+    override val settingsQuickPayNowAppliesNote = "Applies when Table Management is turned OFF."
+    override val quickModePayNowPill = "Quick: Pay-Now"
+    override val quickModePayLaterPill = "Quick: Eat-Then-Pay"
+    override val eatThenPayQueueBarSub = "Review & save to Active Orders"
+    override val eatThenPayReviewSub = "Eat-Then-Pay · Pay later"
+    override val fixToMidnightNowButton = "Fix to 12:00 AM now"
+    override val dateLagWarningMessage = "Today's calendar date appears shifted by 1 day because Business Day End Time is set to %1\$s (PM/daytime). Switch back to 12:00 AM or an early-morning hour (e.g. 2:00 AM) to record today under today's date."
+    override val daytimeCutoffImmediateNote = "Business day end time updated to %1\$s and applied immediately."
+    override val continueWithGoogleButton = "Verify with Google"
 }
 
 private object TanglishStrings : UiStrings {
@@ -1296,6 +1320,18 @@ private object TanglishStrings : UiStrings {
     override val vegLabel = "வெஜ்"
     override val nonVegLabel = "நான்-வெஜ்"
     override val dietaryTypeLabel = "உணவு வகை"
+    override val settingsQuickPayNowTitle = "குவிக் பில்லிங் (Pay-Now)"
+    override val settingsQuickPayNowOnSub = "ரிவ்யூ தவிர்த்து ஐட்டம் தேர்விலிருந்து நேரடியாக பேமெண்ட் செல்லும்."
+    override val settingsQuickPayNowOffSub = "சாப்பிட்டு பின் பேமெண்ட்: ஆர்டரை சேவ் செய்து பின்னர் பில் வசூலிக்கலாம்."
+    override val settingsQuickPayNowAppliesNote = "டேபிள் மேனேஜ்மென்ட் ஆஃப் ஆகும்போது பொருந்தும்."
+    override val quickModePayNowPill = "குவிக்: Pay-Now"
+    override val quickModePayLaterPill = "குவிக்: Eat-Then-Pay"
+    override val eatThenPayQueueBarSub = "ரிவ்யூ செய்து ஆக்டிவ் ஆர்டரில் சேமி"
+    override val eatThenPayReviewSub = "பின்னர் பேமெண்ட் · ஆக்டிவ் ஆர்டர்"
+    override val fixToMidnightNowButton = "இப்போதே 12:00 AM என மாற்று"
+    override val dateLagWarningMessage = "பிசினஸ் நாள் முடியும் நேரம் %1\$s (பகல்/இரவு) என உள்ளதால் இன்றைய தேதி 1 நாள் பின்னால் தெரிகிறது. இன்றைய தேதியில் பதிவு செய்ய 12:00 AM அல்லது அதிகாலை நேரத்திற்கு (எ.கா. 2:00 AM) மாற்றவும்."
+    override val daytimeCutoffImmediateNote = "பிசினஸ் நாள் முடியும் நேரம் %1\$s என உடனடியாக மாற்றப்பட்டது."
+    override val continueWithGoogleButton = "கூகுள் மூலம் உறுதிப்படுத்து"
 }
 
 private object HinglishStrings : UiStrings {
@@ -1722,4 +1758,16 @@ private object HinglishStrings : UiStrings {
     override val vegLabel = "वेज"
     override val nonVegLabel = "नॉन-वेज"
     override val dietaryTypeLabel = "फूड टाइप"
+    override val settingsQuickPayNowTitle = "क्विक बिलिंग (Pay-Now)"
+    override val settingsQuickPayNowOnSub = "रिव्यू छोड़कर आइटम चुनते ही सीधे पेमेंट स्क्रीन खुलेगी."
+    override val settingsQuickPayNowOffSub = "ईट-देन-पे: ऑर्डर रिव्यू करके एक्टिव ऑर्डर्स में सेव करें और बाद में पेमेंट लें."
+    override val settingsQuickPayNowAppliesNote = "टेबल मैनेजमेंट बंद होने पर लागू होता है."
+    override val quickModePayNowPill = "क्विक: Pay-Now"
+    override val quickModePayLaterPill = "क्विक: Eat-Then-Pay"
+    override val eatThenPayQueueBarSub = "रिव्यू करके एक्टिव ऑर्डर्स में सेव करें"
+    override val eatThenPayReviewSub = "ईट-देन-पे · बाद में पेमेंट"
+    override val fixToMidnightNowButton = "अभी 12:00 AM पर ठीक करें"
+    override val dateLagWarningMessage = "बिज़नेस डे खत्म होने का समय %1\$s (दिन/रात) सेट होने के कारण आज की तारीख 1 दिन पीछे दिख रही है। आज की तारीख में रिकॉर्ड करने के लिए 12:00 AM या सुबह जल्दी का समय (जैसे 2:00 AM) चुनें।"
+    override val daytimeCutoffImmediateNote = "बिज़नेस डे समय %1\$s पर तुरंत अपडेट हो गया है।"
+    override val continueWithGoogleButton = "गूगल से सत्यापित करें"
 }

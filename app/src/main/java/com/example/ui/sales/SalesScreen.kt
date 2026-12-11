@@ -28,6 +28,8 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.DateRange
 import com.example.ui.theme.AppIcons
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.HorizontalDivider
@@ -77,6 +79,7 @@ import com.example.ui.theme.FilterCoffeeMuted
 import com.example.ui.theme.Steel
 import com.example.ui.theme.SurfaceWhite
 import com.example.ui.theme.Turmeric
+import com.example.ui.theme.TurmericSoft
 import com.example.util.BusinessDayUtils
 import com.example.util.TrackScreenJankState
 import com.example.util.TrackScrollJankState
@@ -97,6 +100,7 @@ fun SalesScreen(
     var trackedTodayBizDate by remember { mutableStateOf(todayBizDate) }
     var selectedDate by remember { mutableStateOf(todayBizDate) }
     var isCustomRange by remember { mutableStateOf(false) }
+    var hasPickedCustomRange by remember { mutableStateOf(false) }
     var rangeStartDate by remember {
         mutableStateOf(BusinessDayUtils.shiftBusinessDate(todayBizDate, -6))
     }
@@ -109,6 +113,9 @@ fun SalesScreen(
             }
             if (rangeEndDate == trackedTodayBizDate) {
                 rangeEndDate = todayBizDate
+            }
+            if (!hasPickedCustomRange) {
+                rangeStartDate = BusinessDayUtils.shiftBusinessDate(todayBizDate, -6)
             }
             trackedTodayBizDate = todayBizDate
         }
@@ -274,6 +281,7 @@ fun SalesScreen(
                             OutlinedButton(
                                 onClick = {
                                     showDatePicker(context, rangeStartDate) { picked ->
+                                        hasPickedCustomRange = true
                                         rangeStartDate = picked
                                         if (picked > rangeEndDate) rangeEndDate = picked
                                     }
@@ -294,6 +302,7 @@ fun SalesScreen(
                             OutlinedButton(
                                 onClick = {
                                     showDatePicker(context, rangeEndDate) { picked ->
+                                        hasPickedCustomRange = true
                                         rangeEndDate = picked
                                         if (picked < rangeStartDate) rangeStartDate = picked
                                     }
@@ -314,8 +323,11 @@ fun SalesScreen(
                         }
                     }
 
-                    val cutoffMins = remember(snapshot.profile) {
+                    val cutoffMins = remember(snapshot.profile, todayBizDate) {
                         BusinessDayUtils.effectiveBusinessDayEndMinutes(snapshot.profile)
+                    }
+                    val isTodayLagging = remember(snapshot.profile, todayBizDate, cutoffMins) {
+                        BusinessDayUtils.isTodayLaggingCalendarDate(snapshot.profile)
                     }
                     val businessDaySummary = remember(todayBizDate, cutoffMins, strings) {
                         val base = strings.businessDayActiveLabel.format(
@@ -348,6 +360,50 @@ fun SalesScreen(
                             maxLines = 2,
                             overflow = TextOverflow.Ellipsis
                         )
+                    }
+                    if (isTodayLagging) {
+                        Surface(
+                            shape = MaterialTheme.shapes.medium,
+                            color = TurmericSoft,
+                            border = BorderStroke(1.dp, Chilli.copy(alpha = 0.35f)),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .testTag("sales_date_lag_warning_card")
+                        ) {
+                            Column(
+                                modifier = Modifier.padding(12.dp),
+                                verticalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                ) {
+                                    Icon(
+                                        imageVector = AppIcons.ErrorOutline,
+                                        contentDescription = null,
+                                        tint = Chilli,
+                                        modifier = Modifier.size(18.dp)
+                                    )
+                                    Text(
+                                        text = strings.dateLagWarningMessage.format(
+                                            BusinessDayUtils.formatEndTimeOfDay(cutoffMins)
+                                        ),
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = FilterCoffee,
+                                        modifier = Modifier.weight(1f)
+                                    )
+                                }
+                                Button(
+                                    onClick = {
+                                        viewModel.scheduleBusinessDayEndTime(0L, applyImmediately = true) {}
+                                    },
+                                    colors = ButtonDefaults.buttonColors(containerColor = BananaLeaf),
+                                    modifier = Modifier.testTag("sales_fix_date_lag_button")
+                                ) {
+                                    Text(strings.fixToMidnightNowButton)
+                                }
+                            }
+                        }
                     }
                 }
             }

@@ -334,6 +334,9 @@ internal fun BusinessDaySettingsPane(
                 Icon(AppIcons.Schedule, contentDescription = null, tint = BananaLeaf)
             }
         }
+        val isLaggingToday = remember(snapshot.profile, effectiveMinutes) {
+            BusinessDayUtils.isTodayLaggingCalendarDate(snapshot.profile)
+        }
         if (BusinessDayUtils.isDaytimeCutoffWarning(effectiveMinutes)) {
             Surface(
                 shape = MaterialTheme.shapes.medium,
@@ -343,23 +346,50 @@ internal fun BusinessDaySettingsPane(
                     .fillMaxWidth()
                     .testTag("business_day_daytime_warning")
             ) {
-                Row(
+                Column(
                     modifier = Modifier.padding(12.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
-                    Icon(
-                        imageVector = AppIcons.ErrorOutline,
-                        contentDescription = null,
-                        tint = Chilli,
-                        modifier = Modifier.size(20.dp)
-                    )
-                    Text(
-                        text = strings.daytimeCutoffWarning,
-                        style = MaterialTheme.typography.bodySmall,
-                        color = FilterCoffee,
-                        modifier = Modifier.weight(1f)
-                    )
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        Icon(
+                            imageVector = AppIcons.ErrorOutline,
+                            contentDescription = null,
+                            tint = Chilli,
+                            modifier = Modifier.size(20.dp)
+                        )
+                        Text(
+                            text = if (isLaggingToday) {
+                                strings.dateLagWarningMessage.format(
+                                    BusinessDayUtils.formatEndTimeOfDay(effectiveMinutes)
+                                )
+                            } else {
+                                strings.daytimeCutoffWarning
+                            },
+                            style = MaterialTheme.typography.bodySmall,
+                            color = FilterCoffee,
+                            modifier = Modifier.weight(1f)
+                        )
+                    }
+                    Button(
+                        onClick = {
+                            viewModel.scheduleBusinessDayEndTime(0L, applyImmediately = true) { res ->
+                                res.onSuccess {
+                                    onShowMessage(
+                                        strings.daytimeCutoffImmediateNote.format(
+                                            BusinessDayUtils.formatEndTimeOfDay(0)
+                                        )
+                                    )
+                                }
+                            }
+                        },
+                        colors = ButtonDefaults.buttonColors(containerColor = BananaLeaf),
+                        modifier = Modifier.testTag("business_day_fix_midnight_button")
+                    ) {
+                        Text(strings.fixToMidnightNowButton)
+                    }
                 }
             }
         }
@@ -380,10 +410,25 @@ internal fun BusinessDaySettingsPane(
                         Button(
                             onClick = {
                                 val mins = state.hour * 60 + state.minute
-                                viewModel.scheduleBusinessDayEndTime(mins.toLong()) { res ->
+                                val applyImmediate = BusinessDayUtils.shouldApplyBusinessDayChangeImmediately(
+                                    currentEffectiveMinutes = effectiveMinutes,
+                                    newMinutes = mins
+                                )
+                                viewModel.scheduleBusinessDayEndTime(
+                                    endMinutes = mins.toLong(),
+                                    applyImmediately = applyImmediate
+                                ) { res ->
                                     res.onSuccess {
                                         showPicker = false
-                                        onShowMessage(strings.bizDayNextDayNote)
+                                        onShowMessage(
+                                            if (applyImmediate) {
+                                                strings.daytimeCutoffImmediateNote.format(
+                                                    BusinessDayUtils.formatEndTimeOfDay(mins)
+                                                )
+                                            } else {
+                                                strings.bizDayNextDayNote
+                                            }
+                                        )
                                     }
                                 }
                             },

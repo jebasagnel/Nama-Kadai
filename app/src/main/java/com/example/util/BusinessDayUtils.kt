@@ -54,6 +54,33 @@ object BusinessDayUtils {
         return clamped >= 360 // 6:00 AM through 11:59 PM shifts morning hours into previous business day
     }
 
+    /**
+     * Returns true when a misconfigured daytime/PM cutoff (>= 6:00 AM) is currently shifting
+     * the device's calendar today backward into yesterday's business date.
+     */
+    fun isTodayLaggingCalendarDate(
+        profile: RestaurantProfile?,
+        nowMillis: Long = System.currentTimeMillis()
+    ): Boolean {
+        val endMinutes = effectiveBusinessDayEndMinutes(profile, nowMillis)
+        if (!isDaytimeCutoffWarning(endMinutes)) return false
+        val calendarToday = computeBusinessDate(nowMillis, 0)
+        val bizToday = computeBusinessDate(nowMillis, endMinutes)
+        return bizToday < calendarToday
+    }
+
+    /**
+     * Normal adjustments between midnight / past-midnight cutoffs (< 6:00 AM) take effect tomorrow so
+     * an active late-night shift isn't disrupted mid-day. Correcting an accidental daytime/PM cutoff
+     * (>= 6:00 AM) back to a valid overnight cutoff (< 6:00 AM) applies immediately.
+     */
+    fun shouldApplyBusinessDayChangeImmediately(
+        currentEffectiveMinutes: Int,
+        newMinutes: Int
+    ): Boolean {
+        return isDaytimeCutoffWarning(currentEffectiveMinutes) && !isDaytimeCutoffWarning(newMinutes)
+    }
+
     fun computeBusinessDate(timestampMillis: Long, businessDayEndMinutes: Int): String {
         val shiftedMillis = timestampMillis - (businessDayEndMinutes.coerceIn(0, 1439) * 60_000L)
         return localIsoDateFormat().format(Date(shiftedMillis))

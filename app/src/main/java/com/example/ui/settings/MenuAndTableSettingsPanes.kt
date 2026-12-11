@@ -700,6 +700,7 @@ internal fun TablesSettingsPane(
     var errorMsg by remember { mutableStateOf<String?>(null) }
     var editingTable by remember { mutableStateOf<DiningTable?>(null) }
     val tableManagementEnabled by viewModel.tableManagementEnabled.collectAsStateWithLifecycle()
+    val quickPayNowEnabled by viewModel.quickPayNowEnabled.collectAsStateWithLifecycle()
 
     Column(
         modifier = Modifier
@@ -765,6 +766,79 @@ internal fun TablesSettingsPane(
                         uncheckedTrackColor = Steel
                     ),
                     modifier = Modifier.testTag("tables_pane_table_management_switch")
+                )
+            }
+        }
+
+        Surface(
+            shape = MaterialTheme.shapes.large,
+            color = if (!tableManagementEnabled) {
+                if (quickPayNowEnabled) BananaLeafSoft.copy(alpha = 0.55f) else TurmericSoft.copy(alpha = 0.6f)
+            } else {
+                SurfaceWhite.copy(alpha = 0.85f)
+            },
+            border = BorderStroke(
+                1.dp,
+                if (!tableManagementEnabled) BananaLeaf.copy(alpha = 0.35f) else Steel
+            ),
+            modifier = Modifier
+                .fillMaxWidth()
+                .clickable { viewModel.setQuickPayNowEnabled(!quickPayNowEnabled) }
+                .testTag("tables_pane_quick_pay_card")
+        ) {
+            Row(
+                modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                Box(
+                    contentAlignment = Alignment.Center,
+                    modifier = Modifier
+                        .size(42.dp)
+                        .clip(RoundedCornerShape(12.dp))
+                        .background(if (quickPayNowEnabled) BananaLeafSoft else TurmericSoft)
+                ) {
+                    Icon(
+                        imageVector = if (quickPayNowEnabled) AppIcons.TakeoutDining else AppIcons.ReceiptLong,
+                        contentDescription = null,
+                        tint = if (quickPayNowEnabled) BananaLeaf else FilterCoffee,
+                        modifier = Modifier.size(22.dp)
+                    )
+                }
+                Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                    Text(
+                        text = strings.settingsQuickPayNowTitle,
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.SemiBold,
+                        color = FilterCoffee
+                    )
+                    Text(
+                        text = if (quickPayNowEnabled) {
+                            strings.settingsQuickPayNowOnSub
+                        } else {
+                            strings.settingsQuickPayNowOffSub
+                        },
+                        style = MaterialTheme.typography.bodySmall,
+                        color = FilterCoffeeMuted
+                    )
+                    if (tableManagementEnabled) {
+                        Text(
+                            text = strings.settingsQuickPayNowAppliesNote,
+                            style = MaterialTheme.typography.labelSmall,
+                            color = FilterCoffeeMuted
+                        )
+                    }
+                }
+                Switch(
+                    checked = quickPayNowEnabled,
+                    onCheckedChange = { viewModel.setQuickPayNowEnabled(it) },
+                    colors = SwitchDefaults.colors(
+                        checkedThumbColor = Color.White,
+                        checkedTrackColor = BananaLeaf,
+                        uncheckedThumbColor = FilterCoffeeMuted,
+                        uncheckedTrackColor = Steel
+                    ),
+                    modifier = Modifier.testTag("tables_pane_quick_pay_switch")
                 )
             }
         }

@@ -811,6 +811,60 @@ fun AuthScreen(
                                                 )
                                             }
                                         }
+                                    } else {
+                                        Button(
+                                            onClick = {
+                                                errorMessage = null
+                                                isVerifyingForgotPassword = true
+                                                verifySignedInGoogleAccount(
+                                                    context = context,
+                                                    credentialManager = credentialManager,
+                                                    expectedEmail = returningAccount.email,
+                                                    wrongAccountMessage = String.format(
+                                                        strings.wrongGoogleAccountError,
+                                                        returningAccount.email
+                                                    ),
+                                                    noInternetMessage = "Internet connection required to verify with Google.",
+                                                    scope = scope,
+                                                    onVerified = {
+                                                        isVerifyingForgotPassword = false
+                                                        onReturningUnlocked(hasAppPassword)
+                                                    },
+                                                    onError = { msg ->
+                                                        isVerifyingForgotPassword = false
+                                                        errorMessage = msg
+                                                    },
+                                                    onCancelled = {
+                                                        isVerifyingForgotPassword = false
+                                                    }
+                                                )
+                                            },
+                                            enabled = returningActionsEnabled,
+                                            colors = ButtonDefaults.buttonColors(
+                                                containerColor = BananaLeaf,
+                                                contentColor = Color.White
+                                            ),
+                                            shape = RoundedCornerShape(14.dp),
+                                            modifier = Modifier
+                                                .fillMaxWidth()
+                                                .height(54.dp)
+                                                .testTag("auth_verify_google_continue_button")
+                                        ) {
+                                            if (isVerifyingForgotPassword) {
+                                                CircularProgressIndicator(
+                                                    modifier = Modifier.size(20.dp),
+                                                    color = Color.White,
+                                                    strokeWidth = 2.dp
+                                                )
+                                                Spacer(modifier = Modifier.width(10.dp))
+                                                Text(strings.verifyingIdentity)
+                                            } else {
+                                                Text(
+                                                    text = strings.continueWithGoogleButton,
+                                                    style = MaterialTheme.typography.labelLarge
+                                                )
+                                            }
+                                        }
                                     }
                                 }
 

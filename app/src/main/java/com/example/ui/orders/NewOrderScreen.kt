@@ -144,11 +144,13 @@ fun NewOrderScreen(
     onExit: () -> Unit,
     onOpenOrder: ((String) -> Unit)? = null,
     tableManagementEnabled: Boolean = true,
+    quickPayNowEnabled: Boolean = true,
     onQuickCheckout: (List<OrderLine>, String) -> Unit = { _, _ -> }
 ) {
     val scope = rememberCoroutineScope()
     val combosEnabled by viewModel.combosEnabled.collectAsStateWithLifecycle()
     val allCombos by viewModel.combos.collectAsStateWithLifecycle()
+    val currentBizDate by viewModel.currentBusinessDate.collectAsStateWithLifecycle()
     val activeItems = remember(snapshot.items) { snapshot.items.filter { it.active && !it.archived } }
     val activeCombos = remember(combosEnabled, allCombos) {
         if (combosEnabled) allCombos.filter { it.active } else emptyList()
@@ -169,7 +171,9 @@ fun NewOrderScreen(
     var step by remember(tableManagementEnabled) {
         mutableIntStateOf(if (tableManagementEnabled) 1 else 3)
     }
-    var orderType by remember { mutableStateOf<OrderType?>(null) }
+    var orderType by remember(tableManagementEnabled) {
+        mutableStateOf<OrderType?>(if (tableManagementEnabled) null else OrderType.TAKEAWAY)
+    }
     var selectedTable by remember { mutableStateOf<DiningTable?>(null) }
     var selectedChairIndices by remember { mutableStateOf(emptySet<Int>()) }
     var peopleCount by remember { mutableIntStateOf(1) }
@@ -239,12 +243,13 @@ fun NewOrderScreen(
         }
     }
 
-    LaunchedEffect(tableManagementEnabled) {
+    LaunchedEffect(tableManagementEnabled, quickPayNowEnabled) {
         if (!tableManagementEnabled) {
             showLinkSeatsSheet = false
             tappedLinkedChair = null
             linkedSeats = emptyList()
-            if (step != 3) {
+            orderType = OrderType.TAKEAWAY
+            if (step < 3 || (step == 4 && quickPayNowEnabled)) {
                 step = 3
             }
         } else if (step == 3 && orderType == null) {
@@ -254,10 +259,10 @@ fun NewOrderScreen(
 
     val handleBack: () -> Unit = {
         if (!tableManagementEnabled) {
-            if (hasCartItems) {
-                showDiscardDialog = true
-            } else {
-                onExit()
+            when {
+                step == 4 -> step = 3
+                hasCartItems -> showDiscardDialog = true
+                else -> onExit()
             }
         } else if (step > 1) {
             if (step == 3 && hasCartItems) {
@@ -770,11 +775,8 @@ fun NewOrderScreen(
                                 }
                             }
                         } else {
-                            val bizDate = remember(snapshot.profile) {
-                                BusinessDayUtils.currentBusinessDate(snapshot.profile)
-                            }
-                            val previewId = remember(snapshot.orders, bizDate, customerName) {
-                                snapshot.formatTakeawayPreview(bizDate, customerName)
+                            val previewId = remember(snapshot.orders, currentBizDate, customerName) {
+                                snapshot.formatTakeawayPreview(currentBizDate, customerName)
                             }
                             val takeawayNameBringIntoView = remember { BringIntoViewRequester() }
                             Box(
@@ -1034,10 +1036,10 @@ fun NewOrderScreen(
                                                 overflow = TextOverflow.Ellipsis
                                             )
                                             Text(
-                                                text = if (tableManagementEnabled) {
-                                                    strings.tableQueueBarSub
-                                                } else {
-                                                    strings.quickCheckoutBarSub
+                                                text = when {
+                                                    tableManagementEnabled -> strings.tableQueueBarSub
+                                                    quickPayNowEnabled -> strings.quickCheckoutBarSub
+                                                    else -> strings.eatThenPayQueueBarSub
                                                 },
                                                 style = MaterialTheme.typography.bodySmall,
                                                 color = Color.White.copy(alpha = 0.85f),
@@ -1047,7 +1049,10 @@ fun NewOrderScreen(
                                         }
                                         Button(
                                             onClick = {
-                                                if (tableManagementEnabled) {
+                                                if (tableManagementEnabled || !quickPayNowEnabled) {
+                                                    if (!tableManagementEnabled) {
+                                                        orderType = OrderType.TAKEAWAY
+                                                    }
                                                     step = 4
                                                 } else if (!isNavigatingToQuickPay && cartLines.isNotEmpty()) {
                                                     isNavigatingToQuickPay = true
@@ -1068,7 +1073,7 @@ fun NewOrderScreen(
                                                 .testTag("menu_review_button")
                                         ) {
                                             Text(
-                                                text = if (tableManagementEnabled) {
+                                                text = if (tableManagementEnabled || !quickPayNowEnabled) {
                                                     strings.reviewOrder
                                                 } else {
                                                     strings.placeOrderCta
@@ -1097,36 +1102,37 @@ fun NewOrderScreen(
                         val comboPhotoById = remember(allCombos) {
                             allCombos.associate { it.id to it.photoBase64 }
                         }
-                        val isDineInReview = orderType == OrderType.DINE_IN
-                        val bizDate = remember(snapshot.profile) {
-                            BusinessDayUtils.currentBusinessDate(snapshot.profile)
-                        }
+                        val isDineInReview = tableManagementEnabled && orderType == OrderType.DINE_IN
                         val orderContextTitle = remember(
                             isDineInReview,
                             selectedTable?.name,
                             snapshot.orders,
-                            bizDate,
+                            currentBizDate,
                             customerName,
                             strings
                         ) {
                             if (isDineInReview) {
                                 selectedTable?.name?.ifBlank { strings.dineInLabel } ?: strings.dineInLabel
                             } else {
-                                snapshot.formatTakeawayPreview(bizDate, customerName)
+                                snapshot.formatTakeawayPreview(currentBizDate, customerName)
                             }
                         }
                         val orderContextSub = remember(
                             isDineInReview,
+                            tableManagementEnabled,
                             totalGuestsWithLinked,
                             customerName,
                             strings
                         ) {
                             buildList {
                                 add(if (isDineInReview) strings.dineInLabel else strings.takeawayLabel)
+                                if (!tableManagementEnabled) {
+                                    add(strings.eatThenPayReviewSub)
+                                }
                                 if (isDineInReview && totalGuestsWithLinked > 0) {
                                     add(strings.peopleCountShort.format(totalGuestsWithLinked))
                                 }
-                                if (isDineInReview && customerName.isNotBlank()) {
+                                if (customerName.isNotBlank()) {
                                     add(customerName.trim())
                                 }
                             }.joinToString(" · ")
@@ -1234,6 +1240,18 @@ fun NewOrderScreen(
                                                             }
                                                         }
                                                     }
+                                                }
+                                                if (!tableManagementEnabled && !isDineInReview) {
+                                                    OutlinedTextField(
+                                                        value = customerName,
+                                                        onValueChange = { if (it.length <= 30) customerName = it },
+                                                        label = { Text(strings.customerNameOptional) },
+                                                        placeholder = { Text(strings.customerNameHint) },
+                                                        singleLine = true,
+                                                        modifier = Modifier
+                                                            .fillMaxWidth()
+                                                            .testTag("review_takeaway_customer_name")
+                                                    )
                                                 }
                                             }
                                         }
@@ -1366,16 +1384,16 @@ fun NewOrderScreen(
                                             onClick = {
                                                 isSubmitting = true
                                                 errorMessage = null
-                                                val isDineIn = orderType == OrderType.DINE_IN
+                                                val isDineIn = tableManagementEnabled && orderType == OrderType.DINE_IN
                                                 viewModel.placeOrder(
                                                     snapshot = snapshot,
-                                                    orderType = orderType ?: OrderType.TAKEAWAY,
+                                                    orderType = if (isDineIn) OrderType.DINE_IN else OrderType.TAKEAWAY,
                                                     table = if (isDineIn) selectedTable else null,
                                                     peopleCount = if (isDineIn) peopleCount else 0,
                                                     customerName = customerName,
                                                     lines = cartLines,
-                                                    mergedAllocations = if (tableManagementEnabled && isDineIn) linkedAllocations else emptyList(),
-                                                    linkedSeats = if (tableManagementEnabled && isDineIn) cleanLinkedSeats else emptyList(),
+                                                    mergedAllocations = if (isDineIn) linkedAllocations else emptyList(),
+                                                    linkedSeats = if (isDineIn) cleanLinkedSeats else emptyList(),
                                                     onSuccess = {
                                                         isSubmitting = false
                                                         onOrderSaved()

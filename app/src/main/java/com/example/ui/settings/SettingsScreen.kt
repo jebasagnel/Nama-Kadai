@@ -207,10 +207,12 @@ fun SettingsScreen(
                     SettingsSection.LIST -> {
                         val hasPendingWrites by viewModel.hasPendingWrites.collectAsStateWithLifecycle()
                         val tableManagementEnabled by viewModel.tableManagementEnabled.collectAsStateWithLifecycle()
+                        val quickPayNowEnabled by viewModel.quickPayNowEnabled.collectAsStateWithLifecycle()
                         SettingsMenuList(
                             snapshot = snapshot,
                             hasPendingWrites = hasPendingWrites,
                             tableManagementEnabled = tableManagementEnabled,
+                            quickPayNowEnabled = quickPayNowEnabled,
                             strings = strings,
                             onSelect = { section = it }
                         )
@@ -271,6 +273,7 @@ private fun SettingsMenuList(
     snapshot: RestaurantSnapshot,
     hasPendingWrites: Boolean,
     tableManagementEnabled: Boolean,
+    quickPayNowEnabled: Boolean,
     strings: UiStrings,
     onSelect: (SettingsSection) -> Unit
 ) {
@@ -302,6 +305,7 @@ private fun SettingsMenuList(
         snapshot,
         hasPendingWrites,
         tableManagementEnabled,
+        quickPayNowEnabled,
         strings,
         activeItemsCount,
         categoriesCount,
@@ -324,10 +328,10 @@ private fun SettingsMenuList(
             SettingsRowModel(
                 section = SettingsSection.TABLES,
                 title = strings.settingsTables,
-                subtitle = if (tableManagementEnabled) {
-                    "$tablesCount ${strings.tablesCountLabel} · $totalSeats ${strings.seatsLabel}"
-                } else {
-                    "${strings.homeQuickModeBannerTitle} · $tablesCount ${strings.tablesCountLabel}"
+                subtitle = when {
+                    tableManagementEnabled -> "$tablesCount ${strings.tablesCountLabel} · $totalSeats ${strings.seatsLabel}"
+                    quickPayNowEnabled -> "${strings.quickModePayNowPill} · $tablesCount ${strings.tablesCountLabel}"
+                    else -> "${strings.quickModePayLaterPill} · $tablesCount ${strings.tablesCountLabel}"
                 },
                 icon = AppIcons.TableRestaurant,
                 iconBg = TurmericSoft,
