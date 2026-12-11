@@ -7,19 +7,17 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
@@ -69,6 +67,8 @@ import com.example.ui.theme.Steel
 import com.example.ui.theme.SurfaceWhite
 import com.example.ui.theme.TurmericSoft
 import com.example.util.BusinessDayUtils
+import com.example.util.TrackScreenJankState
+import com.example.util.TrackScrollJankState
 import kotlinx.coroutines.delay
 
 enum class SettingsSection {
@@ -100,15 +100,16 @@ private data class SettingsRowModel(
 fun SettingsScreen(
     snapshot: RestaurantSnapshot,
     strings: UiStrings,
-    isUnlocked: Boolean,
     viewModel: MainViewModel,
     onLogOut: () -> Unit,
     onShowMessage: (String) -> Unit
 ) {
     val profile = snapshot.profile
     val existingPinHash = profile?.settingsPinHash.orEmpty()
-    val isOnline by viewModel.isOnline.collectAsStateWithLifecycle()
+    val isUnlocked by viewModel.isSettingsUnlocked.collectAsStateWithLifecycle()
     var section by remember { mutableStateOf(SettingsSection.LIST) }
+
+    TrackScreenJankState("Settings", section.ordinal)
 
     val lifecycleOwner = LocalLifecycleOwner.current
     DisposableEffect(lifecycleOwner, viewModel) {
@@ -204,16 +205,24 @@ fun SettingsScreen(
 
                 when (section) {
                     SettingsSection.LIST -> {
-                        SettingsMenuList(snapshot = snapshot, strings = strings, onSelect = { section = it })
+                        val hasPendingWrites by viewModel.hasPendingWrites.collectAsStateWithLifecycle()
+                        val tableManagementEnabled by viewModel.tableManagementEnabled.collectAsStateWithLifecycle()
+                        SettingsMenuList(
+                            snapshot = snapshot,
+                            hasPendingWrites = hasPendingWrites,
+                            tableManagementEnabled = tableManagementEnabled,
+                            strings = strings,
+                            onSelect = { section = it }
+                        )
                     }
                     SettingsSection.ACCOUNT -> {
-                        AccountSettingsPane(snapshot, strings, viewModel, onShowMessage)
+                        AccountSettingsPane(snapshot, strings, viewModel, onLogOut, onShowMessage)
                     }
                     SettingsSection.SECURITY -> {
                         SecuritySettingsPane(snapshot, strings, viewModel, onShowMessage)
                     }
                     SettingsSection.MENU -> {
-                        MenuSettingsPane(snapshot, strings, viewModel)
+                        MenuSettingsPane(snapshot, strings, viewModel, onShowMessage)
                     }
                     SettingsSection.TABLES -> {
                         TablesSettingsPane(snapshot, strings, viewModel)
@@ -228,10 +237,11 @@ fun SettingsScreen(
                         BusinessDaySettingsPane(snapshot, strings, viewModel, onShowMessage)
                     }
                     SettingsSection.BACKUP -> {
+                        val isOnline by viewModel.isOnline.collectAsStateWithLifecycle()
                         BackupSettingsPane(snapshot, isOnline, strings, viewModel, onShowMessage)
                     }
                     SettingsSection.ABOUT -> {
-                        AboutSettingsPane(strings, onLogOut)
+                        AboutSettingsPane(strings)
                     }
                     SettingsSection.DELETE_ACCOUNT -> {
                         DeleteAccountPane(snapshot, strings, viewModel, onLogOut)
@@ -259,6 +269,8 @@ private fun sectionTitle(section: SettingsSection, strings: UiStrings): String =
 @Composable
 private fun SettingsMenuList(
     snapshot: RestaurantSnapshot,
+    hasPendingWrites: Boolean,
+    tableManagementEnabled: Boolean,
     strings: UiStrings,
     onSelect: (SettingsSection) -> Unit
 ) {
@@ -286,8 +298,42 @@ private fun SettingsMenuList(
         BusinessDayUtils.effectiveBusinessDayEndMinutes(profile)
     )
 
-    val allRows = remember(snapshot, strings, upiConfigured, languageLabel, endTimeLabel) {
+    val allRows = remember(
+        snapshot,
+        hasPendingWrites,
+        tableManagementEnabled,
+        strings,
+        activeItemsCount,
+        categoriesCount,
+        tablesCount,
+        totalSeats,
+        upiConfigured,
+        languageLabel,
+        endTimeLabel
+    ) {
         listOf(
+            SettingsRowModel(
+                section = SettingsSection.MENU,
+                title = strings.settingsMenu,
+                subtitle = "$activeItemsCount ${strings.itemsTab} · $categoriesCount ${strings.categoriesTab}",
+                icon = AppIcons.RestaurantMenu,
+                iconBg = BananaLeafSoft,
+                iconTint = BananaLeaf,
+                isStoreGroup = true
+            ),
+            SettingsRowModel(
+                section = SettingsSection.TABLES,
+                title = strings.settingsTables,
+                subtitle = if (tableManagementEnabled) {
+                    "$tablesCount ${strings.tablesCountLabel} · $totalSeats ${strings.seatsLabel}"
+                } else {
+                    "${strings.homeQuickModeBannerTitle} · $tablesCount ${strings.tablesCountLabel}"
+                },
+                icon = AppIcons.TableRestaurant,
+                iconBg = TurmericSoft,
+                iconTint = FilterCoffee,
+                isStoreGroup = true
+            ),
             SettingsRowModel(
                 section = SettingsSection.PAYMENTS,
                 title = strings.settingsPayments,
@@ -336,7 +382,7 @@ private fun SettingsMenuList(
             SettingsRowModel(
                 section = SettingsSection.BACKUP,
                 title = strings.settingsBackup,
-                subtitle = if (snapshot.hasPendingWrites) strings.pendingSyncStatusLabel else strings.syncedStatusLabel,
+                subtitle = if (hasPendingWrites) strings.pendingSyncStatusLabel else strings.syncedStatusLabel,
                 icon = AppIcons.CloudDone,
                 iconBg = BananaLeafSoft,
                 iconTint = BananaLeaf,
@@ -364,15 +410,14 @@ private fun SettingsMenuList(
         )
     }
 
-    val visibleRows = remember(allRows, filterIndex) {
-        when (filterIndex) {
-            1 -> allRows.filter { it.isStoreGroup }
-            2 -> allRows.filter { !it.isStoreGroup }
-            else -> allRows
-        }
-    }
+    val storeRows = remember(allRows) { allRows.filter { it.isStoreGroup } }
+    val accountRows = remember(allRows) { allRows.filter { !it.isStoreGroup } }
+
+    val listState = rememberLazyListState()
+    TrackScrollJankState("settings_list", listState)
 
     LazyColumn(
+        state = listState,
         contentPadding = PaddingValues(16.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
@@ -385,172 +430,111 @@ private fun SettingsMenuList(
         }
 
         if (filterIndex != 2) {
-            item(key = "settings_quick_cards", contentType = "quick_cards") {
-                Row(
-                    horizontalArrangement = Arrangement.spacedBy(10.dp),
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(IntrinsicSize.Max)
-                ) {
-                    SettingsQuickTile(
-                        title = strings.settingsMenu,
-                        subtitle = "$activeItemsCount ${strings.itemsTab} · $categoriesCount ${strings.categoriesTab}",
-                        icon = AppIcons.RestaurantMenu,
-                        iconBg = BananaLeafSoft,
-                        iconTint = BananaLeaf,
-                        onClick = { onSelect(SettingsSection.MENU) },
-                        testTag = "settings_row_menu",
-                        modifier = Modifier
-                            .weight(1f)
-                            .fillMaxHeight()
-                    )
-                    SettingsQuickTile(
-                        title = strings.settingsTables,
-                        subtitle = "$tablesCount ${strings.tablesCountLabel} · $totalSeats ${strings.seatsLabel}",
-                        icon = AppIcons.TableRestaurant,
-                        iconBg = TurmericSoft,
-                        iconTint = FilterCoffee,
-                        onClick = { onSelect(SettingsSection.TABLES) },
-                        testTag = "settings_row_tables",
-                        modifier = Modifier
-                            .weight(1f)
-                            .fillMaxHeight()
+            if (filterIndex == 0) {
+                item(key = "settings_group_store", contentType = "group_header") {
+                    Text(
+                        text = strings.settingsGroupStore,
+                        style = MaterialTheme.typography.labelLarge,
+                        fontWeight = FontWeight.Bold,
+                        color = FilterCoffeeMuted,
+                        modifier = Modifier.padding(top = 4.dp, start = 4.dp)
                     )
                 }
             }
+
+            items(
+                items = storeRows,
+                key = { it.section.name },
+                contentType = { "settings_menu_row" }
+            ) { row ->
+                SettingsRowCard(row = row, onSelect = onSelect)
+            }
         }
 
-        items(
-            items = visibleRows,
-            key = { it.section.name },
-            contentType = { "settings_menu_row" }
-        ) { row ->
-            Surface(
-                shape = MaterialTheme.shapes.large,
-                color = SurfaceWhite,
-                border = BorderStroke(1.dp, if (row.isDanger) Chilli.copy(alpha = 0.25f) else Steel),
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .clickable { onSelect(row.section) }
-                    .testTag("settings_row_${row.section.name.lowercase()}")
-            ) {
-                Row(
-                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 14.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(14.dp)
-                ) {
-                    Box(
-                        contentAlignment = Alignment.Center,
-                        modifier = Modifier
-                            .size(42.dp)
-                            .clip(RoundedCornerShape(12.dp))
-                            .background(row.iconBg)
-                    ) {
-                        Icon(
-                            imageVector = row.icon,
-                            contentDescription = null,
-                            tint = row.iconTint,
-                            modifier = Modifier.size(22.dp)
-                        )
-                    }
-                    Column(
-                        modifier = Modifier.weight(1f),
-                        verticalArrangement = Arrangement.spacedBy(2.dp)
-                    ) {
-                        Text(
-                            text = row.title,
-                            style = MaterialTheme.typography.titleMedium,
-                            fontWeight = FontWeight.SemiBold,
-                            color = if (row.isDanger) Chilli else FilterCoffee,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
-                        )
-                        if (row.subtitle.isNotBlank()) {
-                            Text(
-                                text = row.subtitle,
-                                style = MaterialTheme.typography.bodySmall,
-                                color = FilterCoffeeMuted,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
-                            )
-                        }
-                    }
-                    Icon(
-                        imageVector = Icons.AutoMirrored.Rounded.KeyboardArrowRight,
-                        contentDescription = null,
-                        tint = FilterCoffeeMuted
+        if (filterIndex != 1) {
+            if (filterIndex == 0) {
+                item(key = "settings_group_account", contentType = "group_header") {
+                    Text(
+                        text = strings.settingsGroupAccount,
+                        style = MaterialTheme.typography.labelLarge,
+                        fontWeight = FontWeight.Bold,
+                        color = FilterCoffeeMuted,
+                        modifier = Modifier.padding(top = 6.dp, start = 4.dp)
                     )
                 }
+            }
+
+            items(
+                items = accountRows,
+                key = { it.section.name },
+                contentType = { "settings_menu_row" }
+            ) { row ->
+                SettingsRowCard(row = row, onSelect = onSelect)
             }
         }
     }
 }
 
 @Composable
-private fun SettingsQuickTile(
-    title: String,
-    subtitle: String,
-    icon: ImageVector,
-    iconBg: Color,
-    iconTint: Color,
-    onClick: () -> Unit,
-    testTag: String,
-    modifier: Modifier = Modifier
+private fun SettingsRowCard(
+    row: SettingsRowModel,
+    onSelect: (SettingsSection) -> Unit
 ) {
     Surface(
         shape = MaterialTheme.shapes.large,
         color = SurfaceWhite,
-        border = BorderStroke(1.dp, Steel),
-        modifier = modifier
-            .clickable(onClick = onClick)
-            .testTag(testTag)
+        border = BorderStroke(1.dp, if (row.isDanger) Chilli.copy(alpha = 0.25f) else Steel),
+        modifier = Modifier
+            .fillMaxWidth()
+            .clickable { onSelect(row.section) }
+            .testTag("settings_row_${row.section.name.lowercase()}")
     ) {
-        Column(
-            modifier = Modifier.padding(14.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp)
+        Row(
+            modifier = Modifier.padding(horizontal = 16.dp, vertical = 14.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(14.dp)
         ) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
+            Box(
+                contentAlignment = Alignment.Center,
+                modifier = Modifier
+                    .size(42.dp)
+                    .clip(RoundedCornerShape(12.dp))
+                    .background(row.iconBg)
             ) {
-                Box(
-                    contentAlignment = Alignment.Center,
-                    modifier = Modifier
-                        .size(40.dp)
-                        .clip(RoundedCornerShape(12.dp))
-                        .background(iconBg)
-                ) {
-                    Icon(
-                        imageVector = icon,
-                        contentDescription = null,
-                        tint = iconTint,
-                        modifier = Modifier.size(22.dp)
-                    )
-                }
                 Icon(
-                    imageVector = Icons.AutoMirrored.Rounded.KeyboardArrowRight,
+                    imageVector = row.icon,
                     contentDescription = null,
-                    tint = FilterCoffeeMuted
+                    tint = row.iconTint,
+                    modifier = Modifier.size(22.dp)
                 )
             }
-            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            Column(
+                modifier = Modifier.weight(1f),
+                verticalArrangement = Arrangement.spacedBy(2.dp)
+            ) {
                 Text(
-                    text = title,
+                    text = row.title,
                     style = MaterialTheme.typography.titleMedium,
-                    fontWeight = FontWeight.Bold,
-                    color = FilterCoffee,
+                    fontWeight = FontWeight.SemiBold,
+                    color = if (row.isDanger) Chilli else FilterCoffee,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
                 )
-                Text(
-                    text = subtitle,
-                    style = MaterialTheme.typography.bodySmall,
-                    color = FilterCoffeeMuted,
-                    maxLines = 2,
-                    overflow = TextOverflow.Ellipsis
-                )
+                if (row.subtitle.isNotBlank()) {
+                    Text(
+                        text = row.subtitle,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = FilterCoffeeMuted,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
             }
+            Icon(
+                imageVector = Icons.AutoMirrored.Rounded.KeyboardArrowRight,
+                contentDescription = null,
+                tint = FilterCoffeeMuted
+            )
         }
     }
 }

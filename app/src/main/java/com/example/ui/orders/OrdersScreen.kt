@@ -20,15 +20,18 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.VerticalDivider
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -37,9 +40,11 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.data.model.OrderStatus
 import com.example.data.model.OrderType
 import com.example.data.model.RestaurantOrder
@@ -52,11 +57,15 @@ import com.example.ui.components.OrderSummaryCard
 import com.example.ui.components.SegmentedTabOption
 import com.example.ui.theme.AppIcons
 import com.example.ui.theme.BananaLeaf
+import com.example.ui.theme.Chilli
+import com.example.ui.theme.ChilliSoft
 import com.example.ui.theme.FilterCoffee
 import com.example.ui.theme.FilterCoffeeMuted
 import com.example.ui.theme.Steel
 import com.example.ui.theme.SurfaceWhite
 import com.example.util.BusinessDayUtils
+import com.example.util.TrackScreenJankState
+import com.example.util.TrackScrollJankState
 import java.util.Calendar
 import java.util.Locale
 
@@ -71,30 +80,55 @@ fun OrdersScreen(
     onOpenPayment: (String) -> Unit
 ) {
     val context = LocalContext.current
-    val currentBizDate = remember(snapshot.profile) { BusinessDayUtils.currentBusinessDate(snapshot.profile) }
+    val tableManagementEnabled by viewModel.tableManagementEnabled.collectAsStateWithLifecycle()
+    val currentBizDate by viewModel.currentBusinessDate.collectAsStateWithLifecycle()
 
     var selectedTab by remember(initialTabCompleted) { mutableIntStateOf(if (initialTabCompleted) 1 else 0) }
     var searchQuery by remember { mutableStateOf("") }
-    var completedDate by remember(currentBizDate) { mutableStateOf(currentBizDate) }
+    var trackedBizDate by remember { mutableStateOf(currentBizDate) }
+    var completedDate by remember { mutableStateOf(currentBizDate) }
 
-    val ordersForTab = remember(snapshot.orders, selectedTab, searchQuery, completedDate) {
-        val base = if (selectedTab == 0) {
-            snapshot.activeOrders
-        } else {
-            snapshot.completedOrders.filter { it.businessDate == completedDate }
+    LaunchedEffect(currentBizDate) {
+        if (currentBizDate != trackedBizDate) {
+            if (completedDate == trackedBizDate) {
+                completedDate = currentBizDate
+            }
+            trackedBizDate = currentBizDate
+        }
+    }
+
+    val ordersForTab = remember(snapshot.orders, snapshot.profile, selectedTab, searchQuery, completedDate, tableManagementEnabled) {
+        val base = when (selectedTab) {
+            0 -> snapshot.activeOrders
+            1 -> snapshot.completedOrders.filter {
+                BusinessDayUtils.effectiveOrderBusinessDate(it, snapshot.profile) == completedDate
+            }
+            else -> snapshot.cancelledOrders.filter {
+                BusinessDayUtils.effectiveOrderBusinessDate(it, snapshot.profile) == completedDate
+            }
         }
         val q = searchQuery.trim()
         if (q.isEmpty()) base else base.filter { ord ->
             ord.tableName.contains(q, ignoreCase = true) ||
                 ord.takeawayCode.contains(q, ignoreCase = true) ||
                 ord.customerName.contains(q, ignoreCase = true) ||
-                ord.linkedSeats.any { it.tableName.contains(q, ignoreCase = true) }
+                (tableManagementEnabled && ord.linkedSeats.any { it.tableName.contains(q, ignoreCase = true) })
         }
+    }
+
+    val staleActiveIds = remember(snapshot.orders, snapshot.profile, currentBizDate) {
+        snapshot.activeOrders
+            .asSequence()
+            .filter { BusinessDayUtils.isOrderPastBusinessDayCutoff(it, snapshot.profile, currentBizDate) }
+            .map { it.id }
+            .toSet()
     }
 
     val selectedOrder = remember(snapshot.orders, selectedOrderId) {
         snapshot.orders.firstOrNull { it.id == selectedOrderId }
     }
+
+    TrackScreenJankState("Orders", ordersForTab.size)
 
     Surface(
         modifier = Modifier.fillMaxSize(),
@@ -113,6 +147,7 @@ fun OrdersScreen(
                         OrdersListContent(
                             snapshot = snapshot,
                             orders = ordersForTab,
+                            staleActiveIds = staleActiveIds,
                             selectedTab = selectedTab,
                             onTabChange = { selectedTab = it },
                             searchQuery = searchQuery,
@@ -122,18 +157,18 @@ fun OrdersScreen(
                                 showDatePicker(context, completedDate) { completedDate = it }
                             },
                             selectedOrderId = selectedOrderId,
+                            tableManagementEnabled = tableManagementEnabled,
                             strings = strings,
-                            onOrderClick = { onSelectOrder(it) }
+                            onOrderClick = { onSelectOrder(it) },
+                            onQuickSettle = onOpenPayment
                         )
                     }
-                    Box(
+                    VerticalDivider(
+                        color = Steel,
                         modifier = Modifier
-                            .width(1.dp)
                             .fillMaxHeight()
                             .padding(vertical = 8.dp)
-                    ) {
-                        HorizontalDivider(color = Steel)
-                    }
+                    )
                     Box(
                         modifier = Modifier
                             .weight(0.55f)
@@ -177,6 +212,7 @@ fun OrdersScreen(
                     OrdersListContent(
                         snapshot = snapshot,
                         orders = ordersForTab,
+                        staleActiveIds = staleActiveIds,
                         selectedTab = selectedTab,
                         onTabChange = { selectedTab = it },
                         searchQuery = searchQuery,
@@ -186,8 +222,10 @@ fun OrdersScreen(
                             showDatePicker(context, completedDate) { completedDate = it }
                         },
                         selectedOrderId = null,
+                        tableManagementEnabled = tableManagementEnabled,
                         strings = strings,
-                        onOrderClick = { onSelectOrder(it) }
+                        onOrderClick = { onSelectOrder(it) },
+                        onQuickSettle = onOpenPayment
                     )
                 }
             }
@@ -199,6 +237,7 @@ fun OrdersScreen(
 private fun OrdersListContent(
     snapshot: RestaurantSnapshot,
     orders: List<RestaurantOrder>,
+    staleActiveIds: Set<String>,
     selectedTab: Int,
     onTabChange: (Int) -> Unit,
     searchQuery: String,
@@ -206,8 +245,10 @@ private fun OrdersListContent(
     completedDate: String,
     onPickCompletedDate: () -> Unit,
     selectedOrderId: String?,
+    tableManagementEnabled: Boolean,
     strings: UiStrings,
-    onOrderClick: (String) -> Unit
+    onOrderClick: (String) -> Unit,
+    onQuickSettle: (String) -> Unit
 ) {
     val activeLabelsByTable = remember(snapshot.orders) {
         snapshot.activeOrders
@@ -221,7 +262,8 @@ private fun OrdersListContent(
     val tabOptions = remember(strings) {
         listOf(
             SegmentedTabOption(label = strings.tabActive, testTag = "orders_tab_active"),
-            SegmentedTabOption(label = strings.tabCompleted, testTag = "orders_tab_completed")
+            SegmentedTabOption(label = strings.tabCompleted, testTag = "orders_tab_completed"),
+            SegmentedTabOption(label = strings.tabCancelled, testTag = "orders_tab_cancelled")
         )
     }
 
@@ -249,7 +291,7 @@ private fun OrdersListContent(
                 modifier = Modifier.fillMaxWidth()
             )
 
-            if (selectedTab == 1) {
+            if (selectedTab == 1 || selectedTab == 2) {
                 OutlinedButton(
                     onClick = onPickCompletedDate,
                     shape = CircleShape,
@@ -261,6 +303,7 @@ private fun OrdersListContent(
                     modifier = Modifier
                         .fillMaxWidth()
                         .heightIn(min = 48.dp)
+                        .testTag("orders_date_picker_button")
                 ) {
                     Icon(
                         imageVector = AppIcons.CalendarMonth,
@@ -273,6 +316,35 @@ private fun OrdersListContent(
                         text = BusinessDayUtils.formatDisplayDate(completedDate),
                         fontWeight = FontWeight.SemiBold
                     )
+                }
+            }
+
+            if (selectedTab == 2) {
+                Surface(
+                    shape = RoundedCornerShape(12.dp),
+                    color = ChilliSoft,
+                    border = BorderStroke(1.dp, Chilli.copy(alpha = 0.35f)),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("orders_cancelled_banner")
+                ) {
+                    Row(
+                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 9.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Icon(
+                            imageVector = AppIcons.ErrorOutline,
+                            contentDescription = null,
+                            tint = Chilli,
+                            modifier = Modifier.size(16.dp)
+                        )
+                        Text(
+                            text = strings.cancelledExcludedBanner,
+                            style = MaterialTheme.typography.labelMedium,
+                            color = Chilli
+                        )
+                    }
                 }
             }
         }
@@ -300,11 +372,48 @@ private fun OrdersListContent(
                 }
             }
         } else {
+            val listState = rememberLazyListState()
+            TrackScrollJankState("orders_list", listState)
+            val staleCountInTab = remember(orders, staleActiveIds, selectedTab) {
+                if (selectedTab == 0) orders.count { staleActiveIds.contains(it.id) } else 0
+            }
+
             LazyColumn(
+                state = listState,
                 contentPadding = PaddingValues(horizontal = 14.dp, vertical = 4.dp),
                 verticalArrangement = Arrangement.spacedBy(10.dp),
                 modifier = Modifier.fillMaxSize()
             ) {
+                if (staleCountInTab > 0) {
+                    item(key = "orders_stale_banner", contentType = "stale_banner") {
+                        Surface(
+                            shape = RoundedCornerShape(12.dp),
+                            color = ChilliSoft,
+                            border = BorderStroke(1.dp, Chilli.copy(alpha = 0.4f)),
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Row(
+                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                Icon(
+                                    imageVector = AppIcons.ErrorOutline,
+                                    contentDescription = null,
+                                    tint = Chilli,
+                                    modifier = Modifier.size(18.dp)
+                                )
+                                Text(
+                                    text = strings.staleOrdersBannerTitle.format(staleCountInTab),
+                                    style = MaterialTheme.typography.labelMedium,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = Chilli,
+                                    modifier = Modifier.weight(1f)
+                                )
+                            }
+                        }
+                    }
+                }
                 items(
                     items = orders,
                     key = { it.id },
@@ -315,12 +424,27 @@ private fun OrdersListContent(
                     } else {
                         null
                     }
+                    val isStale = selectedTab == 0 && staleActiveIds.contains(order.id)
+                    val staleDate = if (isStale) {
+                        BusinessDayUtils.formatDisplayDate(
+                            BusinessDayUtils.effectiveOrderBusinessDate(order, snapshot.profile)
+                        )
+                    } else {
+                        ""
+                    }
                     OrderSummaryCard(
                         order = order,
                         tableOrderNumber = labelNum,
                         strings = strings,
                         selected = order.id == selectedOrderId,
-                        onClick = { onOrderClick(order.id) }
+                        onClick = { onOrderClick(order.id) },
+                        isStalePastCutoff = isStale,
+                        staleBadgeText = if (isStale) strings.staleOrderBadge.format(staleDate) else "",
+                        settleLabel = strings.settleActionLabel,
+                        onQuickSettle = if (isStale) ({ onQuickSettle(order.id) }) else null,
+                        tableManagementEnabled = tableManagementEnabled,
+                        isCancelled = order.statusEnum == OrderStatus.CANCELLED,
+                        cancelledBadgeText = strings.statusCancelled
                     )
                 }
             }

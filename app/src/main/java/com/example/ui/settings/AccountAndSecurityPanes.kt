@@ -2,7 +2,9 @@ package com.example.ui.settings
 
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -10,11 +12,15 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.relocation.BringIntoViewRequester
 import androidx.compose.foundation.relocation.bringIntoViewRequester
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Email
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.HorizontalDivider
@@ -32,24 +38,31 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.onFocusEvent
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.example.i18n.UiStrings
+import com.example.security.PinAttemptLimiter
 import com.example.security.PinSecurity
 import com.example.ui.MainViewModel
 import com.example.ui.RestaurantSnapshot
 import com.example.ui.components.PasscodeTextField
 import com.example.ui.theme.AppIcons
 import com.example.ui.theme.BananaLeaf
+import com.example.ui.theme.BananaLeafSoft
 import com.example.ui.theme.Chilli
 import com.example.ui.theme.ChilliSoft
+import com.example.ui.theme.FilterCoffee
 import com.example.ui.theme.FilterCoffeeMuted
 import com.example.ui.theme.Steel
 import com.example.ui.theme.SurfaceWhite
 import com.example.util.BiometricHelper
+import com.google.firebase.Firebase
+import com.google.firebase.auth.auth
 import kotlinx.coroutines.launch
 
 @OptIn(ExperimentalFoundationApi::class)
@@ -58,10 +71,13 @@ internal fun AccountSettingsPane(
     snapshot: RestaurantSnapshot,
     strings: UiStrings,
     viewModel: MainViewModel,
+    onLogOut: () -> Unit,
     onShowMessage: (String) -> Unit
 ) {
     val profile = snapshot.profile
     val scope = rememberCoroutineScope()
+    val currentUser = remember { Firebase.auth.currentUser }
+    val accountEmail = remember(currentUser?.uid) { currentUser?.email.orEmpty() }
     var ownerName by remember(profile?.ownerName) { mutableStateOf(profile?.ownerName.orEmpty()) }
     var restaurantName by remember(profile?.restaurantName) { mutableStateOf(profile?.restaurantName.orEmpty()) }
     var errorMsg by remember { mutableStateOf<String?>(null) }
@@ -76,6 +92,53 @@ internal fun AccountSettingsPane(
             .padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(14.dp)
     ) {
+        if (accountEmail.isNotBlank()) {
+            Surface(
+                shape = MaterialTheme.shapes.large,
+                color = SurfaceWhite,
+                border = BorderStroke(1.dp, Steel),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .testTag("settings_account_email_card")
+            ) {
+                Row(
+                    modifier = Modifier.padding(14.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
+                    Box(
+                        contentAlignment = Alignment.Center,
+                        modifier = Modifier
+                            .size(40.dp)
+                            .clip(RoundedCornerShape(10.dp))
+                            .background(BananaLeafSoft)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.Email,
+                            contentDescription = null,
+                            tint = BananaLeaf,
+                            modifier = Modifier.size(20.dp)
+                        )
+                    }
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = strings.signedInAsLabel,
+                            style = MaterialTheme.typography.labelMedium,
+                            color = FilterCoffeeMuted
+                        )
+                        Text(
+                            text = accountEmail,
+                            style = MaterialTheme.typography.titleMedium,
+                            fontWeight = FontWeight.SemiBold,
+                            color = FilterCoffee,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+                }
+            }
+        }
+
         OutlinedTextField(
             value = ownerName,
             onValueChange = { if (it.length <= 60) ownerName = it; errorMsg = null },
@@ -125,6 +188,21 @@ internal fun AccountSettingsPane(
         ) {
             Text(strings.save)
         }
+
+        HorizontalDivider(color = Steel, modifier = Modifier.padding(vertical = 4.dp))
+
+        Button(
+            onClick = onLogOut,
+            colors = ButtonDefaults.buttonColors(containerColor = Chilli),
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(52.dp)
+                .testTag("settings_logout_button")
+        ) {
+            Icon(AppIcons.Logout, contentDescription = null)
+            Spacer(Modifier.width(8.dp))
+            Text(strings.navLogOut)
+        }
     }
 }
 
@@ -141,6 +219,7 @@ internal fun SecuritySettingsPane(
     val currentHash = profile?.settingsPinHash.orEmpty()
     val biometricEnabled = profile?.biometricEnabled ?: true
 
+    val attemptLimiter = remember { PinAttemptLimiter() }
     var currentPin by remember { mutableStateOf("") }
     var newPin by remember { mutableStateOf("") }
     var confirmPin by remember { mutableStateOf("") }
@@ -219,20 +298,35 @@ internal fun SecuritySettingsPane(
         Button(
             onClick = {
                 when {
-                    currentHash.isNotBlank() && !PinSecurity.verifyPin(currentPin, currentHash) ->
-                        errorMsg = strings.wrongPasscodeError
+                    currentHash.isNotBlank() && attemptLimiter.isLockedOut() ->
+                        errorMsg = strings.errTooManyPinAttempts.format(
+                            attemptLimiter.remainingCooldownSeconds().coerceAtLeast(1)
+                        )
+                    currentHash.isNotBlank() && !PinSecurity.verifyPin(currentPin, currentHash) -> {
+                        val locked = attemptLimiter.recordFailure()
+                        errorMsg = if (locked) {
+                            strings.errTooManyPinAttempts.format(
+                                attemptLimiter.remainingCooldownSeconds().coerceAtLeast(1)
+                            )
+                        } else {
+                            strings.wrongPasscodeError
+                        }
+                    }
                     !PinSecurity.isValidPinFormat(newPin) ->
                         errorMsg = strings.errPasscodeRule
                     newPin != confirmPin ->
                         errorMsg = strings.errPasscodeMismatch
-                    else -> viewModel.updateSettingsPasscode(PinSecurity.hashPin(newPin.trim())) { res ->
-                        res.onSuccess {
-                            currentPin = ""
-                            newPin = ""
-                            confirmPin = ""
-                            onShowMessage(strings.passcodeUpdatedMsg)
+                    else -> {
+                        attemptLimiter.reset()
+                        viewModel.updateSettingsPasscode(PinSecurity.hashPin(newPin.trim())) { res ->
+                            res.onSuccess {
+                                currentPin = ""
+                                newPin = ""
+                                confirmPin = ""
+                                onShowMessage(strings.passcodeUpdatedMsg)
+                            }
+                            res.onFailure { errorMsg = it.localizedMessage }
                         }
-                        res.onFailure { errorMsg = it.localizedMessage }
                     }
                 }
             },
@@ -248,8 +342,7 @@ internal fun SecuritySettingsPane(
 
 @Composable
 internal fun AboutSettingsPane(
-    strings: UiStrings,
-    onLogOut: () -> Unit
+    strings: UiStrings
 ) {
     Column(
         modifier = Modifier
@@ -259,7 +352,7 @@ internal fun AboutSettingsPane(
         verticalArrangement = Arrangement.spacedBy(14.dp)
     ) {
         Surface(
-            shape = MaterialTheme.shapes.medium,
+            shape = MaterialTheme.shapes.large,
             color = SurfaceWhite,
             border = BorderStroke(1.dp, Steel),
             modifier = Modifier.fillMaxWidth()
@@ -272,17 +365,6 @@ internal fun AboutSettingsPane(
                 Text(strings.privacyPolicyText, style = MaterialTheme.typography.bodyMedium, color = FilterCoffeeMuted)
             }
         }
-        Button(
-            onClick = onLogOut,
-            colors = ButtonDefaults.buttonColors(containerColor = Chilli),
-            modifier = Modifier
-                .fillMaxWidth()
-                .height(52.dp)
-        ) {
-            Icon(AppIcons.Logout, contentDescription = null)
-            Spacer(Modifier.width(8.dp))
-            Text(strings.navLogOut)
-        }
     }
 }
 
@@ -294,6 +376,7 @@ internal fun DeleteAccountPane(
     onLogOut: () -> Unit
 ) {
     val pinHash = snapshot.profile?.settingsPinHash.orEmpty()
+    val deleteAttemptLimiter = remember { PinAttemptLimiter() }
     var pinInput by remember { mutableStateOf("") }
     var confirmText by remember { mutableStateOf("") }
     var errorMsg by remember { mutableStateOf<String?>(null) }
@@ -333,9 +416,21 @@ internal fun DeleteAccountPane(
         if (errorMsg != null) Text(errorMsg.orEmpty(), color = Chilli)
         Button(
             onClick = {
-                if (pinHash.isNotBlank() && !PinSecurity.verifyPin(pinInput, pinHash)) {
-                    errorMsg = strings.wrongPasscodeError
+                if (pinHash.isNotBlank() && deleteAttemptLimiter.isLockedOut()) {
+                    errorMsg = strings.errTooManyPinAttempts.format(
+                        deleteAttemptLimiter.remainingCooldownSeconds().coerceAtLeast(1)
+                    )
+                } else if (pinHash.isNotBlank() && !PinSecurity.verifyPin(pinInput, pinHash)) {
+                    val locked = deleteAttemptLimiter.recordFailure()
+                    errorMsg = if (locked) {
+                        strings.errTooManyPinAttempts.format(
+                            deleteAttemptLimiter.remainingCooldownSeconds().coerceAtLeast(1)
+                        )
+                    } else {
+                        strings.wrongPasscodeError
+                    }
                 } else {
+                    deleteAttemptLimiter.reset()
                     isDeleting = true
                     viewModel.deleteAllData { res ->
                         isDeleting = false

@@ -9,9 +9,11 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -19,6 +21,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -29,15 +32,18 @@ import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -54,6 +60,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.data.model.CategorySalesStat
 import com.example.data.model.DailyAnalytics
 import com.example.data.model.DayBarStat
@@ -71,6 +78,8 @@ import com.example.ui.theme.Steel
 import com.example.ui.theme.SurfaceWhite
 import com.example.ui.theme.Turmeric
 import com.example.util.BusinessDayUtils
+import com.example.util.TrackScreenJankState
+import com.example.util.TrackScrollJankState
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import kotlin.math.roundToInt
@@ -82,15 +91,28 @@ fun SalesScreen(
     viewModel: MainViewModel
 ) {
     val context = LocalContext.current
-    val todayBizDate = remember(snapshot.profile) { BusinessDayUtils.currentBusinessDate(snapshot.profile) }
+    val todayBizDate by viewModel.currentBusinessDate.collectAsStateWithLifecycle()
     val yesterdayBizDate = remember(todayBizDate) { BusinessDayUtils.previousBusinessDate(todayBizDate) }
 
-    var selectedDate by remember(todayBizDate) { mutableStateOf(todayBizDate) }
+    var trackedTodayBizDate by remember { mutableStateOf(todayBizDate) }
+    var selectedDate by remember { mutableStateOf(todayBizDate) }
     var isCustomRange by remember { mutableStateOf(false) }
-    var rangeStartDate by remember(todayBizDate) {
+    var rangeStartDate by remember {
         mutableStateOf(BusinessDayUtils.shiftBusinessDate(todayBizDate, -6))
     }
-    var rangeEndDate by remember(todayBizDate) { mutableStateOf(todayBizDate) }
+    var rangeEndDate by remember { mutableStateOf(todayBizDate) }
+
+    LaunchedEffect(todayBizDate) {
+        if (todayBizDate != trackedTodayBizDate) {
+            if (selectedDate == trackedTodayBizDate) {
+                selectedDate = todayBizDate
+            }
+            if (rangeEndDate == trackedTodayBizDate) {
+                rangeEndDate = todayBizDate
+            }
+            trackedTodayBizDate = todayBizDate
+        }
+    }
 
     val effectiveStart = if (isCustomRange) minOf(rangeStartDate, rangeEndDate) else selectedDate
     val effectiveEnd = if (isCustomRange) maxOf(rangeStartDate, rangeEndDate) else selectedDate
@@ -126,15 +148,30 @@ fun SalesScreen(
     val analytics by produceState(
         initialValue = cachedAnalytics,
         snapshot.orders,
+        snapshot.profile,
         effectiveStart,
         effectiveEnd
     ) {
         val computed = withContext(Dispatchers.Default) {
-            viewModel.computeAnalyticsForRange(snapshot.orders, effectiveStart, effectiveEnd)
+            viewModel.computeAnalyticsForRange(
+                orders = snapshot.orders,
+                startDate = effectiveStart,
+                endDate = effectiveEnd,
+                profile = snapshot.profile
+            )
         }
         cachedAnalytics = computed
         value = computed
     }
+
+    var hideTotalSales by rememberSaveable { mutableStateOf(false) }
+    val totalSalesDisplay = remember(hideTotalSales, analytics.totalSalesPaise, strings) {
+        if (hideTotalSales) strings.salesHiddenMask
+        else BusinessDayUtils.formatRupees(analytics.totalSalesPaise)
+    }
+    val listState = rememberLazyListState()
+    TrackScreenJankState("Sales", analytics.ordersCompleted)
+    TrackScrollJankState("sales_list", listState)
 
     Surface(
         modifier = Modifier.fillMaxSize(),
@@ -144,6 +181,7 @@ fun SalesScreen(
             val isWide = maxWidth >= 700.dp
 
             LazyColumn(
+                state = listState,
                 modifier = Modifier.fillMaxSize(),
                 contentPadding = PaddingValues(16.dp),
                 verticalArrangement = Arrangement.spacedBy(16.dp)
@@ -275,6 +313,42 @@ fun SalesScreen(
                             }
                         }
                     }
+
+                    val cutoffMins = remember(snapshot.profile) {
+                        BusinessDayUtils.effectiveBusinessDayEndMinutes(snapshot.profile)
+                    }
+                    val businessDaySummary = remember(todayBizDate, cutoffMins, strings) {
+                        val base = strings.businessDayActiveLabel.format(
+                            BusinessDayUtils.formatDisplayDate(todayBizDate)
+                        )
+                        if (cutoffMins > 0) {
+                            "$base · ${strings.businessDayEndsAt}: ${BusinessDayUtils.formatEndTimeOfDay(cutoffMins)}"
+                        } else {
+                            base
+                        }
+                    }
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 2.dp)
+                            .testTag("sales_business_day_label")
+                    ) {
+                        Icon(
+                            imageVector = AppIcons.Schedule,
+                            contentDescription = null,
+                            tint = BananaLeaf,
+                            modifier = Modifier.size(15.dp)
+                        )
+                        Text(
+                            text = businessDaySummary,
+                            style = MaterialTheme.typography.labelMedium,
+                            color = FilterCoffeeMuted,
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
                 }
             }
 
@@ -284,115 +358,120 @@ fun SalesScreen(
                 val guestsDelta = analytics.guestsServed - analytics.previousGuestsServed
                 val avgDelta = analytics.averageBillPaise - analytics.previousAverageBillPaise
 
+                val salesDeltaDisplay = if (hideTotalSales) {
+                    null
+                } else {
+                    formatRupeeDelta(salesDelta, analytics.previousSalesPaise, deltaSuffix)
+                }
+                val ordersDeltaDisplay = formatIntDelta(ordersDelta, analytics.previousOrdersCompleted, deltaSuffix)
+                val guestsDeltaDisplay = formatIntDelta(guestsDelta, analytics.previousGuestsServed, deltaSuffix)
+                val avgDeltaDisplay = formatRupeeDelta(avgDelta, analytics.previousAverageBillPaise, deltaSuffix)
+                val visibilityDesc = if (hideTotalSales) strings.showSalesDesc else strings.hideSalesDesc
+
                 if (isWide) {
                     Row(
                         horizontalArrangement = Arrangement.spacedBy(12.dp),
-                        modifier = Modifier.fillMaxWidth()
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(IntrinsicSize.Max)
                     ) {
                         SalesKpiCard(
                             label = strings.totalSalesLabel,
-                            value = BusinessDayUtils.formatRupees(analytics.totalSalesPaise),
-                            deltaText = formatRupeeDelta(salesDelta, deltaSuffix),
+                            value = totalSalesDisplay,
+                            deltaText = salesDeltaDisplay,
                             isPositive = salesDelta >= 0,
-                            modifier = Modifier.weight(1f)
+                            showVisibilityToggle = true,
+                            isValueHidden = hideTotalSales,
+                            visibilityToggleDesc = visibilityDesc,
+                            onToggleVisibility = { hideTotalSales = !hideTotalSales },
+                            modifier = Modifier
+                                .weight(1f)
+                                .fillMaxHeight()
                         )
                         SalesKpiCard(
                             label = strings.kpiOrdersCompleted,
                             value = analytics.ordersCompleted.toString(),
-                            deltaText = formatIntDelta(ordersDelta, deltaSuffix),
+                            deltaText = ordersDeltaDisplay,
                             isPositive = ordersDelta >= 0,
-                            modifier = Modifier.weight(1f)
+                            modifier = Modifier
+                                .weight(1f)
+                                .fillMaxHeight()
                         )
                         SalesKpiCard(
                             label = strings.guestsServedLabel,
                             value = analytics.guestsServed.toString(),
-                            deltaText = formatIntDelta(guestsDelta, deltaSuffix),
+                            deltaText = guestsDeltaDisplay,
                             isPositive = guestsDelta >= 0,
-                            modifier = Modifier.weight(1f)
+                            modifier = Modifier
+                                .weight(1f)
+                                .fillMaxHeight()
                         )
                         SalesKpiCard(
                             label = strings.averageBillLabel,
                             value = BusinessDayUtils.formatRupees(analytics.averageBillPaise),
-                            deltaText = formatRupeeDelta(avgDelta, deltaSuffix),
+                            deltaText = avgDeltaDisplay,
                             isPositive = avgDelta >= 0,
-                            modifier = Modifier.weight(1f)
+                            modifier = Modifier
+                                .weight(1f)
+                                .fillMaxHeight()
                         )
                     }
                 } else {
                     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                         Row(
                             horizontalArrangement = Arrangement.spacedBy(10.dp),
-                            modifier = Modifier.fillMaxWidth()
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(IntrinsicSize.Max)
                         ) {
                             SalesKpiCard(
                                 label = strings.totalSalesLabel,
-                                value = BusinessDayUtils.formatRupees(analytics.totalSalesPaise),
-                                deltaText = formatRupeeDelta(salesDelta, deltaSuffix),
+                                value = totalSalesDisplay,
+                                deltaText = salesDeltaDisplay,
                                 isPositive = salesDelta >= 0,
-                                modifier = Modifier.weight(1f)
+                                showVisibilityToggle = true,
+                                isValueHidden = hideTotalSales,
+                                visibilityToggleDesc = visibilityDesc,
+                                onToggleVisibility = { hideTotalSales = !hideTotalSales },
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .fillMaxHeight()
                             )
                             SalesKpiCard(
                                 label = strings.kpiOrdersCompleted,
                                 value = analytics.ordersCompleted.toString(),
-                                deltaText = formatIntDelta(ordersDelta, deltaSuffix),
+                                deltaText = ordersDeltaDisplay,
                                 isPositive = ordersDelta >= 0,
-                                modifier = Modifier.weight(1f)
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .fillMaxHeight()
                             )
                         }
                         Row(
                             horizontalArrangement = Arrangement.spacedBy(10.dp),
-                            modifier = Modifier.fillMaxWidth()
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(IntrinsicSize.Max)
                         ) {
                             SalesKpiCard(
                                 label = strings.guestsServedLabel,
                                 value = analytics.guestsServed.toString(),
-                                deltaText = formatIntDelta(guestsDelta, deltaSuffix),
+                                deltaText = guestsDeltaDisplay,
                                 isPositive = guestsDelta >= 0,
-                                modifier = Modifier.weight(1f)
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .fillMaxHeight()
                             )
                             SalesKpiCard(
                                 label = strings.averageBillLabel,
                                 value = BusinessDayUtils.formatRupees(analytics.averageBillPaise),
-                                deltaText = formatRupeeDelta(avgDelta, deltaSuffix),
+                                deltaText = avgDeltaDisplay,
                                 isPositive = avgDelta >= 0,
-                                modifier = Modifier.weight(1f)
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .fillMaxHeight()
                             )
                         }
-                    }
-                }
-            }
-
-            item(key = "sales_bar_chart", contentType = "bar_chart") {
-                Last7DaysBarChartCard(
-                    title = if (isSingleDay) {
-                        strings.last7DaysTitle
-                    } else {
-                        strings.selectedRangeDaysTitle.format(analytics.last7Days.size)
-                    },
-                    bars = analytics.last7Days,
-                    selectedDate = if (isCustomRange) "" else selectedDate,
-                    onSelectBarDate = { picked ->
-                        isCustomRange = false
-                        selectedDate = picked
-                    }
-                )
-            }
-
-            if (analytics.ordersCompleted == 0) {
-                item(key = "sales_empty_day", contentType = "empty_notice") {
-                    Surface(
-                        shape = MaterialTheme.shapes.medium,
-                        color = SurfaceWhite,
-                        border = BorderStroke(1.dp, Steel),
-                        modifier = Modifier.fillMaxWidth()
-                    ) {
-                        Text(
-                            text = strings.noSalesForDay,
-                            style = MaterialTheme.typography.bodyLarge,
-                            color = FilterCoffeeMuted,
-                            modifier = Modifier.padding(20.dp),
-                            textAlign = TextAlign.Center
-                        )
                     }
                 }
             }
@@ -417,6 +496,41 @@ fun SalesScreen(
                         rightAmount = BusinessDayUtils.formatRupees(analytics.takeawaySalesPaise),
                         rightCount = analytics.takeawayOrdersCount
                     )
+                }
+            }
+
+            item(key = "sales_bar_chart", contentType = "bar_chart") {
+                Last7DaysBarChartCard(
+                    title = if (isSingleDay) {
+                        strings.last7DaysTitle
+                    } else {
+                        strings.selectedRangeDaysTitle.format(analytics.last7Days.size)
+                    },
+                    bars = analytics.last7Days,
+                    selectedDate = if (isCustomRange) "" else selectedDate,
+                    onSelectBarDate = { picked ->
+                        isCustomRange = false
+                        selectedDate = picked
+                    }
+                )
+            }
+
+            if (analytics.ordersCompleted == 0) {
+                item(key = "sales_empty_day", contentType = "empty_notice") {
+                    Surface(
+                        shape = MaterialTheme.shapes.large,
+                        color = SurfaceWhite,
+                        border = BorderStroke(1.dp, Steel),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Text(
+                            text = strings.noSalesForDay,
+                            style = MaterialTheme.typography.bodyLarge,
+                            color = FilterCoffeeMuted,
+                            modifier = Modifier.padding(20.dp),
+                            textAlign = TextAlign.Center
+                        )
+                    }
                 }
             }
 
@@ -446,9 +560,13 @@ fun SalesScreen(
 private fun SalesKpiCard(
     label: String,
     value: String,
-    deltaText: String,
+    deltaText: String?,
     isPositive: Boolean,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    showVisibilityToggle: Boolean = false,
+    isValueHidden: Boolean = false,
+    visibilityToggleDesc: String = "",
+    onToggleVisibility: (() -> Unit)? = null
 ) {
     Surface(
         shape = MaterialTheme.shapes.large,
@@ -460,13 +578,35 @@ private fun SalesKpiCard(
             modifier = Modifier.padding(14.dp),
             verticalArrangement = Arrangement.spacedBy(4.dp)
         ) {
-            Text(
-                text = label,
-                style = MaterialTheme.typography.bodyMedium,
-                color = FilterCoffeeMuted,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis
-            )
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween
+            ) {
+                Text(
+                    text = label,
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = FilterCoffeeMuted,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f)
+                )
+                if (showVisibilityToggle && onToggleVisibility != null) {
+                    IconButton(
+                        onClick = onToggleVisibility,
+                        modifier = Modifier
+                            .size(48.dp)
+                            .testTag("sales_visibility_toggle")
+                    ) {
+                        Icon(
+                            imageVector = if (isValueHidden) AppIcons.VisibilityOff else AppIcons.Visibility,
+                            contentDescription = visibilityToggleDesc,
+                            tint = FilterCoffeeMuted,
+                            modifier = Modifier.size(20.dp)
+                        )
+                    }
+                }
+            }
             Text(
                 text = value,
                 style = MaterialTheme.typography.headlineMedium.copy(fontFeatureSettings = "tnum"),
@@ -475,13 +615,15 @@ private fun SalesKpiCard(
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis
             )
-            Text(
-                text = deltaText,
-                style = MaterialTheme.typography.bodyMedium.copy(fontFeatureSettings = "tnum"),
-                color = if (isPositive) BananaLeaf else Chilli,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis
-            )
+            if (deltaText != null) {
+                Text(
+                    text = deltaText,
+                    style = MaterialTheme.typography.bodyMedium.copy(fontFeatureSettings = "tnum"),
+                    color = if (isPositive) BananaLeaf else Chilli,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
         }
     }
 }
@@ -497,7 +639,7 @@ private fun Last7DaysBarChartCard(
     val useHorizontalScroll = bars.size > 7
 
     Surface(
-        shape = MaterialTheme.shapes.medium,
+        shape = MaterialTheme.shapes.large,
         color = SurfaceWhite,
         border = BorderStroke(1.dp, Steel),
         modifier = Modifier.fillMaxWidth()
@@ -587,7 +729,7 @@ private fun SplitCard(
     rightCount: Int
 ) {
     Surface(
-        shape = MaterialTheme.shapes.medium,
+        shape = MaterialTheme.shapes.large,
         color = SurfaceWhite,
         border = BorderStroke(1.dp, Steel),
         modifier = Modifier.fillMaxWidth()
@@ -657,7 +799,7 @@ private fun CategoryShareGraphCard(
     }
 
     Surface(
-        shape = MaterialTheme.shapes.medium,
+        shape = MaterialTheme.shapes.large,
         color = SurfaceWhite,
         border = BorderStroke(1.dp, Steel),
         modifier = Modifier
@@ -798,7 +940,7 @@ private fun TopItemsBarGraphCard(
     val maxPaise = (displayed.maxOfOrNull { it.totalPaise } ?: 1L).coerceAtLeast(1L)
 
     Surface(
-        shape = MaterialTheme.shapes.medium,
+        shape = MaterialTheme.shapes.large,
         color = SurfaceWhite,
         border = BorderStroke(1.dp, Steel),
         modifier = Modifier
@@ -865,12 +1007,14 @@ private fun TopItemsBarGraphCard(
     }
 }
 
-private fun formatRupeeDelta(deltaPaise: Long, suffix: String): String {
+private fun formatRupeeDelta(deltaPaise: Long, previousPaise: Long, suffix: String): String? {
+    if (deltaPaise == 0L && previousPaise == 0L) return null
     val prefix = if (deltaPaise >= 0) "+" else ""
     return "$prefix${BusinessDayUtils.formatRupees(deltaPaise)} $suffix"
 }
 
-private fun formatIntDelta(delta: Int, suffix: String): String {
+private fun formatIntDelta(delta: Int, previous: Int, suffix: String): String? {
+    if (delta == 0 && previous == 0) return null
     val prefix = if (delta >= 0) "+" else ""
     return "$prefix$delta $suffix"
 }

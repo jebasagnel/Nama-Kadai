@@ -1,27 +1,47 @@
 package com.example.util
 
+import com.example.data.model.OrderStatus
+import com.example.data.model.RestaurantOrder
 import com.example.data.model.RestaurantProfile
 import java.text.SimpleDateFormat
 import java.util.Calendar
 import java.util.Date
 import java.util.Locale
+import java.util.TimeZone
+import kotlin.math.roundToInt
 
 object BusinessDayUtils {
 
-    private val isoDateFormat: SimpleDateFormat
-        get() = SimpleDateFormat("yyyy-MM-dd", Locale.US)
+    private val isoDateRegex = Regex("^\\d{4}-\\d{2}-\\d{2}$")
 
-    private val displayDateFormat: SimpleDateFormat
-        get() = SimpleDateFormat("dd MMM yyyy", Locale.US)
+    private fun localIsoDateFormat(): SimpleDateFormat =
+        SimpleDateFormat("yyyy-MM-dd", Locale.US).apply {
+            isLenient = false
+            timeZone = TimeZone.getDefault()
+        }
 
-    private val timeFormat: SimpleDateFormat
-        get() = SimpleDateFormat("h:mm a", Locale.US)
+    private fun utcIsoDateFormat(): SimpleDateFormat =
+        SimpleDateFormat("yyyy-MM-dd", Locale.US).apply {
+            isLenient = false
+            timeZone = TimeZone.getTimeZone("UTC")
+        }
+
+    private fun utcDisplayDateFormat(): SimpleDateFormat =
+        SimpleDateFormat("dd MMM yyyy", Locale.US).apply {
+            isLenient = false
+            timeZone = TimeZone.getTimeZone("UTC")
+        }
+
+    private fun localTimeFormat(): SimpleDateFormat =
+        SimpleDateFormat("h:mm a", Locale.US).apply {
+            timeZone = TimeZone.getDefault()
+        }
 
     fun effectiveBusinessDayEndMinutes(profile: RestaurantProfile?, nowMillis: Long = System.currentTimeMillis()): Int {
         if (profile == null) return 0
-        val effectiveDate = profile.pendingBusinessDayEffectiveDate
-        if (effectiveDate.isNotBlank()) {
-            val todayCalendar = isoDateFormat.format(Date(nowMillis))
+        val effectiveDate = profile.pendingBusinessDayEffectiveDate.trim()
+        if (isoDateRegex.matches(effectiveDate)) {
+            val todayCalendar = localIsoDateFormat().format(Date(nowMillis))
             if (todayCalendar >= effectiveDate) {
                 return profile.pendingBusinessDayEndMinutes.toInt().coerceIn(0, 1439)
             }
@@ -29,9 +49,14 @@ object BusinessDayUtils {
         return profile.businessDayEndMinutes.toInt().coerceIn(0, 1439)
     }
 
+    fun isDaytimeCutoffWarning(minutesFromMidnight: Int): Boolean {
+        val clamped = minutesFromMidnight.coerceIn(0, 1439)
+        return clamped >= 360 // 6:00 AM through 11:59 PM shifts morning hours into previous business day
+    }
+
     fun computeBusinessDate(timestampMillis: Long, businessDayEndMinutes: Int): String {
         val shiftedMillis = timestampMillis - (businessDayEndMinutes.coerceIn(0, 1439) * 60_000L)
-        return isoDateFormat.format(Date(shiftedMillis))
+        return localIsoDateFormat().format(Date(shiftedMillis))
     }
 
     fun currentBusinessDate(profile: RestaurantProfile?, nowMillis: Long = System.currentTimeMillis()): String {
@@ -39,17 +64,39 @@ object BusinessDayUtils {
         return computeBusinessDate(nowMillis, endMinutes)
     }
 
+    fun effectiveOrderBusinessDate(order: RestaurantOrder, profile: RestaurantProfile?): String {
+        val rawBizDate = order.businessDate.trim()
+        if (isoDateRegex.matches(rawBizDate)) return rawBizDate
+        val referenceMillis = order.paidAt?.toDate()?.time
+            ?: order.createdAt?.toDate()?.time
+            ?: return currentBusinessDate(profile)
+        val endMinutes = effectiveBusinessDayEndMinutes(profile, referenceMillis)
+        return computeBusinessDate(referenceMillis, endMinutes)
+    }
+
+    fun isOrderPastBusinessDayCutoff(
+        order: RestaurantOrder,
+        profile: RestaurantProfile?,
+        currentBusinessDate: String = currentBusinessDate(profile)
+    ): Boolean {
+        if (order.statusEnum != OrderStatus.ORDERED) return false
+        val orderBizDate = effectiveOrderBusinessDate(order, profile)
+        return orderBizDate.isNotBlank() && orderBizDate < currentBusinessDate
+    }
+
     fun previousBusinessDate(businessDate: String): String {
         return shiftBusinessDate(businessDate, -1)
     }
 
     fun shiftBusinessDate(businessDate: String, deltaDays: Int): String {
-        val parsed = runCatching { isoDateFormat.parse(businessDate) }.getOrNull() ?: Date()
-        val cal = Calendar.getInstance(Locale.US).apply {
+        val fmt = utcIsoDateFormat()
+        val parsed = runCatching { fmt.parse(businessDate.trim()) }.getOrNull()
+            ?: return localIsoDateFormat().format(Date())
+        val cal = Calendar.getInstance(TimeZone.getTimeZone("UTC"), Locale.US).apply {
             time = parsed
             add(Calendar.DAY_OF_YEAR, deltaDays)
         }
-        return isoDateFormat.format(cal.time)
+        return fmt.format(cal.time)
     }
 
     fun lastNDatesEndingAt(businessDate: String, count: Int): List<String> {
@@ -59,9 +106,10 @@ object BusinessDayUtils {
     }
 
     fun daysCountInclusive(startDate: String, endDate: String): Int {
-        val start = runCatching { isoDateFormat.parse(startDate) }.getOrNull() ?: return 1
-        val end = runCatching { isoDateFormat.parse(endDate) }.getOrNull() ?: return 1
-        val diffDays = ((end.time - start.time) / 86_400_000L).toInt()
+        val fmt = utcIsoDateFormat()
+        val start = runCatching { fmt.parse(startDate.trim()) }.getOrNull() ?: return 1
+        val end = runCatching { fmt.parse(endDate.trim()) }.getOrNull() ?: return 1
+        val diffDays = ((end.time - start.time) / 86_400_000.0).roundToInt()
         return (diffDays + 1).coerceAtLeast(1)
     }
 
@@ -73,17 +121,21 @@ object BusinessDayUtils {
     }
 
     fun formatDisplayDate(businessDate: String): String {
-        val parsed = runCatching { isoDateFormat.parse(businessDate) }.getOrNull() ?: return businessDate
-        return displayDateFormat.format(parsed)
+        val trimmed = businessDate.trim()
+        val parsed = runCatching { utcIsoDateFormat().parse(trimmed) }.getOrNull() ?: return businessDate
+        return utcDisplayDateFormat().format(parsed)
     }
 
     fun formatShortDayLabel(businessDate: String): String {
-        val parsed = runCatching { isoDateFormat.parse(businessDate) }.getOrNull() ?: return businessDate
-        return SimpleDateFormat("dd/MM", Locale.US).format(parsed)
+        val trimmed = businessDate.trim()
+        val parsed = runCatching { utcIsoDateFormat().parse(trimmed) }.getOrNull() ?: return businessDate
+        return SimpleDateFormat("dd/MM", Locale.US).apply {
+            timeZone = TimeZone.getTimeZone("UTC")
+        }.format(parsed)
     }
 
     fun formatTime(millis: Long): String {
-        return timeFormat.format(Date(millis))
+        return localTimeFormat().format(Date(millis))
     }
 
     fun formatEndTimeOfDay(minutesFromMidnight: Int): String {
@@ -109,11 +161,11 @@ object BusinessDayUtils {
     }
 
     fun nextCalendarDate(nowMillis: Long = System.currentTimeMillis()): String {
-        val cal = Calendar.getInstance(Locale.US).apply {
+        val cal = Calendar.getInstance(TimeZone.getDefault(), Locale.US).apply {
             timeInMillis = nowMillis
             add(Calendar.DAY_OF_YEAR, 1)
         }
-        return isoDateFormat.format(cal.time)
+        return localIsoDateFormat().format(cal.time)
     }
 
     fun formatRupees(paise: Long): String {
@@ -153,6 +205,23 @@ object BusinessDayUtils {
         }
         val total = rupees * 100L + paisePart
         if (total <= 0L || total > 9_999_999L) return null
+        return total
+    }
+
+    fun parseEditableBillRupeesToPaise(input: String): Long? {
+        val trimmed = input.trim()
+        if (trimmed.isEmpty()) return null
+        val regex = Regex("^\\d{1,6}(\\.\\d{1,2})?$")
+        if (!regex.matches(trimmed)) return null
+        val parts = trimmed.split(".")
+        val rupees = parts[0].toLongOrNull() ?: return null
+        val paisePart = when {
+            parts.size == 1 -> 0L
+            parts[1].length == 1 -> (parts[1].toLongOrNull() ?: return null) * 10L
+            else -> parts[1].toLongOrNull() ?: return null
+        }
+        val total = rupees * 100L + paisePart
+        if (total <= 0L || total > 99_999_999L) return null
         return total
     }
 

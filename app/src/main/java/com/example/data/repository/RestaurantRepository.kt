@@ -5,6 +5,7 @@ import com.example.R
 import com.example.data.firebase.OperationType
 import com.example.data.firebase.handleFirestoreError
 import com.example.data.model.AppLanguage
+import com.example.data.model.COMBOS_CATEGORY_ID
 import com.example.data.model.DiningTable
 import com.example.data.model.LinkedSeat
 import com.example.data.model.MenuCategory
@@ -16,8 +17,12 @@ import com.example.data.model.PaymentMethod
 import com.example.data.model.RestaurantOrder
 import com.example.data.model.RestaurantProfile
 import com.example.data.model.TableSeatAllocation
+import com.example.data.model.UNASSIGNED_CATEGORY_ID
 import com.example.data.model.buildCombinedTableName
 import com.example.data.model.mergeSeatAllocations
+import com.example.security.InputSanitizer
+import com.example.util.ImportMenuBatchItem
+import com.example.util.MenuImportParser
 import com.google.android.gms.tasks.Task
 import com.google.firebase.Timestamp
 import com.google.firebase.auth.FirebaseAuth
@@ -305,20 +310,25 @@ class RestaurantRepository(
                     ref.get(Source.CACHE).await()
                 }
             }.getOrElse { ref.get().await() }
+            val cleanOwnerName = InputSanitizer.sanitizeText(ownerName, 60).ifEmpty { "Owner" }
+            val cleanRestaurantName = InputSanitizer.sanitizeText(restaurantName, 80)
+            val cleanMobile = InputSanitizer.sanitizeText(mobileNumber, 20)
+            val cleanUpiId = InputSanitizer.sanitizeText(upiId, 100)
+            val cleanPendingDate = InputSanitizer.sanitizeText(pendingBusinessDayEffectiveDate, 16)
             if (!existing.exists()) {
                 val payload = mapOf(
                     "userId" to uid,
-                    "ownerName" to ownerName.trim().ifEmpty { "Owner" }.take(60),
-                    "restaurantName" to restaurantName.trim().take(80),
-                    "mobileNumber" to mobileNumber.trim(),
+                    "ownerName" to cleanOwnerName,
+                    "restaurantName" to cleanRestaurantName,
+                    "mobileNumber" to cleanMobile,
                     "language" to language.name,
                     "businessDayEndMinutes" to businessDayEndMinutes.coerceIn(0L, 1439L),
                     "pendingBusinessDayEndMinutes" to pendingBusinessDayEndMinutes.coerceIn(0L, 1439L),
-                    "pendingBusinessDayEffectiveDate" to pendingBusinessDayEffectiveDate,
+                    "pendingBusinessDayEffectiveDate" to cleanPendingDate,
                     "setupCompleted" to setupCompleted,
                     "settingsPinHash" to settingsPinHash,
                     "upiQrBase64" to upiQrBase64,
-                    "upiId" to upiId.trim().take(100),
+                    "upiId" to cleanUpiId,
                     "biometricEnabled" to biometricEnabled,
                     "createdAt" to FieldValue.serverTimestamp(),
                     "updatedAt" to FieldValue.serverTimestamp()
@@ -326,17 +336,17 @@ class RestaurantRepository(
                 ref.set(payload).awaitQueuedWrite(isOnline, OperationType.WRITE, docPath)
             } else {
                 val updates = mapOf(
-                    "ownerName" to ownerName.trim().ifEmpty { "Owner" }.take(60),
-                    "restaurantName" to restaurantName.trim().take(80),
-                    "mobileNumber" to mobileNumber.trim(),
+                    "ownerName" to cleanOwnerName,
+                    "restaurantName" to cleanRestaurantName,
+                    "mobileNumber" to cleanMobile,
                     "language" to language.name,
                     "businessDayEndMinutes" to businessDayEndMinutes.coerceIn(0L, 1439L),
                     "pendingBusinessDayEndMinutes" to pendingBusinessDayEndMinutes.coerceIn(0L, 1439L),
-                    "pendingBusinessDayEffectiveDate" to pendingBusinessDayEffectiveDate,
+                    "pendingBusinessDayEffectiveDate" to cleanPendingDate,
                     "setupCompleted" to setupCompleted,
                     "settingsPinHash" to settingsPinHash,
                     "upiQrBase64" to upiQrBase64,
-                    "upiId" to upiId.trim().take(100),
+                    "upiId" to cleanUpiId,
                     "biometricEnabled" to biometricEnabled,
                     "updatedAt" to FieldValue.serverTimestamp()
                 )
@@ -402,6 +412,18 @@ class RestaurantRepository(
             val ref = userDoc(uid)
             docPath = ref.path
             val payload = updates.toMutableMap().apply {
+                when (val rawOwner = this["ownerName"]) {
+                    is String -> this["ownerName"] = InputSanitizer.sanitizeText(rawOwner, 60)
+                }
+                when (val rawRest = this["restaurantName"]) {
+                    is String -> this["restaurantName"] = InputSanitizer.sanitizeText(rawRest, 80)
+                }
+                when (val rawUpi = this["upiId"]) {
+                    is String -> this["upiId"] = InputSanitizer.sanitizeText(rawUpi, 100)
+                }
+                when (val rawEffDate = this["pendingBusinessDayEffectiveDate"]) {
+                    is String -> this["pendingBusinessDayEffectiveDate"] = InputSanitizer.sanitizeText(rawEffDate, 16)
+                }
                 put("updatedAt", FieldValue.serverTimestamp())
             }
             ref.update(payload).awaitQueuedWrite(isOnline, OperationType.UPDATE, docPath)
@@ -418,11 +440,13 @@ class RestaurantRepository(
         var docPath = "users/unauthenticated/categories"
         return try {
             val uid = requireUserId()
+            val cleanName = InputSanitizer.sanitizeText(name, 40)
+            require(cleanName.isNotEmpty()) { "Category name required" }
             val ref = categoriesCol(uid).document()
             docPath = ref.path
             ref.set(
                 mapOf(
-                    "name" to name.trim().take(40),
+                    "name" to cleanName,
                     "sortOrder" to sortOrder.coerceIn(0L, 10000L),
                     "createdAt" to FieldValue.serverTimestamp(),
                     "updatedAt" to FieldValue.serverTimestamp()
@@ -441,15 +465,94 @@ class RestaurantRepository(
         var docPath = "users/unauthenticated/categories/$categoryId"
         return try {
             val uid = requireUserId()
+            require(InputSanitizer.isValidDocumentId(categoryId)) { "Invalid categoryId" }
+            val cleanName = InputSanitizer.sanitizeText(name, 40)
+            require(cleanName.isNotEmpty()) { "Category name required" }
             val ref = categoriesCol(uid).document(categoryId)
             docPath = ref.path
             ref.update(
                 mapOf(
-                    "name" to name.trim().take(40),
+                    "name" to cleanName,
                     "sortOrder" to sortOrder.coerceIn(0L, 10000L),
                     "updatedAt" to FieldValue.serverTimestamp()
                 )
             ).awaitQueuedWrite(isOnline, OperationType.UPDATE, docPath)
+            Result.success(Unit)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            handleFirestoreError(e, OperationType.UPDATE, docPath)
+            Result.failure(e)
+        }
+    }
+
+    suspend fun saveCategoryWithAssignments(
+        categoryId: String,
+        name: String,
+        sortOrder: Long,
+        itemIdsToAssign: List<String>,
+        itemIdsToUnassign: List<String>,
+        isOnline: Boolean = true
+    ): Result<Unit> {
+        var docPath = "users/unauthenticated/categories/$categoryId"
+        return try {
+            val uid = requireUserId()
+            require(
+                InputSanitizer.isValidDocumentId(categoryId) &&
+                    categoryId != UNASSIGNED_CATEGORY_ID &&
+                    categoryId != COMBOS_CATEGORY_ID
+            ) { "Invalid categoryId" }
+            val cleanName = InputSanitizer.sanitizeText(name, 40)
+            require(cleanName.isNotEmpty()) { "Category name required" }
+
+            val assignIds = itemIdsToAssign
+                .asSequence()
+                .map { it.trim() }
+                .filter { InputSanitizer.isValidDocumentId(it) && it != COMBOS_CATEGORY_ID }
+                .distinct()
+                .toList()
+            val assignSet = assignIds.toHashSet()
+            val unassignIds = itemIdsToUnassign
+                .asSequence()
+                .map { it.trim() }
+                .filter {
+                    InputSanitizer.isValidDocumentId(it) &&
+                        it != COMBOS_CATEGORY_ID &&
+                        it !in assignSet
+                }
+                .distinct()
+                .toList()
+
+            val updates = ArrayList<Pair<com.google.firebase.firestore.DocumentReference, Map<String, Any>>>(
+                1 + assignIds.size + unassignIds.size
+            )
+            val catRef = categoriesCol(uid).document(categoryId)
+            docPath = catRef.path
+            updates += catRef to mapOf(
+                "name" to cleanName,
+                "sortOrder" to sortOrder.coerceIn(0L, 10000L),
+                "updatedAt" to FieldValue.serverTimestamp()
+            )
+            assignIds.forEach { itemId ->
+                updates += itemsCol(uid).document(itemId) to mapOf(
+                    "categoryId" to categoryId,
+                    "updatedAt" to FieldValue.serverTimestamp()
+                )
+            }
+            unassignIds.forEach { itemId ->
+                updates += itemsCol(uid).document(itemId) to mapOf(
+                    "categoryId" to UNASSIGNED_CATEGORY_ID,
+                    "updatedAt" to FieldValue.serverTimestamp()
+                )
+            }
+
+            updates.chunked(400).forEach { chunk ->
+                val batch = db.batch()
+                chunk.forEach { (ref, fields) ->
+                    batch.update(ref, fields)
+                }
+                batch.commit().awaitQueuedWrite(isOnline, OperationType.UPDATE, docPath)
+            }
             Result.success(Unit)
         } catch (e: CancellationException) {
             throw e
@@ -464,8 +567,9 @@ class RestaurantRepository(
         return try {
             val uid = requireUserId()
             docPath = categoriesCol(uid).path
+            val validIds = orderedCategoryIds.filter { InputSanitizer.isValidDocumentId(it) }.distinct()
             val batch = db.batch()
-            orderedCategoryIds.forEachIndexed { index, catId ->
+            validIds.forEachIndexed { index, catId ->
                 val ref = categoriesCol(uid).document(catId)
                 batch.update(
                     ref,
@@ -489,6 +593,7 @@ class RestaurantRepository(
         var docPath = "users/unauthenticated/categories/$categoryId"
         return try {
             val uid = requireUserId()
+            require(InputSanitizer.isValidDocumentId(categoryId)) { "Invalid categoryId" }
             val ref = categoriesCol(uid).document(categoryId)
             docPath = ref.path
             ref.delete().awaitQueuedWrite(isOnline, OperationType.DELETE, docPath)
@@ -509,17 +614,23 @@ class RestaurantRepository(
         active: Boolean,
         photoBase64: String,
         isOnline: Boolean = true
-    ): Result<Unit> {
+    ): Result<String> {
         var docPath = "users/unauthenticated/items"
         return try {
             val uid = requireUserId()
+            require(InputSanitizer.isValidDocumentId(categoryId)) { "Invalid categoryId" }
+            if (!itemId.isNullOrBlank()) {
+                require(InputSanitizer.isValidDocumentId(itemId)) { "Invalid itemId" }
+            }
+            val cleanName = InputSanitizer.sanitizeText(name, 60)
+            require(cleanName.isNotEmpty()) { "Item name required" }
             val ref = if (itemId.isNullOrBlank()) itemsCol(uid).document() else itemsCol(uid).document(itemId)
             docPath = ref.path
             if (itemId.isNullOrBlank()) {
                 ref.set(
                     mapOf(
                         "categoryId" to categoryId,
-                        "name" to name.trim().take(60),
+                        "name" to cleanName,
                         "pricePaise" to pricePaise.coerceIn(1L, 9_999_999L),
                         "active" to active,
                         "archived" to false,
@@ -532,7 +643,7 @@ class RestaurantRepository(
                 ref.update(
                     mapOf(
                         "categoryId" to categoryId,
-                        "name" to name.trim().take(60),
+                        "name" to cleanName,
                         "pricePaise" to pricePaise.coerceIn(1L, 9_999_999L),
                         "active" to active,
                         "archived" to false,
@@ -541,7 +652,7 @@ class RestaurantRepository(
                     )
                 ).awaitQueuedWrite(isOnline, OperationType.WRITE, docPath)
             }
-            Result.success(Unit)
+            Result.success(ref.id)
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
@@ -554,6 +665,7 @@ class RestaurantRepository(
         var docPath = "users/unauthenticated/items/$itemId"
         return try {
             val uid = requireUserId()
+            require(InputSanitizer.isValidDocumentId(itemId)) { "Invalid itemId" }
             val ref = itemsCol(uid).document(itemId)
             docPath = ref.path
             ref.update(
@@ -575,6 +687,7 @@ class RestaurantRepository(
         var docPath = "users/unauthenticated/items/$itemId"
         return try {
             val uid = requireUserId()
+            require(InputSanitizer.isValidDocumentId(itemId)) { "Invalid itemId" }
             val ref = itemsCol(uid).document(itemId)
             docPath = ref.path
             ref.update(
@@ -593,16 +706,107 @@ class RestaurantRepository(
         }
     }
 
+    suspend fun importMenuCatalogBatch(
+        items: List<ImportMenuBatchItem>,
+        isOnline: Boolean = true
+    ): Result<List<Pair<String, com.example.data.model.DietaryType>>> {
+        var docPath = "users/unauthenticated/items"
+        return try {
+            val uid = requireUserId()
+            docPath = itemsCol(uid).path
+            if (items.isEmpty()) return Result.success(emptyList())
+
+            require(InputSanitizer.isValidDocumentId(com.example.data.model.UNASSIGNED_CATEGORY_ID)) {
+                "Invalid unassigned category sentinel"
+            }
+
+            val preparedItems = ArrayList<Triple<com.google.firebase.firestore.DocumentReference, Map<String, Any>, com.example.data.model.DietaryType>>()
+            items.forEach { entry ->
+                val cleanName = MenuImportParser.sanitizeMenuItemName(entry.name)
+                if (cleanName.isEmpty()) return@forEach
+                val safePrice = entry.pricePaise.coerceIn(1L, 9_999_999L)
+                val itemRef = itemsCol(uid).document()
+                val itemPayload = mapOf(
+                    "categoryId" to com.example.data.model.UNASSIGNED_CATEGORY_ID,
+                    "name" to cleanName,
+                    "pricePaise" to safePrice,
+                    "active" to true,
+                    "archived" to false,
+                    "photoBase64" to "",
+                    "createdAt" to FieldValue.serverTimestamp(),
+                    "updatedAt" to FieldValue.serverTimestamp()
+                )
+                preparedItems.add(Triple(itemRef, itemPayload, entry.dietaryType))
+            }
+
+            if (preparedItems.isEmpty()) return Result.success(emptyList())
+
+            preparedItems.chunked(400).forEach { chunk ->
+                val batch = db.batch()
+                chunk.forEach { (ref, payload, _) ->
+                    batch.set(ref, payload)
+                }
+                batch.commit().awaitQueuedWrite(isOnline, OperationType.CREATE, docPath)
+            }
+            Result.success(preparedItems.map { (ref, _, dietary) -> ref.id to dietary })
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            handleFirestoreError(e, OperationType.CREATE, docPath)
+            Result.failure(e)
+        }
+    }
+
+    suspend fun bulkMoveItemsCategory(
+        itemIds: List<String>,
+        targetCategoryId: String,
+        isOnline: Boolean = true
+    ): Result<Int> {
+        var docPath = "users/unauthenticated/items"
+        return try {
+            val uid = requireUserId()
+            require(InputSanitizer.isValidDocumentId(targetCategoryId)) { "Invalid categoryId" }
+            val validIds = itemIds.filter { InputSanitizer.isValidDocumentId(it) }.distinct()
+            if (validIds.isEmpty()) return Result.success(0)
+            docPath = itemsCol(uid).path
+
+            validIds.chunked(400).forEach { chunk ->
+                val batch = db.batch()
+                chunk.forEach { itemId ->
+                    batch.update(
+                        itemsCol(uid).document(itemId),
+                        mapOf(
+                            "categoryId" to targetCategoryId,
+                            "updatedAt" to FieldValue.serverTimestamp()
+                        )
+                    )
+                }
+                batch.commit().awaitQueuedWrite(isOnline, OperationType.UPDATE, docPath)
+            }
+            Result.success(validIds.size)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            handleFirestoreError(e, OperationType.UPDATE, docPath)
+            Result.failure(e)
+        }
+    }
+
     suspend fun saveTable(tableId: String?, name: String, totalSeats: Long, isOnline: Boolean = true): Result<Unit> {
         var docPath = "users/unauthenticated/tables"
         return try {
             val uid = requireUserId()
+            if (!tableId.isNullOrBlank()) {
+                require(InputSanitizer.isValidDocumentId(tableId)) { "Invalid tableId" }
+            }
+            val cleanName = InputSanitizer.sanitizeText(name, 20)
+            require(cleanName.isNotEmpty()) { "Table name required" }
             val ref = if (tableId.isNullOrBlank()) tablesCol(uid).document() else tablesCol(uid).document(tableId)
             docPath = ref.path
             if (tableId.isNullOrBlank()) {
                 ref.set(
                     mapOf(
-                        "name" to name.trim().take(20),
+                        "name" to cleanName,
                         "totalSeats" to totalSeats.coerceIn(1L, 20L),
                         "occupiedSeats" to 0L,
                         "createdAt" to FieldValue.serverTimestamp(),
@@ -612,7 +816,7 @@ class RestaurantRepository(
             } else {
                 ref.update(
                     mapOf(
-                        "name" to name.trim().take(20),
+                        "name" to cleanName,
                         "totalSeats" to totalSeats.coerceIn(1L, 20L),
                         "updatedAt" to FieldValue.serverTimestamp()
                     )
@@ -631,6 +835,7 @@ class RestaurantRepository(
         var docPath = "users/unauthenticated/tables/$tableId"
         return try {
             val uid = requireUserId()
+            require(InputSanitizer.isValidDocumentId(tableId)) { "Invalid tableId" }
             val ref = tablesCol(uid).document(tableId)
             docPath = ref.path
             ref.delete().awaitQueuedWrite(isOnline, OperationType.DELETE, docPath)
@@ -647,12 +852,14 @@ class RestaurantRepository(
         var docPath = "users/unauthenticated/orders"
         return try {
             val uid = requireUserId()
-            require(order.requestId.isNotBlank()) { "Order requestId required" }
+            require(InputSanitizer.isValidDocumentId(order.requestId)) { "Order requestId invalid" }
+            val boundedLines = order.lines.take(100)
+            require(boundedLines.isNotEmpty()) { "Order must contain at least one item" }
             val orderRef = ordersCol(uid).document(order.requestId)
             docPath = orderRef.path
 
             val allocations = if (order.typeEnum == OrderType.DINE_IN) {
-                order.effectiveAllocations()
+                order.effectiveAllocations().filter { InputSanitizer.isValidDocumentId(it.tableId) }
             } else {
                 emptyList()
             }
@@ -663,17 +870,26 @@ class RestaurantRepository(
             }
             val cleanLinkedSeats = if (order.typeEnum == OrderType.DINE_IN) {
                 order.linkedSeats
-                    .filter { it.tableId.isNotBlank() && it.chairId.isNotBlank() && it.tableId != order.tableId }
+                    .filter {
+                        InputSanitizer.isValidDocumentId(it.tableId) &&
+                            it.chairId.isNotBlank() &&
+                            it.tableId != order.tableId
+                    }
                     .distinctBy { it.chairId }
             } else {
                 emptyList()
             }
             val effectiveTableId = order.tableId.ifBlank { allocations.firstOrNull()?.tableId.orEmpty() }
-            val effectiveTableName = when {
-                cleanLinkedSeats.isNotEmpty() -> order.primaryTableNameOnly().ifBlank { order.tableName }
-                allocations.size > 1 -> buildCombinedTableName(allocations).ifBlank { order.tableName }
-                else -> order.tableName
-            }
+            val effectiveTableName = InputSanitizer.sanitizeText(
+                when {
+                    cleanLinkedSeats.isNotEmpty() -> order.primaryTableNameOnly().ifBlank { order.tableName }
+                    allocations.size > 1 -> buildCombinedTableName(allocations).ifBlank { order.tableName }
+                    else -> order.tableName
+                },
+                100
+            )
+            val cleanCustomerName = InputSanitizer.sanitizeText(order.customerName, 30)
+            val cleanTakeawayCode = InputSanitizer.sanitizeText(order.takeawayCode, 40)
 
             val payload = buildMap<String, Any> {
                 put("requestId", order.requestId)
@@ -688,12 +904,18 @@ class RestaurantRepository(
                 if (cleanLinkedSeats.isNotEmpty()) {
                     put("linkedSeats", cleanLinkedSeats.map { it.toMap() })
                 }
-                put("takeawayCode", order.takeawayCode)
+                put("takeawayCode", cleanTakeawayCode)
                 put("takeawayNumber", order.takeawayNumber)
-                put("customerName", order.customerName.trim().take(30))
+                put("customerName", cleanCustomerName)
                 put("businessDate", order.businessDate)
-                put("lines", order.lines.map { it.toMap() })
-                put("totalPaise", order.lines.sumOf { it.lineTotalPaise })
+                val computedLinesTotal = boundedLines.sumOf { it.lineTotalPaise }
+                val finalTotalPaise = if (order.totalPaise > 0L) {
+                    order.totalPaise.coerceIn(1L, 99_999_999L)
+                } else {
+                    computedLinesTotal.coerceIn(0L, 99_999_999L)
+                }
+                put("lines", boundedLines.map { it.toMap() })
+                put("totalPaise", finalTotalPaise)
                 put("paymentMethod", "")
                 put("amountReceivedPaise", 0L)
                 put("paymentRequestId", "")
@@ -784,12 +1006,46 @@ class RestaurantRepository(
         var docPath = "users/unauthenticated/orders/$orderId"
         return try {
             val uid = requireUserId()
+            require(InputSanitizer.isValidDocumentId(orderId)) { "Invalid orderId" }
+            val boundedLines = lines.take(100)
+            require(boundedLines.isNotEmpty()) { "Order must contain at least one item" }
+            val ref = ordersCol(uid).document(orderId)
+            docPath = ref.path
+            val safeTotal = boundedLines.sumOf { it.lineTotalPaise }.coerceIn(1L, 99_999_999L)
+            ref.update(
+                mapOf(
+                    "lines" to boundedLines.map { it.toMap() },
+                    "totalPaise" to safeTotal,
+                    "updatedAt" to FieldValue.serverTimestamp()
+                )
+            ).awaitQueuedWrite(isOnline, OperationType.UPDATE, docPath)
+            Result.success(Unit)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            handleFirestoreError(e, OperationType.UPDATE, docPath)
+            Result.failure(e)
+        }
+    }
+
+    suspend fun updateOrderTotalBeforePayment(
+        orderId: String,
+        lines: List<OrderLine>,
+        updatedTotalPaise: Long,
+        isOnline: Boolean = true
+    ): Result<Unit> {
+        var docPath = "users/unauthenticated/orders/$orderId"
+        return try {
+            val uid = requireUserId()
+            require(InputSanitizer.isValidDocumentId(orderId)) { "Invalid orderId" }
+            val boundedLines = lines.take(100)
+            require(boundedLines.isNotEmpty()) { "Order must contain at least one item" }
             val ref = ordersCol(uid).document(orderId)
             docPath = ref.path
             ref.update(
                 mapOf(
-                    "lines" to lines.map { it.toMap() },
-                    "totalPaise" to lines.sumOf { it.lineTotalPaise },
+                    "lines" to boundedLines.map { it.toMap() },
+                    "totalPaise" to updatedTotalPaise.coerceIn(1L, 99_999_999L),
                     "updatedAt" to FieldValue.serverTimestamp()
                 )
             ).awaitQueuedWrite(isOnline, OperationType.UPDATE, docPath)
@@ -1158,12 +1414,14 @@ class RestaurantRepository(
         var docPath = "users/unauthenticated/orders/${order.id}"
         return try {
             val uid = requireUserId()
+            require(InputSanitizer.isValidDocumentId(order.id)) { "Invalid orderId" }
+            require(order.statusEnum == OrderStatus.ORDERED) { "Order is already finalized" }
             val orderRef = ordersCol(uid).document(order.id)
             docPath = orderRef.path
             val orderUpdates = mapOf(
                 "status" to OrderStatus.COMPLETED.name,
                 "paymentMethod" to method.wireValue,
-                "amountReceivedPaise" to amountReceivedPaise.coerceAtLeast(0L),
+                "amountReceivedPaise" to amountReceivedPaise.coerceIn(0L, 99_999_999L),
                 "paymentRequestId" to paymentRequestId,
                 "collected" to true,
                 "paidAt" to FieldValue.serverTimestamp(),
@@ -1242,6 +1500,8 @@ class RestaurantRepository(
         var docPath = "users/unauthenticated/orders/${order.id}"
         return try {
             val uid = requireUserId()
+            require(InputSanitizer.isValidDocumentId(order.id)) { "Invalid orderId" }
+            require(order.statusEnum == OrderStatus.ORDERED) { "Order is already finalized" }
             val orderRef = ordersCol(uid).document(order.id)
             docPath = orderRef.path
             val orderUpdates = mapOf(

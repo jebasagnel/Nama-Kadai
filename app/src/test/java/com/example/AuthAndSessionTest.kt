@@ -26,7 +26,13 @@ import com.example.ui.RestaurantSnapshot
 import com.example.ui.auth.isMatchingGoogleEmail
 import com.example.ui.components.ItemEditorFormState
 import com.example.ui.components.ItemNameError
+import com.example.ui.navigation.TopTab
+import com.example.ui.navigation.computeTabSlideDirection
 import com.example.util.BusinessDayUtils
+import com.google.firebase.Timestamp
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotEquals
@@ -477,6 +483,81 @@ class AuthAndSessionTest {
         assertFalse(reset.nameInteracted)
         assertFalse(reset.priceInteracted)
         assertFalse(reset.categoryInteracted)
+    }
+
+    @Test
+    fun `STALE-ORDER BusinessDayUtils detects active orders past business-day cutoff with createdAt fallback`() {
+        val profile = RestaurantProfile(
+            userId = "u1",
+            ownerName = "Owner",
+            restaurantName = "Cafe",
+            businessDayEndMinutes = 120L // 2:00 AM cutoff
+        )
+        val currentBizDate = "2026-12-03"
+
+        // Same business date active order -> NOT stale
+        val todayOrder = RestaurantOrder(
+            id = "o_today",
+            status = OrderStatus.ORDERED.name,
+            businessDate = "2026-12-03"
+        )
+        assertEquals("2026-12-03", BusinessDayUtils.effectiveOrderBusinessDate(todayOrder, profile))
+        assertFalse(BusinessDayUtils.isOrderPastBusinessDayCutoff(todayOrder, profile, currentBizDate))
+
+        // Prior business date active order -> stale
+        val yesterdayOrder = RestaurantOrder(
+            id = "o_yesterday",
+            status = OrderStatus.ORDERED.name,
+            businessDate = "2026-12-02"
+        )
+        assertTrue(BusinessDayUtils.isOrderPastBusinessDayCutoff(yesterdayOrder, profile, currentBizDate))
+
+        // Completed or cancelled prior business date order -> NOT stale
+        val completedYesterday = yesterdayOrder.copy(id = "o_done", status = OrderStatus.COMPLETED.name)
+        val cancelledYesterday = yesterdayOrder.copy(id = "o_cancel", status = OrderStatus.CANCELLED.name)
+        assertFalse(BusinessDayUtils.isOrderPastBusinessDayCutoff(completedYesterday, profile, currentBizDate))
+        assertFalse(BusinessDayUtils.isOrderPastBusinessDayCutoff(cancelledYesterday, profile, currentBizDate))
+
+        // Blank businessDate falls back to createdAt shifted by businessDayEndMinutes (1:00 AM on Dec 3 -> Dec 2 business day)
+        val formatter = SimpleDateFormat("yyyy-MM-dd HH:mm", Locale.US)
+        val oneAmDec3 = formatter.parse("2026-12-03 01:00") ?: Date()
+        val earlyMorningOrder = RestaurantOrder(
+            id = "o_early",
+            status = OrderStatus.ORDERED.name,
+            businessDate = "",
+            createdAt = Timestamp(oneAmDec3)
+        )
+        assertEquals("2026-12-02", BusinessDayUtils.effectiveOrderBusinessDate(earlyMorningOrder, profile))
+        assertTrue(BusinessDayUtils.isOrderPastBusinessDayCutoff(earlyMorningOrder, profile, currentBizDate))
+
+        // 3:00 AM on Dec 3 with 2:00 AM cutoff belongs to 2026-12-03 business day -> NOT stale
+        val threeAmDec3 = formatter.parse("2026-12-03 03:00") ?: Date()
+        val afterCutoffOrder = RestaurantOrder(
+            id = "o_after",
+            status = OrderStatus.ORDERED.name,
+            businessDate = "",
+            createdAt = Timestamp(threeAmDec3)
+        )
+        assertEquals("2026-12-03", BusinessDayUtils.effectiveOrderBusinessDate(afterCutoffOrder, profile))
+        assertFalse(BusinessDayUtils.isOrderPastBusinessDayCutoff(afterCutoffOrder, profile, currentBizDate))
+    }
+
+    @Test
+    fun `NAV-TABS TopTab order and directional slide calculation match left-to-right navigation`() {
+        assertEquals(0, TopTab.HOME.ordinal)
+        assertEquals(1, TopTab.ORDERS.ordinal)
+        assertEquals(2, TopTab.SALES.ordinal)
+        assertEquals(3, TopTab.SETTINGS.ordinal)
+
+        // Forward navigation: targetIndex > currentIndex -> +1
+        assertEquals(1, computeTabSlideDirection(TopTab.HOME.ordinal, TopTab.ORDERS.ordinal))
+        assertEquals(1, computeTabSlideDirection(TopTab.HOME.ordinal, TopTab.SETTINGS.ordinal))
+        assertEquals(1, computeTabSlideDirection(TopTab.SALES.ordinal, TopTab.SETTINGS.ordinal))
+
+        // Reverse navigation: targetIndex < currentIndex -> -1
+        assertEquals(-1, computeTabSlideDirection(TopTab.SETTINGS.ordinal, TopTab.SALES.ordinal))
+        assertEquals(-1, computeTabSlideDirection(TopTab.SETTINGS.ordinal, TopTab.HOME.ordinal))
+        assertEquals(-1, computeTabSlideDirection(TopTab.ORDERS.ordinal, TopTab.HOME.ordinal))
     }
 
     private class InMemorySharedPreferences : SharedPreferences {

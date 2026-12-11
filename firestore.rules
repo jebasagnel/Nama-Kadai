@@ -5,6 +5,40 @@ service cloud.firestore {
       allow read, write: if false;
     }
 
+    // =========================================================================
+    // APPROVED EMAIL ALLOWLIST (Manage in Firebase Console -> Security / Rules)
+    // =========================================================================
+    // To add or remove allowed Google Sign-In emails without changing app code
+    // or rebuilding the APK:
+    //   1. Open Firebase Console -> Firestore Database -> select database
+    //      "ai-studio-android-kadaiord-a8630f90-3dda-4a7b-9856-6732bff7dac3".
+    //   2. Open the "Rules" (Security) tab.
+    //   3. Add or remove lowercase email strings inside `allowedEmails()` below.
+    //   4. Click "Publish" to apply immediately.
+    //
+    // Note: Keep all emails lowercase inside `allowedEmails()`.
+    // When `allowedEmails()` is empty (`[]`), existing authenticated owner
+    // access remains untouched. Once one or more emails are listed, only
+    // verified accounts whose email matches an entry in `allowedEmails()` are
+    // allowed. (To deny all emails when empty, remove `allowedEmails().size() == 0 ||`.)
+    // =========================================================================
+    function allowedEmails() {
+      return [
+        // Add approved Google emails here (lowercase, one per line), e.g.:
+        // 'owner@gmail.com',
+        // 'staff@gmail.com'
+      ];
+    }
+
+    function isAllowedEmail() {
+      return allowedEmails().size() == 0 ||
+             ('email' in request.auth.token &&
+              request.auth.token.email is string &&
+              'email_verified' in request.auth.token &&
+              request.auth.token.email_verified == true &&
+              request.auth.token.email.lower() in allowedEmails());
+    }
+
     function isValidId(id) {
       return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
     }
@@ -22,7 +56,7 @@ service cloud.firestore {
     }
 
     function isOwner(userId) {
-      return isSignedIn() && request.auth.uid == userId;
+      return isSignedIn() && isAllowedEmail() && request.auth.uid == userId;
     }
 
     function isValidRestaurantProfile(data) {

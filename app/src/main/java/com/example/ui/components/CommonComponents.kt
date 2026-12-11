@@ -16,6 +16,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -74,6 +75,9 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.focus.onFocusEvent
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.drawscope.Stroke
@@ -92,6 +96,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.data.model.ChairOccupancyStatus
 import com.example.data.model.ChairState
+import com.example.data.model.DietaryType
 import com.example.data.model.DiningTable
 import com.example.data.model.LinkedSeat
 import com.example.data.model.MenuCategory
@@ -99,6 +104,7 @@ import com.example.data.model.MenuItem
 import com.example.data.model.OrderType
 import com.example.data.model.RestaurantOrder
 import com.example.data.model.TableSeatAllocation
+import com.example.data.model.UNASSIGNED_CATEGORY_ID
 import com.example.data.model.buildChairId
 import com.example.data.model.buildChairLabel
 import com.example.data.model.mergeSeatAllocations
@@ -118,6 +124,103 @@ import com.example.util.BusinessDayUtils
 import com.example.util.ImageEncodeResult
 import com.example.util.ImageUtils
 import kotlinx.coroutines.launch
+
+@Composable
+fun DietaryMark(
+    isVeg: Boolean,
+    modifier: Modifier = Modifier,
+    size: Dp = 15.dp,
+    contentDescription: String? = null
+) {
+    val markColor = if (isVeg) BananaLeaf else Chilli
+    val semanticsModifier = if (contentDescription != null) {
+        modifier.semantics { this.contentDescription = contentDescription }
+    } else {
+        modifier
+    }
+    Canvas(modifier = semanticsModifier.size(size)) {
+        val strokePx = 1.35.dp.toPx().coerceAtLeast(1.5f)
+        val half = strokePx / 2f
+        val rectSize = Size(
+            width = (this.size.width - strokePx).coerceAtLeast(1f),
+            height = (this.size.height - strokePx).coerceAtLeast(1f)
+        )
+        val corner = 3.dp.toPx().coerceAtMost(rectSize.minDimension * 0.25f)
+        drawRoundRect(
+            color = markColor,
+            topLeft = Offset(half, half),
+            size = rectSize,
+            cornerRadius = CornerRadius(corner, corner),
+            style = Stroke(width = strokePx)
+        )
+        drawCircle(
+            color = markColor,
+            radius = this.size.minDimension * 0.24f,
+            center = Offset(this.size.width / 2f, this.size.height / 2f)
+        )
+    }
+}
+
+@Composable
+fun DietaryTypeSelector(
+    selected: DietaryType,
+    onSelect: (DietaryType) -> Unit,
+    strings: UiStrings,
+    modifier: Modifier = Modifier,
+    compact: Boolean = false,
+    enabled: Boolean = true,
+    testTagPrefix: String = "dietary"
+) {
+    Row(
+        modifier = modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        val options = listOf(
+            DietaryType.VEG to strings.vegLabel,
+            DietaryType.NON_VEG to strings.nonVegLabel
+        )
+        options.forEach { (type, label) ->
+            val isSelected = selected == type
+            val isVeg = type == DietaryType.VEG
+            val accent = if (isVeg) BananaLeaf else Chilli
+            val softBg = if (isVeg) BananaLeafSoft else ChilliSoft
+            Surface(
+                shape = RoundedCornerShape(if (compact) 10.dp else 12.dp),
+                color = if (isSelected) softBg else SurfaceWhite,
+                border = BorderStroke(
+                    width = if (isSelected) 1.5.dp else 1.dp,
+                    color = if (isSelected) accent else Steel
+                ),
+                modifier = Modifier
+                    .weight(1f)
+                    .heightIn(min = if (compact) 42.dp else 48.dp)
+                    .clickable(enabled = enabled) { onSelect(type) }
+                    .testTag("${testTagPrefix}_${type.wireValue}")
+            ) {
+                Row(
+                    modifier = Modifier.padding(
+                        horizontal = if (compact) 10.dp else 12.dp,
+                        vertical = if (compact) 8.dp else 10.dp
+                    ),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.Center
+                ) {
+                    DietaryMark(isVeg = isVeg, size = if (compact) 13.dp else 15.dp)
+                    Spacer(Modifier.width(if (compact) 6.dp else 8.dp))
+                    Text(
+                        text = label,
+                        style = if (compact) MaterialTheme.typography.labelLarge else MaterialTheme.typography.bodyLarge,
+                        fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
+                        color = if (isSelected) accent else FilterCoffee,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+            }
+        }
+    }
+}
 
 @Composable
 fun OfflineBanner(text: String) {
@@ -1424,7 +1527,14 @@ fun OrderSummaryCard(
     strings: UiStrings,
     onClick: () -> Unit,
     selected: Boolean = false,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    isStalePastCutoff: Boolean = false,
+    staleBadgeText: String = "",
+    settleLabel: String = "",
+    onQuickSettle: (() -> Unit)? = null,
+    tableManagementEnabled: Boolean = true,
+    isCancelled: Boolean = false,
+    cancelledBadgeText: String = ""
 ) {
     val isTakeaway = order.typeEnum == OrderType.TAKEAWAY
     val title = if (isTakeaway) {
@@ -1443,9 +1553,17 @@ fun OrderSummaryCard(
     val elapsed = BusinessDayUtils.formatElapsedMinutes(createdMillis)
 
     Surface(
-        shape = MaterialTheme.shapes.medium,
+        shape = MaterialTheme.shapes.large,
         color = if (selected) BananaLeafSoft else SurfaceWhite,
-        border = BorderStroke(if (selected) 2.dp else 1.dp, if (selected) BananaLeaf else Steel),
+        border = BorderStroke(
+            width = if (selected) 2.dp else 1.dp,
+            color = when {
+                selected -> BananaLeaf
+                isCancelled -> Chilli.copy(alpha = 0.35f)
+                isStalePastCutoff -> Chilli.copy(alpha = 0.45f)
+                else -> Steel
+            }
+        ),
         modifier = modifier
             .fillMaxWidth()
             .clickable(onClick = onClick)
@@ -1461,12 +1579,22 @@ fun OrderSummaryCard(
                 modifier = Modifier
                     .size(44.dp)
                     .clip(RoundedCornerShape(10.dp))
-                    .background(if (isTakeaway) TurmericSoft else BananaLeafSoft)
+                    .background(
+                        when {
+                            isCancelled || isStalePastCutoff -> ChilliSoft
+                            isTakeaway -> TurmericSoft
+                            else -> BananaLeafSoft
+                        }
+                    )
             ) {
                 Icon(
                     imageVector = if (isTakeaway) AppIcons.TakeoutDining else AppIcons.Restaurant,
                     contentDescription = null,
-                    tint = if (isTakeaway) FilterCoffee else BananaLeaf
+                    tint = when {
+                        isCancelled || isStalePastCutoff -> Chilli
+                        isTakeaway -> FilterCoffee
+                        else -> BananaLeaf
+                    }
                 )
             }
             Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
@@ -1479,10 +1607,10 @@ fun OrderSummaryCard(
                     overflow = TextOverflow.Ellipsis
                 )
                 val metaParts = buildList {
-                    if (!isTakeaway && order.peopleCount > 0) {
+                    if (tableManagementEnabled && !isTakeaway && order.peopleCount > 0) {
                         add(strings.peopleCountShort.format(order.peopleCount.toInt()))
                     }
-                    if (!isTakeaway && order.linkedSeats.isNotEmpty()) {
+                    if (tableManagementEnabled && !isTakeaway && order.linkedSeats.isNotEmpty()) {
                         add(strings.linkedSeatsCountLabel.format(order.linkedSeats.size))
                     }
                     add(strings.itemsCountShort.format(order.totalItemsCount))
@@ -1495,13 +1623,99 @@ fun OrderSummaryCard(
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
                 )
+                val comboLines = remember(order.lines) {
+                    order.lines.filter { it.comboBreakdown.isNotBlank() }
+                }
+                if (comboLines.isNotEmpty()) {
+                    val comboSummary = comboLines.joinToString(" · ") {
+                        "${it.itemName}: ${it.comboBreakdown}"
+                    }
+                    Text(
+                        text = comboSummary,
+                        style = MaterialTheme.typography.labelSmall,
+                        color = FilterCoffeeMuted,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+                if (isCancelled && cancelledBadgeText.isNotBlank()) {
+                    Surface(
+                        color = ChilliSoft,
+                        shape = RoundedCornerShape(6.dp),
+                        modifier = Modifier.testTag("order_cancelled_badge_${order.id}")
+                    ) {
+                        Text(
+                            text = cancelledBadgeText,
+                            style = MaterialTheme.typography.labelSmall,
+                            fontWeight = FontWeight.SemiBold,
+                            color = Chilli,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
+                        )
+                    }
+                }
+                if (isStalePastCutoff && staleBadgeText.isNotBlank()) {
+                    Surface(
+                        color = ChilliSoft,
+                        shape = RoundedCornerShape(6.dp),
+                        modifier = Modifier.testTag("order_stale_badge_${order.id}")
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(4.dp)
+                        ) {
+                            Icon(
+                                imageVector = AppIcons.Schedule,
+                                contentDescription = null,
+                                tint = Chilli,
+                                modifier = Modifier.size(13.dp)
+                            )
+                            Text(
+                                text = staleBadgeText,
+                                style = MaterialTheme.typography.labelSmall,
+                                fontWeight = FontWeight.SemiBold,
+                                color = Chilli,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+                    }
+                }
             }
-            Text(
-                text = BusinessDayUtils.formatRupees(order.totalPaise),
-                style = MaterialTheme.typography.titleLarge.copy(fontFeatureSettings = "tnum"),
-                fontWeight = FontWeight.Bold,
-                color = FilterCoffee
-            )
+            Column(
+                horizontalAlignment = Alignment.End,
+                verticalArrangement = Arrangement.spacedBy(6.dp)
+            ) {
+                Text(
+                    text = BusinessDayUtils.formatRupees(order.totalPaise),
+                    style = MaterialTheme.typography.titleLarge.copy(fontFeatureSettings = "tnum"),
+                    fontWeight = FontWeight.Bold,
+                    color = if (isCancelled) Chilli else FilterCoffee
+                )
+                if (isStalePastCutoff && onQuickSettle != null && settleLabel.isNotBlank()) {
+                    OutlinedButton(
+                        onClick = onQuickSettle,
+                        shape = CircleShape,
+                        border = BorderStroke(1.dp, Chilli.copy(alpha = 0.55f)),
+                        colors = ButtonDefaults.outlinedButtonColors(
+                            containerColor = ChilliSoft,
+                            contentColor = Chilli
+                        ),
+                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 4.dp),
+                        modifier = Modifier
+                            .heightIn(min = 48.dp)
+                            .testTag("order_quick_settle_${order.id}")
+                    ) {
+                        Text(
+                            text = settleLabel,
+                            style = MaterialTheme.typography.labelMedium,
+                            fontWeight = FontWeight.Bold
+                        )
+                    }
+                }
+            }
         }
     }
 }
@@ -1517,6 +1731,7 @@ data class ItemEditorFormState(
     val selectedCategoryId: String = "",
     val active: Boolean = true,
     val photoBase64: String = "",
+    val dietaryType: DietaryType = DietaryType.VEG,
     val attemptedSave: Boolean = false,
     val nameInteracted: Boolean = false,
     val priceInteracted: Boolean = false,
@@ -1578,6 +1793,7 @@ data class ItemEditorFormState(
             selectedCategoryId = existingItem?.categoryId ?: categories.firstOrNull()?.id.orEmpty(),
             active = existingItem?.active ?: true,
             photoBase64 = existingItem?.photoBase64.orEmpty(),
+            dietaryType = existingItem?.dietaryEnum ?: DietaryType.VEG,
             attemptedSave = false,
             nameInteracted = false,
             priceInteracted = false,
@@ -1595,7 +1811,7 @@ fun ItemEditorDialog(
     strings: UiStrings,
     onAddInlineCategory: (name: String, onCreated: (String) -> Unit) -> Unit,
     onDismiss: () -> Unit,
-    onSave: (name: String, pricePaise: Long, categoryId: String, active: Boolean, photoBase64: String) -> Unit,
+    onSave: (name: String, pricePaise: Long, categoryId: String, active: Boolean, photoBase64: String, dietaryType: DietaryType) -> Unit,
     onDelete: (() -> Unit)? = null
 ) {
     val context = LocalContext.current
@@ -1783,7 +1999,12 @@ fun ItemEditorDialog(
                         .testTag("item_price_input")
                 )
 
-                val selectedCategoryName = categories.firstOrNull { it.id == formState.selectedCategoryId }?.name.orEmpty()
+                val selectedCategoryName = categories.firstOrNull { it.id == formState.selectedCategoryId }?.name
+                    ?: if (formState.selectedCategoryId == UNASSIGNED_CATEGORY_ID) {
+                        strings.unassignedCategoryLabel
+                    } else {
+                        ""
+                    }
                 ExposedDropdownMenuBox(
                     expanded = categoryExpanded,
                     onExpandedChange = { expanded ->
@@ -1827,6 +2048,16 @@ fun ItemEditorDialog(
                                 }
                             )
                         }
+                        DropdownMenuItem(
+                            text = { Text(strings.unassignedCategoryLabel, color = FilterCoffeeMuted) },
+                            onClick = {
+                                formState = formState.copy(
+                                    selectedCategoryId = UNASSIGNED_CATEGORY_ID,
+                                    categoryInteracted = true
+                                )
+                                categoryExpanded = false
+                            }
+                        )
                         DropdownMenuItem(
                             text = { Text("+ ${strings.addNewCategoryInline}", color = BananaLeaf, fontWeight = FontWeight.SemiBold) },
                             onClick = {
@@ -1872,6 +2103,20 @@ fun ItemEditorDialog(
                     }
                 }
 
+                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Text(
+                        text = strings.dietaryTypeLabel,
+                        style = MaterialTheme.typography.labelLarge,
+                        color = FilterCoffeeMuted
+                    )
+                    DietaryTypeSelector(
+                        selected = formState.dietaryType,
+                        onSelect = { formState = formState.copy(dietaryType = it) },
+                        strings = strings,
+                        testTagPrefix = "item_editor_dietary"
+                    )
+                }
+
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.SpaceBetween,
@@ -1910,7 +2155,8 @@ fun ItemEditorDialog(
                             paise,
                             submitted.selectedCategoryId,
                             submitted.active,
-                            submitted.photoBase64
+                            submitted.photoBase64,
+                            submitted.dietaryType
                         )
                     }
                 },

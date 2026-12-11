@@ -72,6 +72,32 @@ data class RestaurantProfile(
     val appLanguage: AppLanguage get() = AppLanguage.fromRaw(language)
 }
 
+/**
+ * Reserved categoryId sentinel assigned when an item is removed from a category
+ * without deleting it from the master menu. Matches Firestore `isValidId` regex.
+ */
+const val UNASSIGNED_CATEGORY_ID = "uncategorized"
+
+enum class DietaryType(val wireValue: String) {
+    VEG("veg"),
+    NON_VEG("non-veg");
+
+    companion object {
+        fun fromRaw(raw: Any?): DietaryType = when (raw) {
+            is DietaryType -> raw
+            is Boolean -> if (raw) VEG else NON_VEG
+            is String -> {
+                val norm = raw.trim().lowercase()
+                when (norm) {
+                    "non-veg", "non_veg", "nonveg", "non veg", "false", "n", "nonveg_item" -> NON_VEG
+                    else -> VEG
+                }
+            }
+            else -> VEG
+        }
+    }
+}
+
 @Keep
 @IgnoreExtraProperties
 data class MenuCategory(
@@ -92,9 +118,18 @@ data class MenuItem(
     val active: Boolean = true,
     val archived: Boolean = false,
     val photoBase64: String = "",
+    @get:com.google.firebase.firestore.Exclude val dietaryType: String = DietaryType.VEG.wireValue,
     @ServerTimestamp val createdAt: Timestamp? = null,
     @ServerTimestamp val updatedAt: Timestamp? = null
-)
+) {
+    @get:com.google.firebase.firestore.Exclude
+    val dietaryEnum: DietaryType
+        get() = DietaryType.fromRaw(dietaryType)
+
+    @get:com.google.firebase.firestore.Exclude
+    val isVeg: Boolean
+        get() = dietaryEnum == DietaryType.VEG
+}
 
 @Keep
 @IgnoreExtraProperties
@@ -117,18 +152,27 @@ data class OrderLine(
     val categoryId: String = "",
     val categoryName: String = "",
     val unitPricePaise: Long = 0L,
-    val quantity: Long = 1L
+    val quantity: Long = 1L,
+    val comboBreakdown: String = ""
 ) {
     val lineTotalPaise: Long get() = unitPricePaise * quantity
 
-    fun toMap(): Map<String, Any> = mapOf(
-        "itemId" to itemId,
-        "itemName" to itemName,
-        "categoryId" to categoryId,
-        "categoryName" to categoryName,
-        "unitPricePaise" to unitPricePaise,
-        "quantity" to quantity
-    )
+    fun toMap(): Map<String, Any> = buildMap {
+        val cleanItemId = com.example.security.InputSanitizer.sanitizeText(itemId, 128)
+        val cleanItemName = com.example.security.InputSanitizer.sanitizeText(itemName, 60)
+        val cleanCategoryId = com.example.security.InputSanitizer.sanitizeText(categoryId, 128)
+        val cleanCategoryName = com.example.security.InputSanitizer.sanitizeText(categoryName, 40)
+        val cleanBreakdown = com.example.security.InputSanitizer.sanitizeText(comboBreakdown, 240)
+        put("itemId", cleanItemId)
+        put("itemName", cleanItemName)
+        put("categoryId", cleanCategoryId)
+        put("categoryName", cleanCategoryName)
+        put("unitPricePaise", unitPricePaise.coerceIn(0L, 9_999_999L))
+        put("quantity", quantity.coerceIn(1L, 99L))
+        if (cleanBreakdown.isNotBlank()) {
+            put("comboBreakdown", cleanBreakdown)
+        }
+    }
 }
 
 @Keep

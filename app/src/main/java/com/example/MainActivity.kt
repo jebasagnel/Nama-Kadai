@@ -2,20 +2,52 @@ package com.example
 
 import android.os.Build
 import android.os.Bundle
+import android.util.Log
 import android.view.Display
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.fragment.app.FragmentActivity
+import androidx.metrics.performance.JankStats
+import androidx.metrics.performance.PerformanceMetricsState
 import com.example.ui.navigation.KadaiOrderApp
 
 class MainActivity : FragmentActivity() {
 
+    private var jankStats: JankStats? = null
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            window.decorView.defaultFocusHighlightEnabled = false
+        }
         configureMaxRefreshRate()
         setContent {
             KadaiOrderApp()
+        }
+        setupJankStats()
+    }
+
+    override fun onResume() {
+        super.onResume()
+        jankStats?.isTrackingEnabled = true
+    }
+
+    override fun onPause() {
+        jankStats?.isTrackingEnabled = false
+        super.onPause()
+    }
+
+    private fun setupJankStats() {
+        runCatching {
+            val metricsStateHolder = PerformanceMetricsState.getHolderForHierarchy(window.decorView)
+            metricsStateHolder.state?.putState("Activity", "MainActivity")
+            jankStats = JankStats.createAndTrack(window) { frameData ->
+                if (frameData.isJank && BuildConfig.DEBUG) {
+                    val uiMs = frameData.frameDurationUiNanos / 1_000_000L
+                    Log.d("KadaiJank", "Jank frame (${uiMs}ms) states=${frameData.states}")
+                }
+            }
         }
     }
 

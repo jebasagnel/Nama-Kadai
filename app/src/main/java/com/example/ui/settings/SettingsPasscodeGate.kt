@@ -50,6 +50,7 @@ import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.example.R
 import com.example.i18n.UiStrings
+import com.example.security.PinAttemptLimiter
 import com.example.security.PinSecurity
 import com.example.ui.components.PasscodeTextField
 import com.example.ui.auth.findActivity
@@ -85,6 +86,7 @@ internal fun SettingsPasscodeGate(
     val biometricAvailable = remember(context) { BiometricHelper.isBiometricAvailable(context) }
     val canUseBiometric = hasExistingPin && expectedPinHash.isNotBlank() && biometricAvailable && biometricEnabled
 
+    val attemptLimiter = remember { PinAttemptLimiter() }
     var input by remember { mutableStateOf("") }
     var confirmInput by remember { mutableStateOf("") }
     var errorMsg by remember { mutableStateOf<String?>(null) }
@@ -188,11 +190,23 @@ internal fun SettingsPasscodeGate(
                 Button(
                     onClick = {
                         if (hasExistingPin) {
-                            if (onVerifyPin(input)) {
+                            if (attemptLimiter.isLockedOut()) {
+                                errorMsg = strings.errTooManyPinAttempts.format(
+                                    attemptLimiter.remainingCooldownSeconds().coerceAtLeast(1)
+                                )
+                            } else if (onVerifyPin(input)) {
+                                attemptLimiter.reset()
                                 input = ""
                                 onUnlockSuccess()
                             } else {
-                                errorMsg = strings.wrongPasscodeError
+                                val triggeredLockout = attemptLimiter.recordFailure()
+                                errorMsg = if (triggeredLockout) {
+                                    strings.errTooManyPinAttempts.format(
+                                        attemptLimiter.remainingCooldownSeconds().coerceAtLeast(1)
+                                    )
+                                } else {
+                                    strings.wrongPasscodeError
+                                }
                             }
                         } else {
                             when {
@@ -320,6 +334,7 @@ internal fun SettingsPasscodeGate(
                             resetPinInput != resetPinConfirm ->
                                 resetPinError = strings.errPasscodeMismatch
                             else -> {
+                                attemptLimiter.reset()
                                 showResetPinDialog = false
                                 onSetNewPin(PinSecurity.hashPin(resetPinInput.trim()))
                             }

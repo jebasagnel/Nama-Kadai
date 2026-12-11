@@ -3,12 +3,15 @@ package com.example.ui.orders
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -26,7 +29,9 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
+import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.relocation.BringIntoViewRequester
 import androidx.compose.foundation.relocation.bringIntoViewRequester
 import androidx.compose.foundation.rememberScrollState
@@ -35,10 +40,13 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
+import androidx.compose.material.icons.automirrored.rounded.ArrowForward
+import androidx.compose.material.icons.rounded.Add
 import com.example.ui.theme.AppIcons
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FilterChipDefaults
@@ -54,6 +62,8 @@ import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
@@ -65,6 +75,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.onFocusEvent
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
@@ -72,11 +83,18 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.example.data.model.COMBOS_CATEGORY_ID
 import com.example.data.model.ChairOccupancyStatus
 import com.example.data.model.ChairState
 import com.example.data.model.DiningTable
 import com.example.data.model.LinkedSeat
+import com.example.data.model.MenuCombo
 import com.example.data.model.MenuItem
 import com.example.data.model.OrderLine
 import com.example.data.model.OrderType
@@ -85,6 +103,7 @@ import com.example.data.model.TableSeatAllocation
 import com.example.i18n.UiStrings
 import com.example.ui.MainViewModel
 import com.example.ui.RestaurantSnapshot
+import com.example.ui.components.DietaryMark
 import com.example.ui.components.InteractiveChairPicker
 import com.example.ui.components.ItemThumbnail
 import com.example.ui.components.KadaiPillSearchBar
@@ -103,10 +122,18 @@ import com.example.ui.theme.KolamWhite
 import com.example.ui.theme.Steel
 import com.example.ui.theme.SurfaceMuted
 import com.example.ui.theme.SurfaceWhite
+import com.example.ui.theme.Turmeric
 import com.example.ui.theme.TurmericSoft
 import com.example.util.BusinessDayUtils
+import com.example.util.TrackGridScrollJankState
+import com.example.util.TrackScreenJankState
+import com.example.util.TrackScrollJankState
 
-@OptIn(ExperimentalMaterial3Api::class, ExperimentalFoundationApi::class)
+@OptIn(
+    ExperimentalMaterial3Api::class,
+    ExperimentalFoundationApi::class,
+    ExperimentalLayoutApi::class
+)
 @Composable
 fun NewOrderScreen(
     snapshot: RestaurantSnapshot,
@@ -115,18 +142,33 @@ fun NewOrderScreen(
     onOpenSettings: () -> Unit,
     onOrderSaved: () -> Unit,
     onExit: () -> Unit,
-    onOpenOrder: ((String) -> Unit)? = null
+    onOpenOrder: ((String) -> Unit)? = null,
+    tableManagementEnabled: Boolean = true,
+    onQuickCheckout: (List<OrderLine>, String) -> Unit = { _, _ -> }
 ) {
     val scope = rememberCoroutineScope()
+    val combosEnabled by viewModel.combosEnabled.collectAsStateWithLifecycle()
+    val allCombos by viewModel.combos.collectAsStateWithLifecycle()
     val activeItems = remember(snapshot.items) { snapshot.items.filter { it.active && !it.archived } }
-    val hasValidMenu = remember(snapshot.categories, activeItems) {
-        snapshot.categories.isNotEmpty() && activeItems.isNotEmpty()
+    val activeCombos = remember(combosEnabled, allCombos) {
+        if (combosEnabled) allCombos.filter { it.active } else emptyList()
+    }
+    val visibleCategories = remember(snapshot.categories) {
+        snapshot.categories.filterNot { it.id == COMBOS_CATEGORY_ID }
+    }
+    val categoryNameById = remember(visibleCategories) {
+        visibleCategories.associate { it.id to it.name }
+    }
+    val hasValidMenu = remember(visibleCategories, activeItems, combosEnabled, activeCombos) {
+        (visibleCategories.isNotEmpty() && activeItems.isNotEmpty()) || (combosEnabled && activeCombos.isNotEmpty())
     }
     val chairStatesByTable = remember(snapshot.tables, snapshot.orders) {
         snapshot.tables.associate { it.id to snapshot.deriveChairStatesForTable(it) }
     }
 
-    var step by remember { mutableIntStateOf(1) }
+    var step by remember(tableManagementEnabled) {
+        mutableIntStateOf(if (tableManagementEnabled) 1 else 3)
+    }
     var orderType by remember { mutableStateOf<OrderType?>(null) }
     var selectedTable by remember { mutableStateOf<DiningTable?>(null) }
     var selectedChairIndices by remember { mutableStateOf(emptySet<Int>()) }
@@ -139,11 +181,30 @@ fun NewOrderScreen(
     var selectedCategoryId by remember { mutableStateOf<String?>(null) }
     var searchQuery by remember { mutableStateOf("") }
     val cartQuantities = remember { mutableStateMapOf<String, Int>() }
+    val cartComboQuantities = remember { mutableStateMapOf<String, Int>() }
 
     var showDiscardDialog by remember { mutableStateOf(false) }
     var isSubmitting by remember { mutableStateOf(false) }
+    var isNavigatingToQuickPay by remember { mutableStateOf(false) }
     var errorMessage by remember { mutableStateOf<String?>(null) }
     var conflictOrder by remember { mutableStateOf<RestaurantOrder?>(null) }
+
+    val lifecycleOwner = LocalLifecycleOwner.current
+    DisposableEffect(lifecycleOwner) {
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_RESUME) {
+                isNavigatingToQuickPay = false
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
+    }
+    LaunchedEffect(isNavigatingToQuickPay) {
+        if (isNavigatingToQuickPay) {
+            delay(500L)
+            isNavigatingToQuickPay = false
+        }
+    }
 
     val cleanLinkedSeats = remember(linkedSeats, selectedTable?.id, chairStatesByTable) {
         linkedSeats.filter { seat ->
@@ -166,10 +227,39 @@ fun NewOrderScreen(
         0
     }
 
-    val hasCartItems by remember { derivedStateOf { cartQuantities.values.any { it > 0 } } }
+    val hasCartItems by remember {
+        derivedStateOf {
+            cartQuantities.values.any { it > 0 } || cartComboQuantities.values.any { it > 0 }
+        }
+    }
+
+    LaunchedEffect(combosEnabled) {
+        if (!combosEnabled && selectedCategoryId == COMBOS_CATEGORY_ID) {
+            selectedCategoryId = null
+        }
+    }
+
+    LaunchedEffect(tableManagementEnabled) {
+        if (!tableManagementEnabled) {
+            showLinkSeatsSheet = false
+            tappedLinkedChair = null
+            linkedSeats = emptyList()
+            if (step != 3) {
+                step = 3
+            }
+        } else if (step == 3 && orderType == null) {
+            step = 1
+        }
+    }
 
     val handleBack: () -> Unit = {
-        if (step > 1) {
+        if (!tableManagementEnabled) {
+            if (hasCartItems) {
+                showDiscardDialog = true
+            } else {
+                onExit()
+            }
+        } else if (step > 1) {
             if (step == 3 && hasCartItems) {
                 showDiscardDialog = true
             } else {
@@ -182,11 +272,11 @@ fun NewOrderScreen(
 
     BackHandler(onBack = handleBack)
 
-    val cartLines by remember(snapshot.items, snapshot.categories) {
+    val cartLines by remember(visibleCategories, snapshot.items, combosEnabled, allCombos, strings.combosLabel) {
         derivedStateOf {
-            val catNames = snapshot.categories.associate { it.id to it.name }
+            val catNames = visibleCategories.associate { it.id to it.name }
             val itemsById = snapshot.items.associateBy { it.id }
-            cartQuantities.entries
+            val regularLines = cartQuantities.entries
                 .filter { it.value > 0 }
                 .mapNotNull { (itemId, qty) ->
                     val item = itemsById[itemId] ?: return@mapNotNull null
@@ -199,10 +289,24 @@ fun NewOrderScreen(
                         quantity = qty.toLong()
                     )
                 }
+            val combosById = allCombos.associateBy { it.id }
+            val comboLines = if (combosEnabled) {
+                cartComboQuantities.entries
+                    .filter { it.value > 0 }
+                    .mapNotNull { (comboId, qty) ->
+                        val combo = combosById[comboId] ?: return@mapNotNull null
+                        combo.toOrderLine(categoryLabel = strings.combosLabel, quantity = qty)
+                    }
+            } else {
+                emptyList()
+            }
+            regularLines + comboLines
         }
     }
     val cartTotalPaise by remember { derivedStateOf { cartLines.sumOf { it.lineTotalPaise } } }
     val cartItemCount by remember { derivedStateOf { cartLines.sumOf { it.quantity.toInt() } } }
+
+    TrackScreenJankState("NewOrder", step)
 
     Surface(
         modifier = Modifier.fillMaxSize(),
@@ -446,7 +550,10 @@ fun NewOrderScreen(
                                             maxWidth >= 560.dp -> 3
                                             else -> 2
                                         }
+                                        val tableGridState = rememberLazyGridState()
+                                        TrackGridScrollJankState("new_order_tables", tableGridState)
                                         LazyVerticalGrid(
+                                            state = tableGridState,
                                             columns = GridCells.Fixed(cols),
                                             contentPadding = PaddingValues(16.dp),
                                             horizontalArrangement = Arrangement.spacedBy(12.dp),
@@ -565,7 +672,7 @@ fun NewOrderScreen(
                                                     val hasOtherTables = remember(snapshot.tables, currentSelected.id) {
                                                         snapshot.tables.any { it.id != currentSelected.id }
                                                     }
-                                                    if (hasOtherTables || linkedAllocations.isNotEmpty()) {
+                                                    if (tableManagementEnabled && (hasOtherTables || linkedAllocations.isNotEmpty())) {
                                                         OutlinedButton(
                                                             onClick = { showLinkSeatsSheet = true },
                                                             border = BorderStroke(1.dp, BananaLeaf),
@@ -588,7 +695,7 @@ fun NewOrderScreen(
                                                             )
                                                         }
                                                     }
-                                                    if (linkedAllocations.isNotEmpty()) {
+                                                    if (tableManagementEnabled && linkedAllocations.isNotEmpty()) {
                                                         val combinedSummary = (listOf(
                                                             TableSeatAllocation(
                                                                 currentSelected.id,
@@ -739,11 +846,24 @@ fun NewOrderScreen(
 
                     3 -> {
                         val filteredItems = remember(activeItems, selectedCategoryId, searchQuery) {
-                            activeItems.filter { item ->
-                                val matchesCat = selectedCategoryId == null || item.categoryId == selectedCategoryId
-                                val matchesSearch = searchQuery.isBlank() ||
-                                    item.name.contains(searchQuery.trim(), ignoreCase = true)
-                                matchesCat && matchesSearch
+                            if (selectedCategoryId == COMBOS_CATEGORY_ID) {
+                                emptyList()
+                            } else {
+                                activeItems.filter { item ->
+                                    val matchesCat = selectedCategoryId == null || item.categoryId == selectedCategoryId
+                                    val matchesSearch = searchQuery.isBlank() ||
+                                        item.name.contains(searchQuery.trim(), ignoreCase = true)
+                                    matchesCat && matchesSearch
+                                }
+                            }
+                        }
+                        val filteredCombos = remember(combosEnabled, activeCombos, selectedCategoryId, searchQuery) {
+                            if (!combosEnabled) {
+                                emptyList()
+                            } else if (selectedCategoryId == null || selectedCategoryId == COMBOS_CATEGORY_ID) {
+                                activeCombos.filter { it.matchesSearch(searchQuery) }
+                            } else {
+                                emptyList()
                             }
                         }
                         Column(modifier = Modifier.fillMaxSize()) {
@@ -774,9 +894,24 @@ fun NewOrderScreen(
                                         selectedContainerColor = BananaLeaf,
                                         selectedLabelColor = Color.White,
                                         containerColor = SurfaceWhite
-                                    )
+                                    ),
+                                    modifier = Modifier.testTag("menu_chip_all")
                                 )
-                                snapshot.categories.forEach { cat ->
+                                if (combosEnabled) {
+                                    FilterChip(
+                                        selected = selectedCategoryId == COMBOS_CATEGORY_ID,
+                                        onClick = { selectedCategoryId = COMBOS_CATEGORY_ID },
+                                        shape = CircleShape,
+                                        label = { Text(strings.combosLabel) },
+                                        colors = FilterChipDefaults.filterChipColors(
+                                            selectedContainerColor = BananaLeaf,
+                                            selectedLabelColor = Color.White,
+                                            containerColor = SurfaceWhite
+                                        ),
+                                        modifier = Modifier.testTag("menu_chip_combos")
+                                    )
+                                }
+                                visibleCategories.forEach { cat ->
                                     key(cat.id) {
                                         FilterChip(
                                             selected = selectedCategoryId == cat.id,
@@ -793,27 +928,35 @@ fun NewOrderScreen(
                                 }
                             }
 
-                            BoxWithConstraints(modifier = Modifier.weight(1f)) {
-                                val cols = when {
-                                    maxWidth >= 900.dp -> 4
-                                    maxWidth >= 560.dp -> 3
-                                    else -> 2
-                                }
-                                LazyVerticalGrid(
-                                    columns = GridCells.Fixed(cols),
-                                    contentPadding = PaddingValues(16.dp),
-                                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                            val menuListState = rememberLazyListState()
+                            TrackScrollJankState("new_order_menu", menuListState)
+                            Box(
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .fillMaxWidth(),
+                                contentAlignment = Alignment.TopCenter
+                            ) {
+                                LazyColumn(
+                                    state = menuListState,
+                                    contentPadding = PaddingValues(horizontal = 16.dp, vertical = 10.dp),
                                     verticalArrangement = Arrangement.spacedBy(12.dp),
-                                    modifier = Modifier.fillMaxSize()
+                                    modifier = Modifier
+                                        .widthIn(max = 700.dp)
+                                        .fillMaxSize()
                                 ) {
-                                    items(filteredItems, key = { it.id }, contentType = { "menu_tile" }) { item ->
+                                    items(
+                                        items = filteredItems,
+                                        key = { it.id },
+                                        contentType = { "menu_list_card" }
+                                    ) { item ->
                                         val qty = cartQuantities[item.id] ?: 0
-                                        MenuTile(
+                                        MenuListCard(
                                             item = item,
+                                            categoryName = categoryNameById[item.categoryId].orEmpty(),
                                             quantity = qty,
-                                            onTapTile = {
-                                                val nextQty = (qty + 1).coerceAtMost(99)
-                                                cartQuantities[item.id] = nextQty
+                                            addLabel = strings.addButtonLabel,
+                                            onAdd = {
+                                                cartQuantities[item.id] = (qty + 1).coerceAtMost(99)
                                             },
                                             onDecrement = {
                                                 if (qty <= 1) cartQuantities.remove(item.id)
@@ -824,37 +967,122 @@ fun NewOrderScreen(
                                             }
                                         )
                                     }
+                                    if (filteredCombos.isNotEmpty()) {
+                                        items(
+                                            items = filteredCombos,
+                                            key = { "combo_${it.id}" },
+                                            contentType = { "combo_list_card" }
+                                        ) { combo ->
+                                            val qty = cartComboQuantities[combo.id] ?: 0
+                                            ComboListCard(
+                                                combo = combo,
+                                                savingsLabel = if (combo.savingsPaise > 0L) {
+                                                    strings.comboSavingsBadge.format(BusinessDayUtils.formatRupees(combo.savingsPaise))
+                                                } else {
+                                                    ""
+                                                },
+                                                quantity = qty,
+                                                addLabel = strings.addButtonLabel,
+                                                onAdd = {
+                                                    cartComboQuantities[combo.id] = (qty + 1).coerceAtMost(99)
+                                                },
+                                                onDecrement = {
+                                                    if (qty <= 1) cartComboQuantities.remove(combo.id)
+                                                    else cartComboQuantities[combo.id] = qty - 1
+                                                },
+                                                onIncrement = {
+                                                    cartComboQuantities[combo.id] = (qty + 1).coerceAtMost(99)
+                                                }
+                                            )
+                                        }
+                                    }
                                 }
                             }
 
-                            Surface(
-                                color = SurfaceWhite,
-                                border = BorderStroke(1.dp, Steel),
-                                modifier = Modifier.fillMaxWidth()
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(horizontal = 16.dp, vertical = 10.dp),
+                                contentAlignment = Alignment.Center
                             ) {
-                                Row(
+                                Surface(
+                                    shape = RoundedCornerShape(18.dp),
+                                    color = BananaLeaf,
+                                    shadowElevation = 4.dp,
                                     modifier = Modifier
+                                        .widthIn(max = 700.dp)
                                         .fillMaxWidth()
-                                        .padding(16.dp),
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.SpaceBetween
+                                        .testTag("sticky_cart_summary_bar")
                                 ) {
-                                    Text(
-                                        text = "${strings.itemsCountShort.format(cartItemCount)} · ${BusinessDayUtils.formatRupees(cartTotalPaise)}",
-                                        style = MaterialTheme.typography.titleMedium.copy(fontFeatureSettings = "tnum"),
-                                        fontWeight = FontWeight.Bold,
-                                        color = FilterCoffee
-                                    )
-                                    Button(
-                                        onClick = { step = 4 },
-                                        enabled = cartItemCount > 0,
-                                        shape = CircleShape,
-                                        colors = ButtonDefaults.buttonColors(containerColor = BananaLeaf),
+                                    Row(
                                         modifier = Modifier
-                                            .height(48.dp)
-                                            .testTag("menu_review_button")
+                                            .fillMaxWidth()
+                                            .padding(horizontal = 16.dp, vertical = 12.dp),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(12.dp)
                                     ) {
-                                        Text(strings.reviewOrder)
+                                        Column(
+                                            modifier = Modifier.weight(1f),
+                                            verticalArrangement = Arrangement.spacedBy(2.dp)
+                                        ) {
+                                            Text(
+                                                text = "${strings.itemsCountShort.format(cartItemCount)}  |  ${BusinessDayUtils.formatRupees(cartTotalPaise)}",
+                                                style = MaterialTheme.typography.titleMedium.copy(fontFeatureSettings = "tnum"),
+                                                fontWeight = FontWeight.Bold,
+                                                color = Color.White,
+                                                maxLines = 1,
+                                                overflow = TextOverflow.Ellipsis
+                                            )
+                                            Text(
+                                                text = if (tableManagementEnabled) {
+                                                    strings.tableQueueBarSub
+                                                } else {
+                                                    strings.quickCheckoutBarSub
+                                                },
+                                                style = MaterialTheme.typography.bodySmall,
+                                                color = Color.White.copy(alpha = 0.85f),
+                                                maxLines = 1,
+                                                overflow = TextOverflow.Ellipsis
+                                            )
+                                        }
+                                        Button(
+                                            onClick = {
+                                                if (tableManagementEnabled) {
+                                                    step = 4
+                                                } else if (!isNavigatingToQuickPay && cartLines.isNotEmpty()) {
+                                                    isNavigatingToQuickPay = true
+                                                    onQuickCheckout(cartLines, customerName)
+                                                }
+                                            },
+                                            enabled = cartItemCount > 0 && !isNavigatingToQuickPay,
+                                            shape = RoundedCornerShape(14.dp),
+                                            colors = ButtonDefaults.buttonColors(
+                                                containerColor = Turmeric,
+                                                contentColor = FilterCoffee,
+                                                disabledContainerColor = Turmeric.copy(alpha = 0.45f),
+                                                disabledContentColor = FilterCoffee.copy(alpha = 0.55f)
+                                            ),
+                                            contentPadding = PaddingValues(horizontal = 18.dp, vertical = 10.dp),
+                                            modifier = Modifier
+                                                .heightIn(min = 48.dp)
+                                                .testTag("menu_review_button")
+                                        ) {
+                                            Text(
+                                                text = if (tableManagementEnabled) {
+                                                    strings.reviewOrder
+                                                } else {
+                                                    strings.placeOrderCta
+                                                },
+                                                style = MaterialTheme.typography.labelLarge,
+                                                fontWeight = FontWeight.Bold
+                                            )
+                                            Spacer(Modifier.width(6.dp))
+                                            Icon(
+                                                imageVector = Icons.AutoMirrored.Rounded.ArrowForward,
+                                                contentDescription = null,
+                                                modifier = Modifier.size(18.dp)
+                                            )
+                                        }
                                     }
                                 }
                             }
@@ -862,130 +1090,341 @@ fun NewOrderScreen(
                     }
 
                     4 -> {
+                        val reviewListState = rememberLazyListState()
+                        val itemPhotoById = remember(snapshot.items) {
+                            snapshot.items.associate { it.id to it.photoBase64 }
+                        }
+                        val comboPhotoById = remember(allCombos) {
+                            allCombos.associate { it.id to it.photoBase64 }
+                        }
+                        val isDineInReview = orderType == OrderType.DINE_IN
+                        val bizDate = remember(snapshot.profile) {
+                            BusinessDayUtils.currentBusinessDate(snapshot.profile)
+                        }
+                        val orderContextTitle = remember(
+                            isDineInReview,
+                            selectedTable?.name,
+                            snapshot.orders,
+                            bizDate,
+                            customerName,
+                            strings
+                        ) {
+                            if (isDineInReview) {
+                                selectedTable?.name?.ifBlank { strings.dineInLabel } ?: strings.dineInLabel
+                            } else {
+                                snapshot.formatTakeawayPreview(bizDate, customerName)
+                            }
+                        }
+                        val orderContextSub = remember(
+                            isDineInReview,
+                            totalGuestsWithLinked,
+                            customerName,
+                            strings
+                        ) {
+                            buildList {
+                                add(if (isDineInReview) strings.dineInLabel else strings.takeawayLabel)
+                                if (isDineInReview && totalGuestsWithLinked > 0) {
+                                    add(strings.peopleCountShort.format(totalGuestsWithLinked))
+                                }
+                                if (isDineInReview && customerName.isNotBlank()) {
+                                    add(customerName.trim())
+                                }
+                            }.joinToString(" · ")
+                        }
+
+                        TrackScrollJankState("new_order_review", reviewListState)
                         Column(modifier = Modifier.fillMaxSize()) {
-                            LazyColumn(
-                                modifier = Modifier.weight(1f),
-                                contentPadding = PaddingValues(16.dp),
-                                verticalArrangement = Arrangement.spacedBy(10.dp)
+                            Box(
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .fillMaxWidth(),
+                                contentAlignment = Alignment.TopCenter
                             ) {
-                                items(cartLines, key = { it.itemId }, contentType = { "cart_line" }) { line ->
-                                    Surface(
-                                        shape = MaterialTheme.shapes.medium,
-                                        color = SurfaceWhite,
-                                        border = BorderStroke(1.dp, Steel),
-                                        modifier = Modifier.fillMaxWidth()
-                                    ) {
-                                        Row(
-                                            modifier = Modifier.padding(12.dp),
-                                            verticalAlignment = Alignment.CenterVertically,
-                                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                LazyColumn(
+                                    state = reviewListState,
+                                    contentPadding = PaddingValues(horizontal = 16.dp, vertical = 12.dp),
+                                    verticalArrangement = Arrangement.spacedBy(12.dp),
+                                    modifier = Modifier
+                                        .widthIn(max = 700.dp)
+                                        .fillMaxSize()
+                                ) {
+                                    item(key = "review_order_header_card", contentType = "review_header") {
+                                        Surface(
+                                            shape = MaterialTheme.shapes.large,
+                                            color = SurfaceWhite,
+                                            border = BorderStroke(1.dp, Steel),
+                                            modifier = Modifier
+                                                .fillMaxWidth()
+                                                .testTag("review_order_header_card")
                                         ) {
-                                            Column(modifier = Modifier.weight(1f)) {
-                                                Text(
-                                                    text = line.itemName,
-                                                    style = MaterialTheme.typography.titleMedium,
-                                                    fontWeight = FontWeight.SemiBold
-                                                )
-                                                Text(
-                                                    text = BusinessDayUtils.formatRupees(line.lineTotalPaise),
-                                                    style = MaterialTheme.typography.bodyMedium.copy(fontFeatureSettings = "tnum"),
-                                                    color = BananaLeaf
-                                                )
+                                            Column(
+                                                modifier = Modifier.padding(14.dp),
+                                                verticalArrangement = Arrangement.spacedBy(10.dp)
+                                            ) {
+                                                Row(
+                                                    modifier = Modifier.fillMaxWidth(),
+                                                    verticalAlignment = Alignment.CenterVertically,
+                                                    horizontalArrangement = Arrangement.spacedBy(12.dp)
+                                                ) {
+                                                    Box(
+                                                        contentAlignment = Alignment.Center,
+                                                        modifier = Modifier
+                                                            .size(44.dp)
+                                                            .clip(RoundedCornerShape(12.dp))
+                                                            .background(if (isDineInReview) BananaLeafSoft else TurmericSoft)
+                                                    ) {
+                                                        Icon(
+                                                            imageVector = if (isDineInReview) AppIcons.Restaurant else AppIcons.TakeoutDining,
+                                                            contentDescription = null,
+                                                            tint = if (isDineInReview) BananaLeaf else FilterCoffee,
+                                                            modifier = Modifier.size(22.dp)
+                                                        )
+                                                    }
+                                                    Column(
+                                                        modifier = Modifier.weight(1f),
+                                                        verticalArrangement = Arrangement.spacedBy(2.dp)
+                                                    ) {
+                                                        Text(
+                                                            text = orderContextTitle,
+                                                            style = MaterialTheme.typography.titleMedium,
+                                                            fontWeight = FontWeight.Bold,
+                                                            color = FilterCoffee,
+                                                            maxLines = 1,
+                                                            overflow = TextOverflow.Ellipsis
+                                                        )
+                                                        Text(
+                                                            text = orderContextSub,
+                                                            style = MaterialTheme.typography.bodySmall,
+                                                            color = FilterCoffeeMuted,
+                                                            maxLines = 1,
+                                                            overflow = TextOverflow.Ellipsis
+                                                        )
+                                                    }
+                                                    Surface(
+                                                        shape = CircleShape,
+                                                        color = BananaLeafSoft
+                                                    ) {
+                                                        Text(
+                                                            text = strings.itemsCountShort.format(cartItemCount),
+                                                            style = MaterialTheme.typography.labelMedium,
+                                                            fontWeight = FontWeight.Bold,
+                                                            color = BananaLeaf,
+                                                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp)
+                                                        )
+                                                    }
+                                                }
+                                                if (tableManagementEnabled && isDineInReview && cleanLinkedSeats.isNotEmpty()) {
+                                                    FlowRow(
+                                                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                                        verticalArrangement = Arrangement.spacedBy(6.dp)
+                                                    ) {
+                                                        cleanLinkedSeats.forEach { seat ->
+                                                            Surface(
+                                                                shape = RoundedCornerShape(8.dp),
+                                                                color = TurmericSoft,
+                                                                border = BorderStroke(1.dp, Turmeric)
+                                                            ) {
+                                                                Text(
+                                                                    text = "${seat.tableName} · ${seat.chairLabel}",
+                                                                    style = MaterialTheme.typography.labelSmall,
+                                                                    fontWeight = FontWeight.SemiBold,
+                                                                    color = FilterCoffee,
+                                                                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
+                                                                )
+                                                            }
+                                                        }
+                                                    }
+                                                }
                                             }
-                                            QuantityStepper(
-                                                quantity = line.quantity.toInt(),
+                                        }
+                                    }
+
+                                    if (cartLines.isEmpty()) {
+                                        item(key = "review_empty_cart", contentType = "review_empty") {
+                                            Surface(
+                                                shape = MaterialTheme.shapes.large,
+                                                color = SurfaceWhite,
+                                                border = BorderStroke(1.dp, Steel),
+                                                modifier = Modifier.fillMaxWidth()
+                                            ) {
+                                                Column(
+                                                    modifier = Modifier
+                                                        .fillMaxWidth()
+                                                        .padding(24.dp),
+                                                    horizontalAlignment = Alignment.CenterHorizontally,
+                                                    verticalArrangement = Arrangement.spacedBy(12.dp)
+                                                ) {
+                                                    Text(
+                                                        text = strings.noOrdersFound,
+                                                        style = MaterialTheme.typography.bodyLarge,
+                                                        color = FilterCoffeeMuted,
+                                                        textAlign = TextAlign.Center
+                                                    )
+                                                    OutlinedButton(
+                                                        onClick = { step = 3 },
+                                                        shape = CircleShape,
+                                                        border = BorderStroke(1.2.dp, BananaLeaf),
+                                                        modifier = Modifier.heightIn(min = 48.dp)
+                                                    ) {
+                                                        Text(strings.addItems, color = BananaLeaf, fontWeight = FontWeight.Bold)
+                                                    }
+                                                }
+                                            }
+                                        }
+                                    } else {
+                                        items(
+                                            items = cartLines,
+                                            key = { "${it.categoryId}_${it.itemId}" },
+                                            contentType = { "review_item_card" }
+                                        ) { line ->
+                                            val isComboLine = line.categoryId == COMBOS_CATEGORY_ID
+                                            val photo = if (isComboLine) {
+                                                comboPhotoById[line.itemId].orEmpty()
+                                            } else {
+                                                itemPhotoById[line.itemId].orEmpty()
+                                            }
+                                            val targetMap = if (isComboLine) cartComboQuantities else cartQuantities
+                                            ReviewOrderItemCard(
+                                                line = line,
+                                                photoBase64 = photo,
+                                                removeDesc = strings.remove,
                                                 onDecrement = {
                                                     val q = line.quantity.toInt()
-                                                    if (q <= 1) cartQuantities.remove(line.itemId)
-                                                    else cartQuantities[line.itemId] = q - 1
+                                                    if (q <= 1) targetMap.remove(line.itemId)
+                                                    else targetMap[line.itemId] = q - 1
                                                 },
                                                 onIncrement = {
                                                     val q = line.quantity.toInt()
-                                                    cartQuantities[line.itemId] = (q + 1).coerceAtMost(99)
+                                                    targetMap[line.itemId] = (q + 1).coerceAtMost(99)
                                                 },
-                                                testTagPrefix = "review_${line.itemId}"
+                                                onRemove = { targetMap.remove(line.itemId) }
                                             )
-                                            IconButton(
-                                                onClick = { cartQuantities.remove(line.itemId) },
-                                                modifier = Modifier.size(48.dp)
-                                            ) {
-                                                Icon(AppIcons.DeleteOutline, contentDescription = strings.remove, tint = Chilli)
-                                            }
                                         }
                                     }
                                 }
                             }
 
                             if (errorMessage != null) {
-                                Text(
-                                    text = errorMessage.orEmpty(),
-                                    color = Chilli,
-                                    style = MaterialTheme.typography.bodyMedium,
-                                    modifier = Modifier.padding(horizontal = 16.dp)
-                                )
+                                Box(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(horizontal = 16.dp, vertical = 4.dp),
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    Text(
+                                        text = errorMessage.orEmpty(),
+                                        color = Chilli,
+                                        style = MaterialTheme.typography.bodyMedium,
+                                        modifier = Modifier.widthIn(max = 700.dp)
+                                    )
+                                }
                             }
 
-                            Surface(
-                                color = SurfaceWhite,
-                                border = BorderStroke(1.dp, Steel),
-                                modifier = Modifier.fillMaxWidth()
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(horizontal = 16.dp, vertical = 10.dp),
+                                contentAlignment = Alignment.Center
                             ) {
-                                Column(
-                                    modifier = Modifier.padding(16.dp),
-                                    verticalArrangement = Arrangement.spacedBy(12.dp)
+                                Surface(
+                                    shape = RoundedCornerShape(18.dp),
+                                    color = BananaLeaf,
+                                    shadowElevation = 4.dp,
+                                    modifier = Modifier
+                                        .widthIn(max = 700.dp)
+                                        .fillMaxWidth()
+                                        .testTag("review_sticky_summary_bar")
                                 ) {
                                     Row(
-                                        modifier = Modifier.fillMaxWidth(),
-                                        horizontalArrangement = Arrangement.SpaceBetween,
-                                        verticalAlignment = Alignment.CenterVertically
-                                    ) {
-                                        Text(
-                                            text = strings.totalLabel,
-                                            style = MaterialTheme.typography.titleLarge,
-                                            fontWeight = FontWeight.Bold
-                                        )
-                                        Text(
-                                            text = BusinessDayUtils.formatRupees(cartTotalPaise),
-                                            style = MaterialTheme.typography.headlineMedium.copy(fontFeatureSettings = "tnum"),
-                                            fontWeight = FontWeight.Bold,
-                                            color = BananaLeaf
-                                        )
-                                    }
-                                    Button(
-                                        onClick = {
-                                            isSubmitting = true
-                                            errorMessage = null
-                                            viewModel.placeOrder(
-                                                snapshot = snapshot,
-                                                orderType = orderType ?: OrderType.TAKEAWAY,
-                                                table = selectedTable,
-                                                peopleCount = peopleCount,
-                                                customerName = customerName,
-                                                lines = cartLines,
-                                                mergedAllocations = linkedAllocations,
-                                                linkedSeats = cleanLinkedSeats,
-                                                onSuccess = {
-                                                    isSubmitting = false
-                                                    onOrderSaved()
-                                                },
-                                                onSeatConflict = { pending ->
-                                                    isSubmitting = false
-                                                    conflictOrder = pending
-                                                },
-                                                onError = { err ->
-                                                    isSubmitting = false
-                                                    errorMessage = err
-                                                }
-                                            )
-                                        },
-                                        enabled = cartLines.isNotEmpty() && !isSubmitting,
-                                        colors = ButtonDefaults.buttonColors(containerColor = BananaLeaf),
                                         modifier = Modifier
                                             .fillMaxWidth()
-                                            .height(54.dp)
-                                            .testTag("confirm_order_button")
+                                            .padding(horizontal = 16.dp, vertical = 12.dp),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(12.dp)
                                     ) {
-                                        Text(strings.confirmOrder, style = MaterialTheme.typography.labelLarge)
+                                        Column(
+                                            modifier = Modifier.weight(1f),
+                                            verticalArrangement = Arrangement.spacedBy(2.dp)
+                                        ) {
+                                            Text(
+                                                text = "${strings.itemsCountShort.format(cartItemCount)}  |  ${BusinessDayUtils.formatRupees(cartTotalPaise)}",
+                                                style = MaterialTheme.typography.titleMedium.copy(fontFeatureSettings = "tnum"),
+                                                fontWeight = FontWeight.Bold,
+                                                color = Color.White,
+                                                maxLines = 1,
+                                                overflow = TextOverflow.Ellipsis
+                                            )
+                                            Text(
+                                                text = "${strings.totalLabel} · $orderContextTitle",
+                                                style = MaterialTheme.typography.bodySmall,
+                                                color = Color.White.copy(alpha = 0.85f),
+                                                maxLines = 1,
+                                                overflow = TextOverflow.Ellipsis
+                                            )
+                                        }
+                                        Button(
+                                            onClick = {
+                                                isSubmitting = true
+                                                errorMessage = null
+                                                val isDineIn = orderType == OrderType.DINE_IN
+                                                viewModel.placeOrder(
+                                                    snapshot = snapshot,
+                                                    orderType = orderType ?: OrderType.TAKEAWAY,
+                                                    table = if (isDineIn) selectedTable else null,
+                                                    peopleCount = if (isDineIn) peopleCount else 0,
+                                                    customerName = customerName,
+                                                    lines = cartLines,
+                                                    mergedAllocations = if (tableManagementEnabled && isDineIn) linkedAllocations else emptyList(),
+                                                    linkedSeats = if (tableManagementEnabled && isDineIn) cleanLinkedSeats else emptyList(),
+                                                    onSuccess = {
+                                                        isSubmitting = false
+                                                        onOrderSaved()
+                                                    },
+                                                    onSeatConflict = { pending ->
+                                                        isSubmitting = false
+                                                        conflictOrder = pending
+                                                    },
+                                                    onError = { err ->
+                                                        isSubmitting = false
+                                                        errorMessage = err
+                                                    }
+                                                )
+                                            },
+                                            enabled = cartLines.isNotEmpty() && !isSubmitting,
+                                            shape = RoundedCornerShape(14.dp),
+                                            colors = ButtonDefaults.buttonColors(
+                                                containerColor = Turmeric,
+                                                contentColor = FilterCoffee,
+                                                disabledContainerColor = Turmeric.copy(alpha = 0.45f),
+                                                disabledContentColor = FilterCoffee.copy(alpha = 0.55f)
+                                            ),
+                                            contentPadding = PaddingValues(horizontal = 18.dp, vertical = 10.dp),
+                                            modifier = Modifier
+                                                .heightIn(min = 48.dp)
+                                                .testTag("confirm_order_button")
+                                        ) {
+                                            if (isSubmitting) {
+                                                CircularProgressIndicator(
+                                                    modifier = Modifier.size(18.dp),
+                                                    strokeWidth = 2.dp,
+                                                    color = FilterCoffee
+                                                )
+                                                Spacer(Modifier.width(8.dp))
+                                            }
+                                            Text(
+                                                text = strings.confirmOrder,
+                                                style = MaterialTheme.typography.labelLarge,
+                                                fontWeight = FontWeight.Bold
+                                            )
+                                            if (!isSubmitting) {
+                                                Spacer(Modifier.width(6.dp))
+                                                Icon(
+                                                    imageVector = Icons.AutoMirrored.Rounded.ArrowForward,
+                                                    contentDescription = null,
+                                                    modifier = Modifier.size(18.dp)
+                                                )
+                                            }
+                                        }
                                     }
                                 }
                             }
@@ -997,7 +1436,7 @@ fun NewOrderScreen(
     }
     }
 
-    if (showLinkSeatsSheet && selectedTable != null) {
+    if (showLinkSeatsSheet && tableManagementEnabled && selectedTable != null) {
         val currentPrimary = snapshot.tables.firstOrNull { it.id == selectedTable?.id } ?: selectedTable!!
         LinkSeatsBottomSheet(
             primaryTableId = currentPrimary.id,
@@ -1020,26 +1459,28 @@ fun NewOrderScreen(
         )
     }
 
-    tappedLinkedChair?.let { chairState ->
-        LinkedChairActionDialog(
-            chairState = chairState,
-            strings = strings,
-            onDismiss = { tappedLinkedChair = null },
-            onOpenPrimaryBill = if (onOpenOrder != null) {
-                { ownerOrder ->
+    if (tableManagementEnabled) {
+        tappedLinkedChair?.let { chairState ->
+            LinkedChairActionDialog(
+                chairState = chairState,
+                strings = strings,
+                onDismiss = { tappedLinkedChair = null },
+                onOpenPrimaryBill = if (onOpenOrder != null) {
+                    { ownerOrder ->
+                        tappedLinkedChair = null
+                        onOpenOrder(ownerOrder.id)
+                    }
+                } else {
+                    null
+                },
+                onUnlinkSeat = { ownerOrder, chairId ->
                     tappedLinkedChair = null
-                    onOpenOrder(ownerOrder.id)
+                    viewModel.unlinkSingleSeat(ownerOrder, chairId) { res ->
+                        res.onFailure { errorMessage = it.localizedMessage }
+                    }
                 }
-            } else {
-                null
-            },
-            onUnlinkSeat = { ownerOrder, chairId ->
-                tappedLinkedChair = null
-                viewModel.unlinkSingleSeat(ownerOrder, chairId) { res ->
-                    res.onFailure { errorMessage = it.localizedMessage }
-                }
-            }
-        )
+            )
+        }
     }
 
     if (showDiscardDialog) {
@@ -1165,59 +1606,367 @@ private fun OrderTypeCard(
 }
 
 @Composable
-fun MenuTile(
+fun MenuListCard(
     item: MenuItem,
+    categoryName: String,
     quantity: Int,
-    onTapTile: () -> Unit,
+    addLabel: String,
+    onAdd: () -> Unit,
+    onDecrement: () -> Unit,
+    onIncrement: () -> Unit
+) {
+    MenuCatalogRowCard(
+        cardId = item.id,
+        title = item.name,
+        subtitle = categoryName,
+        priceText = BusinessDayUtils.formatRupees(item.pricePaise),
+        badgeText = "",
+        photoBase64 = item.photoBase64,
+        quantity = quantity,
+        addLabel = addLabel,
+        isVeg = item.isVeg,
+        onAdd = onAdd,
+        onDecrement = onDecrement,
+        onIncrement = onIncrement
+    )
+}
+
+@Composable
+fun ComboListCard(
+    combo: MenuCombo,
+    savingsLabel: String,
+    quantity: Int,
+    addLabel: String,
+    onAdd: () -> Unit,
+    onDecrement: () -> Unit,
+    onIncrement: () -> Unit
+) {
+    MenuCatalogRowCard(
+        cardId = combo.id,
+        title = combo.name,
+        subtitle = combo.formattedBreakdown(),
+        priceText = BusinessDayUtils.formatRupees(combo.customPricePaise),
+        badgeText = savingsLabel,
+        photoBase64 = combo.photoBase64,
+        quantity = quantity,
+        addLabel = addLabel,
+        isVeg = null,
+        onAdd = onAdd,
+        onDecrement = onDecrement,
+        onIncrement = onIncrement
+    )
+}
+
+@Composable
+private fun MenuCatalogRowCard(
+    cardId: String,
+    title: String,
+    subtitle: String,
+    priceText: String,
+    badgeText: String,
+    photoBase64: String,
+    quantity: Int,
+    addLabel: String,
+    isVeg: Boolean?,
+    onAdd: () -> Unit,
     onDecrement: () -> Unit,
     onIncrement: () -> Unit
 ) {
     Surface(
         shape = MaterialTheme.shapes.large,
-        color = if (quantity > 0) BananaLeafSoft else SurfaceWhite,
-        border = BorderStroke(if (quantity > 0) 2.dp else 1.dp, if (quantity > 0) BananaLeaf else Steel),
+        color = if (quantity > 0) BananaLeafSoft.copy(alpha = 0.55f) else SurfaceWhite,
+        border = BorderStroke(
+            width = if (quantity > 0) 1.5.dp else 1.dp,
+            color = if (quantity > 0) BananaLeaf else Steel
+        ),
         modifier = Modifier
             .fillMaxWidth()
-            .clickable(onClick = onTapTile)
-            .testTag("menu_tile_${item.id}")
+            .heightIn(min = 92.dp)
+            .clickable(onClick = if (quantity == 0) onAdd else onIncrement)
+            .testTag("menu_tile_$cardId")
     ) {
-        Column(
-            modifier = Modifier.padding(12.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp)
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 14.dp, vertical = 12.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(12.dp)
         ) {
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(10.dp)
+            ItemThumbnail(title, photoBase64, size = 56.dp)
+            Column(
+                modifier = Modifier.weight(1f),
+                verticalArrangement = Arrangement.spacedBy(3.dp)
             ) {
-                ItemThumbnail(item.name, item.photoBase64, size = 48.dp)
-                Column(modifier = Modifier.weight(1f)) {
+                Row(
+                    verticalAlignment = Alignment.Top,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    if (isVeg != null) {
+                        DietaryMark(
+                            isVeg = isVeg,
+                            size = 15.dp,
+                            modifier = Modifier.padding(top = 3.dp)
+                        )
+                    }
                     Text(
-                        text = item.name,
+                        text = title,
                         style = MaterialTheme.typography.titleMedium,
-                        fontWeight = FontWeight.SemiBold,
+                        fontWeight = FontWeight.Bold,
+                        color = FilterCoffee,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f)
+                    )
+                }
+                if (subtitle.isNotBlank()) {
+                    Text(
+                        text = subtitle,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = FilterCoffeeMuted,
                         maxLines = 2,
                         overflow = TextOverflow.Ellipsis
                     )
+                }
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
                     Text(
-                        text = BusinessDayUtils.formatRupees(item.pricePaise),
-                        style = MaterialTheme.typography.bodyMedium.copy(fontFeatureSettings = "tnum"),
+                        text = priceText,
+                        style = MaterialTheme.typography.titleMedium.copy(fontFeatureSettings = "tnum"),
                         fontWeight = FontWeight.Bold,
                         color = BananaLeaf
                     )
+                    if (badgeText.isNotBlank()) {
+                        Surface(
+                            shape = CircleShape,
+                            color = TurmericSoft
+                        ) {
+                            Text(
+                                text = badgeText,
+                                style = MaterialTheme.typography.labelSmall,
+                                fontWeight = FontWeight.SemiBold,
+                                color = FilterCoffee,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.dp)
+                            )
+                        }
+                    }
                 }
             }
-            if (quantity > 0) {
-                Box(modifier = Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
-                    QuantityStepper(
-                        quantity = quantity,
-                        onDecrement = onDecrement,
-                        onIncrement = onIncrement,
-                        canDecrement = true,
-                        canIncrement = quantity < 99,
-                        testTagPrefix = "tile_${item.id}"
+
+            Box(
+                modifier = Modifier.widthIn(min = 114.dp),
+                contentAlignment = Alignment.CenterEnd
+            ) {
+                if (quantity == 0) {
+                    OutlinedButton(
+                        onClick = onAdd,
+                        shape = CircleShape,
+                        border = BorderStroke(1.2.dp, BananaLeaf),
+                        colors = ButtonDefaults.outlinedButtonColors(
+                            containerColor = SurfaceWhite,
+                            contentColor = BananaLeaf
+                        ),
+                        contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp),
+                        modifier = Modifier
+                            .heightIn(min = 48.dp)
+                            .widthIn(min = 104.dp)
+                            .testTag("menu_add_$cardId")
+                    ) {
+                        Text(
+                            text = "+ $addLabel",
+                            style = MaterialTheme.typography.labelLarge,
+                            fontWeight = FontWeight.Bold,
+                            color = BananaLeaf
+                        )
+                    }
+                } else {
+                    Surface(
+                        shape = CircleShape,
+                        color = BananaLeaf,
+                        modifier = Modifier.heightIn(min = 48.dp)
+                    ) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(2.dp),
+                            modifier = Modifier.padding(horizontal = 4.dp)
+                        ) {
+                            IconButton(
+                                onClick = onDecrement,
+                                modifier = Modifier
+                                    .size(44.dp)
+                                    .testTag("tile_${cardId}_dec")
+                            ) {
+                                Icon(
+                                    imageVector = AppIcons.Remove,
+                                    contentDescription = "-",
+                                    tint = Color.White,
+                                    modifier = Modifier.size(18.dp)
+                                )
+                            }
+                            Text(
+                                text = quantity.toString(),
+                                style = MaterialTheme.typography.titleMedium.copy(fontFeatureSettings = "tnum"),
+                                fontWeight = FontWeight.Bold,
+                                color = Color.White,
+                                textAlign = TextAlign.Center,
+                                modifier = Modifier.widthIn(min = 24.dp)
+                            )
+                            IconButton(
+                                onClick = onIncrement,
+                                enabled = quantity < 99,
+                                modifier = Modifier
+                                    .size(44.dp)
+                                    .testTag("tile_${cardId}_inc")
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Rounded.Add,
+                                    contentDescription = "+",
+                                    tint = Color.White,
+                                    modifier = Modifier.size(18.dp)
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun ReviewOrderItemCard(
+    line: OrderLine,
+    photoBase64: String,
+    removeDesc: String,
+    onDecrement: () -> Unit,
+    onIncrement: () -> Unit,
+    onRemove: () -> Unit
+) {
+    Surface(
+        shape = MaterialTheme.shapes.large,
+        color = SurfaceWhite,
+        border = BorderStroke(1.dp, Steel),
+        modifier = Modifier
+            .fillMaxWidth()
+            .heightIn(min = 92.dp)
+            .testTag("review_card_${line.itemId}")
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 14.dp, vertical = 12.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            ItemThumbnail(line.itemName, photoBase64, size = 56.dp)
+            Column(
+                modifier = Modifier.weight(1f),
+                verticalArrangement = Arrangement.spacedBy(3.dp)
+            ) {
+                Text(
+                    text = line.itemName,
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.Bold,
+                    color = FilterCoffee,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis
+                )
+                if (line.comboBreakdown.isNotBlank()) {
+                    Text(
+                        text = line.comboBreakdown,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = FilterCoffeeMuted,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+                val unitMeta = buildList {
+                    if (line.categoryName.isNotBlank()) add(line.categoryName)
+                    add("${BusinessDayUtils.formatRupees(line.unitPricePaise)} × ${line.quantity}")
+                }.joinToString(" · ")
+                Text(
+                    text = unitMeta,
+                    style = MaterialTheme.typography.bodySmall.copy(fontFeatureSettings = "tnum"),
+                    color = FilterCoffeeMuted,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+                Text(
+                    text = BusinessDayUtils.formatRupees(line.lineTotalPaise),
+                    style = MaterialTheme.typography.titleMedium.copy(fontFeatureSettings = "tnum"),
+                    fontWeight = FontWeight.Bold,
+                    color = BananaLeaf
+                )
+            }
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(4.dp)
+            ) {
+                Surface(
+                    shape = CircleShape,
+                    color = BananaLeaf,
+                    modifier = Modifier.heightIn(min = 48.dp)
+                ) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(2.dp),
+                        modifier = Modifier.padding(horizontal = 4.dp)
+                    ) {
+                        IconButton(
+                            onClick = onDecrement,
+                            modifier = Modifier
+                                .size(44.dp)
+                                .testTag("review_${line.itemId}_dec")
+                        ) {
+                            Icon(
+                                imageVector = AppIcons.Remove,
+                                contentDescription = "-",
+                                tint = Color.White,
+                                modifier = Modifier.size(18.dp)
+                            )
+                        }
+                        Text(
+                            text = line.quantity.toString(),
+                            style = MaterialTheme.typography.titleMedium.copy(fontFeatureSettings = "tnum"),
+                            fontWeight = FontWeight.Bold,
+                            color = Color.White,
+                            textAlign = TextAlign.Center,
+                            modifier = Modifier.widthIn(min = 24.dp)
+                        )
+                        IconButton(
+                            onClick = onIncrement,
+                            enabled = line.quantity < 99,
+                            modifier = Modifier
+                                .size(44.dp)
+                                .testTag("review_${line.itemId}_inc")
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.Add,
+                                contentDescription = "+",
+                                tint = Color.White,
+                                modifier = Modifier.size(18.dp)
+                            )
+                        }
+                    }
+                }
+                IconButton(
+                    onClick = onRemove,
+                    modifier = Modifier
+                        .size(48.dp)
+                        .testTag("review_${line.itemId}_remove")
+                ) {
+                    Icon(
+                        imageVector = AppIcons.DeleteOutline,
+                        contentDescription = removeDesc,
+                        tint = Chilli
                     )
                 }
             }
         }
     }
 }
+

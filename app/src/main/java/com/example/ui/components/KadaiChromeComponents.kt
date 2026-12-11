@@ -40,6 +40,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.testTag
@@ -167,7 +168,7 @@ fun KadaiSegmentedTabs(
                         .weight(1f)
                         .heightIn(min = 44.dp)
                         .clip(CircleShape)
-                        .background(bgColor)
+                        .drawBehind { drawRect(bgColor) }
                         .clickable { onSelect(index) }
                         .then(if (option.testTag != null) Modifier.testTag(option.testTag) else Modifier)
                         .padding(horizontal = 12.dp, vertical = 8.dp)
@@ -246,7 +247,8 @@ fun FloatingPillBottomBar(
     onOpenNewOrder: () -> Unit,
     onSelectSales: () -> Unit,
     onSelectSettings: () -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    showNewOrderAction: Boolean = true
 ) {
     Box(
         contentAlignment = Alignment.Center,
@@ -289,28 +291,30 @@ fun FloatingPillBottomBar(
                     tag = "bottom_nav_orders",
                     modifier = Modifier.weight(1f)
                 )
-                Box(
-                    contentAlignment = Alignment.Center,
-                    modifier = Modifier.padding(horizontal = 4.dp)
-                ) {
-                    Surface(
-                        shape = CircleShape,
-                        color = Turmeric,
-                        shadowElevation = 2.dp,
-                        modifier = Modifier
-                            .size(50.dp)
-                            .clip(CircleShape)
-                            .clickable(onClick = onOpenNewOrder)
-                            .semantics { contentDescription = strings.newOrder }
-                            .testTag("bottom_nav_new_order")
+                if (showNewOrderAction) {
+                    Box(
+                        contentAlignment = Alignment.Center,
+                        modifier = Modifier.padding(horizontal = 4.dp)
                     ) {
-                        Box(contentAlignment = Alignment.Center) {
-                            Icon(
-                                imageVector = Icons.Rounded.Add,
-                                contentDescription = null,
-                                tint = FilterCoffee,
-                                modifier = Modifier.size(28.dp)
-                            )
+                        Surface(
+                            shape = CircleShape,
+                            color = Turmeric,
+                            shadowElevation = 2.dp,
+                            modifier = Modifier
+                                .size(50.dp)
+                                .clip(CircleShape)
+                                .clickable(onClick = onOpenNewOrder)
+                                .semantics { contentDescription = strings.newOrder }
+                                .testTag("bottom_nav_new_order")
+                        ) {
+                            Box(contentAlignment = Alignment.Center) {
+                                Icon(
+                                    imageVector = Icons.Rounded.Add,
+                                    contentDescription = null,
+                                    tint = FilterCoffee,
+                                    modifier = Modifier.size(28.dp)
+                                )
+                            }
                         }
                     }
                 }
@@ -362,7 +366,7 @@ private fun BottomDockItem(
         modifier = modifier
             .heightIn(min = 48.dp)
             .clip(RoundedCornerShape(20.dp))
-            .background(pillColor)
+            .drawBehind { drawRect(pillColor) }
             .clickable(onClick = onClick)
             .semantics(mergeDescendants = true) { contentDescription = label }
             .testTag(tag)

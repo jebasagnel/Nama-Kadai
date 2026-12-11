@@ -320,4 +320,105 @@ test("Dine-in orders support optional linkedSeats creation and linking/unlinking
   );
 });
 
+test("Email allowlist helper allows verified listed emails (case-insensitive) and blocks unlisted or unverified emails", async () => {
+  const baseRules = fs.readFileSync("./firestore.rules", "utf8");
+  const populatedRules = baseRules.replace(
+    /function allowedEmails\(\) \{\s*return \[[\s\S]*?\];\s*\}/,
+    "function allowedEmails() {\n      return [\n        'owner@gmail.com',\n        'cashier@gmail.com'\n      ];\n    }"
+  );
+
+  const allowlistEnv = await initializeTestEnvironment({
+    projectId: `${PROJECT_ID}-allowlist`,
+    firestore: {
+      rules: populatedRules,
+      host: emulatorHost,
+      port: emulatorPort,
+    },
+  });
+
+  try {
+    const now = new Date(Date.now() - 2000);
+    const verifiedOwnerDb = allowlistEnv
+      .authenticatedContext(ALICE_UID, { email: "Owner@Gmail.com", email_verified: true })
+      .firestore();
+    const unverifiedOwnerDb = allowlistEnv
+      .authenticatedContext(ALICE_UID, { email: "owner@gmail.com", email_verified: false })
+      .firestore();
+    const unlistedUserDb = allowlistEnv
+      .authenticatedContext(BOB_UID, { email: "other@gmail.com", email_verified: true })
+      .firestore();
+
+    await assertSucceeds(
+      verifiedOwnerDb.collection("users").doc(ALICE_UID).set(validProfile(ALICE_UID, now))
+    );
+    await assertFails(unverifiedOwnerDb.collection("users").doc(ALICE_UID).get());
+    await assertFails(
+      unlistedUserDb.collection("users").doc(BOB_UID).set(validProfile(BOB_UID, now))
+    );
+  } finally {
+    await allowlistEnv.cleanup();
+  }
+});
+
+test("Orders support pre-payment totalPaise adjustment while ORDERED and reject invalid bounds", async () => {
+  const aliceDb = testEnv.authenticatedContext(ALICE_UID).firestore();
+  const now = new Date(Date.now() - 5000);
+
+  const lines = [
+    {
+      itemId: "item_1",
+      itemName: "Filter Coffee",
+      categoryId: "cat_1",
+      categoryName: "Beverages",
+      unitPricePaise: 5000,
+      quantity: 3,
+    },
+  ];
+
+  await assertSucceeds(
+    aliceDb.collection("users").doc(ALICE_UID).collection("orders").doc("order_edited_1").set({
+      ...validOrder(now),
+      requestId: "req_edited_1",
+      orderType: "TAKEAWAY",
+      tableId: "",
+      tableName: "",
+      peopleCount: 0,
+      takeawayCode: "T-001",
+      takeawayNumber: 1,
+      lines,
+      totalPaise: 15000,
+    })
+  );
+
+  // Discount final bill from ₹150 to ₹140 while ORDERED
+  await assertSucceeds(
+    aliceDb.collection("users").doc(ALICE_UID).collection("orders").doc("order_edited_1").update({
+      lines,
+      totalPaise: 14000,
+      updatedAt: new Date(Date.now() - 2000),
+    })
+  );
+
+  // Out-of-bounds totalPaise must be rejected
+  await assertFails(
+    aliceDb.collection("users").doc(ALICE_UID).collection("orders").doc("order_edited_1").update({
+      lines,
+      totalPaise: 100000000,
+      updatedAt: new Date(Date.now() - 1500),
+    })
+  );
+
+  // Settle payment after pre-payment total adjustment
+  await assertSucceeds(
+    aliceDb.collection("users").doc(ALICE_UID).collection("orders").doc("order_edited_1").update({
+      status: "COMPLETED",
+      paymentMethod: "UPI",
+      amountReceivedPaise: 14000,
+      paymentRequestId: "pay_edited_1",
+      collected: true,
+      paidAt: new Date(Date.now() - 1000),
+      updatedAt: new Date(Date.now() - 1000),
+    })
+  );
+});
 

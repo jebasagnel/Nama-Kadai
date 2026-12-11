@@ -16,17 +16,23 @@ object QrCodeUtils {
         return UPI_ID_REGEX.matches(upiId.trim())
     }
 
+    internal fun formatUpiAmount(totalPaise: Long): String {
+        val rupees = totalPaise.coerceIn(0L, 99_999_999L) / 100.0
+        return String.format(Locale.US, "%.2f", rupees)
+    }
+
     fun buildUpiPaymentUri(
         upiId: String,
         merchantName: String,
         totalPaise: Long,
         orderNote: String
     ): String {
-        val cleanVpa = upiId.trim()
-        val cleanName = merchantName.trim().ifEmpty { "KadaiOrder" }.take(60)
-        val rupees = totalPaise.coerceAtLeast(0L) / 100.0
-        val amountFormatted = String.format(Locale.US, "%.2f", rupees)
-        val cleanNote = orderNote.trim().ifEmpty { "Restaurant Bill" }.take(50)
+        val cleanVpa = com.example.security.InputSanitizer.sanitizeText(upiId, 100)
+        val cleanName = com.example.security.InputSanitizer.sanitizeText(merchantName, 60)
+            .ifEmpty { "KadaiOrder" }
+        val amountFormatted = formatUpiAmount(totalPaise)
+        val cleanNote = com.example.security.InputSanitizer.sanitizeText(orderNote, 50)
+            .ifEmpty { "Restaurant Bill" }
 
         return Uri.Builder()
             .scheme("upi")

@@ -1,0 +1,29 @@
+# FRD-01: Authentication & Cold-Start Unlock
+
+**Primary Files**: `app/src/main/java/com/example/ui/auth/AuthScreen.kt`, `app/src/main/java/com/example/security/SessionGateViewModel.kt`, `app/src/main/java/com/example/ui/navigation/AppShell.kt`
+
+## 1. Purpose
+Provide one unified, branded entry screen serving both **First-Time Google Sign-In** and **Cold-Start App Unlock** for returning owners while keeping the persisted Firebase Auth session (`FirebaseAuth.getInstance().currentUser`) and offline Firestore SQLite cache intact across app restarts.
+
+## 2. Entry States & Cold-Start Logic
+- **In-Memory Session Lock (`SessionGateViewModel`)**:
+  - `isSessionUnlocked: StateFlow<Boolean>` starts `false` on every fresh OS process launch (non-persisted).
+  - Splash overlay holds UI rendering briefly until Firebase Auth resolves `currentUser` and returning security flags (`settingsPinHash`, `biometricEnabled`) so authenticated content never flashes prematurely.
+- **Account Scope Isolation (`AccountScopeTracker`)**:
+  - Preserves local Firestore cache and pending offline writes when the same `uid` reopens the app.
+  - Clears local Firestore persistence if a different `uid` logs in without a clean logout.
+
+## 3. UI Modes (Unified Branded Layout)
+1. **First-Time Sign-In (`currentUser == null`)**:
+   - Displays hero banner (`hero_auth`), KadaiOrder emblem, language selector (**English**, **Tanglish**, **Hinglish**), and **Continue with Google** CTA (`CredentialManager` + `GetSignInWithGoogleOption`).
+   - Suppresses automatic Credential Manager prompt if `AuthSessionCoordinator.shouldSkipAutoSignIn()` is active after an explicit logout.
+2. **Returning Customer Unlock (`currentUser != null && !isSessionUnlocked`)**:
+   - Reuses the exact branded login card and hero artwork while hiding first-time language controls.
+   - Displays signed-in Gmail (`currentUser.email`) cleanly in the card.
+   - Supports **Device Biometric / Screen Lock** (`BiometricPrompt` with `BIOMETRIC_STRONG` or `DEVICE_CREDENTIAL`), triggered automatically if biometric unlock is enabled, and **App Password / PIN** verification (`PinSecurity` PBKDF2-HMAC-SHA256).
+   - **Forgot Password**: Re-authenticates via Google Sign-In matching the signed-in email (`isMatchingGoogleEmail`); upon verification, unlocks the session and sets `pendingPasswordResetPrompt = true` so the user can set a new passcode.
+   - **Switch Account / Sign Out**: Signs out explicitly (`AuthSessionCoordinator.markExplicitLogout()`), clears settings authorization, and resets to First-Time Sign-In.
+
+## 4. Security & Privacy Rules
+- Never calls `FirebaseAuth.getInstance().signOut()` in `onCleared()` or app close.
+- Email/provider PII and raw stack traces are redacted from release logs (`FirestoreErrorHandler`, `AuthScreen`).

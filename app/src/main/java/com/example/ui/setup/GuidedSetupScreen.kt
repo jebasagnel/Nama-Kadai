@@ -68,6 +68,7 @@ import com.example.i18n.AppStrings
 import com.example.security.PinSecurity
 import com.example.ui.MainViewModel
 import com.example.ui.RestaurantSnapshot
+import com.example.ui.components.DietaryMark
 import com.example.ui.components.ItemEditorDialog
 import com.example.ui.components.ItemThumbnail
 import com.example.ui.components.PasscodeTextField
@@ -525,7 +526,22 @@ fun GuidedSetupScreen(
                                     ) {
                                         ItemThumbnail(item.name, item.photoBase64, size = 48.dp)
                                         Column(modifier = Modifier.weight(1f)) {
-                                            Text(item.name, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+                                            Row(
+                                                verticalAlignment = Alignment.Top,
+                                                horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                            ) {
+                                                DietaryMark(
+                                                    isVeg = item.isVeg,
+                                                    size = 14.dp,
+                                                    modifier = Modifier.padding(top = 3.dp)
+                                                )
+                                                Text(
+                                                    text = item.name,
+                                                    style = MaterialTheme.typography.titleMedium,
+                                                    fontWeight = FontWeight.SemiBold,
+                                                    modifier = Modifier.weight(1f, fill = false)
+                                                )
+                                            }
                                             Text(
                                                 BusinessDayUtils.formatRupees(item.pricePaise),
                                                 style = MaterialTheme.typography.bodyMedium,
@@ -801,8 +817,8 @@ fun GuidedSetupScreen(
                 }
             },
             onDismiss = { showItemDialog = false },
-            onSave = { name, pricePaise, categoryId, active, photoBase64 ->
-                viewModel.saveItem(null, categoryId, name, pricePaise, active, photoBase64) { res ->
+            onSave = { name, pricePaise, categoryId, active, photoBase64, dietaryType ->
+                viewModel.saveItem(null, categoryId, name, pricePaise, active, photoBase64, dietaryType) { res ->
                     res.onSuccess { showItemDialog = false }
                 }
             }

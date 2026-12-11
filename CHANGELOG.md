@@ -1,21 +1,151 @@
 # Changelog
 
-## Unreleased / Audit & Hardening Release
+## Unreleased / Uncategorized Bulk Import & Veg / Non-Veg Dietary Markers
+- **Uncategorized Bulk Import vs. Single-Item Category Flow (`RestaurantRepository.kt`, `MenuAndTableSettingsPanes.kt`, `GuidedSetupScreen.kt`)**:
+  - Updated `importMenuCatalogBatch` so bulk menu imports (AI prompt/paste or file upload) never auto-create `"General"` or assign arbitrary existing categories; imported dishes save cleanly under `UNASSIGNED_CATEGORY_ID = "uncategorized"` inside **Items** so owners assign them intentionally afterward via **Edit Category → `+ Add`**.
+  - Kept the existing category selector and inline new-category creation flow intact inside single-item **Add / Edit Item** (`ItemEditorDialog`).
+- **Veg / Non-Veg Dietary Markers (`DietaryType`, `DietaryStore.kt`, `CommonComponents.kt`, `MenuImportExport.kt`, `MenuImportExportDialogs.kt`, `NewOrderScreen.kt`, `OrderDetailPane.kt`, `AppStrings.kt`)**:
+  - Added `DietaryType` (`veg` | `non-veg`, safely defaulting to `veg` when omitted) backed per Firebase UID by atomic `FileDietaryStore` (`filesDir/dietary`, excluded from Android backup rules in `backup_rules.xml` & `data_extraction_rules.xml`) so `firestore.rules` and schema keys stay 100% untouched.
+  - Added `DietaryTypeSelector` inside `ItemEditorDialog` (single-item create/edit), compact per-row Veg/Non-Veg toggles inside `MenuImportDialog` preview cards, and optional JSON/CSV `dietaryType` export & round-trip parsing.
+  - Added the FSSAI-style rounded square-with-dot `DietaryMark` (`BananaLeaf` green for Veg, `Chilli` red for Non-Veg) top-aligned beside item titles on **New Order** (`MenuListCard`), **Add items** (`AddItemPickerCard`), and menu management rows with zero text badges and zero layout/button shifting.
+- **Tests & Docs (`DietaryAndImportTest.kt`, `MenuAndDateReliabilityTest.kt`, `ExampleRobolectricTest.kt`, FRDs `04`, `05`, `08`)**:
+  - Added unit tests for `DietaryType.fromRaw` safe defaults, `DietaryJsonCodec`, `ItemEditorFormState` category/dietary preservation, JSON/CSV `dietaryType` round-trips, uncategorized import → `EditCategory` assignment, and English/Tanglish/Hinglish labels.
+
+## Prior / Category Management, Edit Category Bottom Sheet & QA Audit
+- **Upgraded Category Management & "Edit Category" Bottom Sheet (`CategoryEditorSheet.kt`, `MenuAndTableSettingsPanes.kt`, `CommonComponents.kt`, `RestaurantRepository.kt`, `MainViewModel.kt`, `Models.kt`, `AppStrings.kt`)**:
+  - Kept the `Menu → Categories` tab layout (`Enable Combos`, `Manage Combos`, `Items | Categories`, `Category name + Add`, reorder arrows, edit pencil, delete trash) and added subtle item-count subtitles (`3 items` / `1 item` / `0 items`) on each category row.
+  - Replaced the plain `AlertDialog` for editing categories with a rounded `ModalBottomSheet` (`EditCategoryBottomSheet`, `edit_category_bottom_sheet`) featuring the category name field with duplicate/empty validation, **`Assigned Items (X)`** list with per-item `×` removal buttons (unassigning items via `UNASSIGNED_CATEGORY_ID = "uncategorized"` so items remain in the master menu and existing combos stay intact while obeying `firestore.rules`), and an inline **`+ Add`** picker view (`edit_category_picker_view`) with `Search items...` that lists only non-archived, non-combo items not already assigned to the category.
+  - Staged rename, item additions, and item removals inside `EditCategoryDraftState` so **`Cancel`** discards all unsaved changes and **`Save`** (`BananaLeaf` CTA) atomically commits category rename + delta item assignments via `WriteBatch` (`saveCategoryWithAssignments`); removed cluttered bulk-move toolbars/checkboxes from the Items tab while displaying any uncategorized items cleanly in a trailing localized section and in `ItemEditorDialog`.
+- **Quick Checkout `Done` Blank-Screen Fix & Backstack Safety (`AppShell.kt`, `PaymentScreen.kt`, `NewOrderScreen.kt`)**:
+  - Hardened `NavController.popBackStackSafely()` and added `NavController.popToShellSafely()` backed by testable `shouldPopBackStackSafely` / `shouldPopToShellSafely` predicates so `ROUTE_SHELL` (`startDestination`) can never be popped off `NavHost` even under `LaunchedEffect` races or rapid double-taps.
+  - Retained `quickCheckoutDraft` and `activeOrder` locally inside `ROUTE_PAYMENT_QUICK` and `ROUTE_PAYMENT` across exit slide animations, moved `clearQuickCheckoutDraft()` strictly after capturing exit state and defensively in `ROUTE_SHELL`, and added single-tap exit guards (`isExiting`, `isNavigatingAway`, `isNavigatingToQuickPay`) on `PaymentScreen` `Done`/`Back` and `NewOrderScreen` `Place Order →`.
+- **Menu Import Multi-Item Parsing & One-by-One Insertion (`MenuImportExport.kt`, `MenuImportExportDialogs.kt`, `MenuAndTableSettingsPanes.kt`, `AppStrings.kt`)**:
+  - Replaced brittle regex coverage fallback with `parseMultiPipeSegments` + `splitLeadingPriceAndNextName` so flattened single-line pastes with outer `|` pipes, currency suffixes (`INR`/`Rs`), or invalid prices alongside valid entries detect all N items without collapsing to 1 item; added thousands-comma price disambiguation (`Mutton Biryani - ₹1,250` vs CSV), nested JSON category flattening, and UTF-16LE/BE/UTF-8 BOM file decoding (`decodeImportBytes`).
+  - Offloaded live detected count to `Dispatchers.Default` (`produceState`), added per-row **`Insert`** (`menu_import_row_insert_*`) for one-by-one insertion with optimistic duplicate revalidation alongside bulk `Remove All Duplicates` and batch `Import N Items`, and localized new strings across English, Tanglish, and Hinglish.
+- **Holistic Test Suite (`HolisticAuditAndRegressionTest.kt`, `MenuAndDateReliabilityTest.kt`, `ExampleRobolectricTest.kt`)**:
+  - Added tests for backstack pop safety, tab slide directions, outer-pipe/suffix-currency/mixed-invalid/100-item imports, thousands-comma vs CSV, nested JSON flattening, UTF-16 BOM decoding, one-by-one + duplicate removal workflows, dynamic UPI QR formatting, midnight/cutoff rollover + cancelled exclusion, and PIN lockout/sanitizer bounds.
+
+## Prior / Date Sync Fix, Cancelled Orders Audit, AI Menu Import & Catalog Tools
+- **Business-Day Date Sync & DST-Safe Calendar Math (`BusinessDayUtils.kt`, `MainViewModel.kt`, `AppShell.kt`, `HomeScreen.kt`, `OrdersScreen.kt`, `SalesScreen.kt`, `StoreConfigAndBackupPanes.kt`)**:
+  - Replaced stale `SimpleDateFormat` static instances and frozen `remember(snapshot.profile)` date caches with a reactive `MainViewModel.currentBusinessDate` `StateFlow` refreshed on session start, app foreground resume, and 30-second foreground ticks so `Home`, `Orders`, and `Sales` automatically roll over across midnight/cutoff boundaries.
+  - Isolated pure `yyyy-MM-dd` ISO calendar arithmetic (`shiftBusinessDate`, `daysCountInclusive`, `datesBetween`, `formatDisplayDate`) to UTC with `roundToInt()` (preventing 23-hour DST off-by-one truncation) while instantiating local `TimeZone.getDefault()` formatters dynamically for timestamps and cutoff calculations.
+  - Updated `effectiveOrderBusinessDate` to validate `yyyy-MM-dd` format and fall back to `paidAt` / `createdAt` timestamps across `Home`, `Orders`, and `SalesScreen` (`computeAnalyticsForRange`), added an active business-day label (`sales_business_day_label`) in Sales, and added a non-blocking daytime cutoff warning banner (`business_day_daytime_warning`) in Business Day Settings.
+- **Cancelled Orders Audit Visibility (`OrdersScreen.kt`, `OrderDetailPane.kt`, `CommonComponents.kt`, `MainViewModel.kt`)**:
+  - Added `RestaurantSnapshot.cancelledOrders` and a 3rd **`Cancelled`** segmented tab (`orders_tab_cancelled`) in `OrdersScreen` with date filtering and an explicit `cancelledExcludedBanner` (`orders_cancelled_banner`).
+  - Fixed `OrderDetailPane` (`order_detail_status_badge`) and `OrderSummaryCard` (`order_cancelled_badge_*`) to display red **`Cancelled`** badges and exclusion notices rather than `"Completed"` while leaving `firestore.rules` and `OrderStatus.COMPLETED`-only sales queries untouched.
+- **Flat-Only AI Menu Import, Bulk Category Move & Menu Catalog Export (Strictly inside `Settings → Menu`)**:
+  - Created `MenuImportExport.kt`, `MenuImportExportDialogs.kt`, and chunked `WriteBatch` repository operations (`importMenuCatalogBatch`, `bulkMoveItemsCategory`) cleanly respecting `firestore.rules`.
+  - Refactored **Import** (`MenuImportDialog`, `MenuImportParser`) into a strictly **flat-only** `Name` + `Price` pipeline (no category splitting/grouping) with deterministic sanitization (`sanitizeMenuItemName` preserving alphanumeric names like `Chicken 65` while stripping `/`, `@`, `.`, `₹`, `$`, `*`, `#`, commas, quotes, slashes, brackets; `parsePriceInputToPaise` normalizing noisy prices like `₹60/-` and `60.00 -> 60` / `60.50 -> 60.5` and rejecting `0`/negative/`NaN`), multi-line/CRLF/Unicode newline normalization + flattened single-line multi-entry pair splitting (`flattenedPipePairRegex` / `flattenedSepPairRegex` fixing the 1-item collapse bug), one-tap `Paste` button + live detected counter, keyboard dismissal on preview entry, unclipped `LazyColumn` preview with `Total Detected • Ready • Duplicates • Needs Fix` summary, inline Name/Price editing + `Auto-Rename` + `Skip` + `Remove All Duplicates` + per-row delete, pluralized `Import 1 Item` / `Import Y Items` CTA, and an updated `Item Name | Price` copyable AI prompt (`AI_MENU_EXTRACTION_PROMPT`).
+  - Added **Bulk move** (`menu_bulk_move_toggle_button`, `BulkMoveCategoryDialog`): multi-select mode in **Settings → Menu → Items** with `Select all` / `Clear` and batch `categoryId` updates without modifying single-item `ItemEditorDialog`.
+  - Added **Export** (`MenuExportDialog`): re-importable `JSON` or spreadsheet `CSV` catalog export via Share (`Intent.ACTION_SEND`) or SAF `CreateDocument` (`Save file`).
+- **Tests & Docs**:
+  - Updated `MenuAndDateReliabilityTest.kt` (DST math, cutoff fallback, cancelled split, 10-item multi-line/CRLF/flattened single-line paste parsing, `Chicken 65`, noisy prices `₹60/-` / `60.00`, special chars/quotes/`*`/`#`, duplicate rename, and inline preview edits), expanded `ExampleRobolectricTest.kt` across English/Tanglish/Hinglish, and updated SRS `README.md` + FRDs (`05`, `07`, `08`).
+
+## Prior / Add Items Modal Redesign, Security Hardening & CTA Polish
+- **Redesigned `"Add items"` Add-On Sheet (`OrderDetailPane.kt`)**:
+  - Replaced plain `AlertDialog` with a rounded `Dialog` card (`add_items_dialog`) featuring `KadaiPillSearchBar`, horizontal category filter chips (`All`, conditional `Combos` when Combos are enabled, and menu categories), bounded scrolling `AddItemPickerCard` rows (`ItemThumbnail`, category/combo breakdown, `₹` `tnum` pricing, non-crowding `- 0 +` pill steppers), live selected count & rupee summary pill, localized empty-search state, and in-flight double-tap guards on order line updates, item additions, and order cancellation.
+- **Security Audit & Non-Breaking Hardening**:
+  - Added `InputSanitizer.kt` (control & Unicode BiDi character stripping, length bounds, and Firestore document ID traversal validation) across `Models.kt`, `ComboStore.kt`, `QrCodeUtils.kt`, `RestaurantRepository.kt`, and `MainViewModel.kt`.
+  - Added `PinAttemptLimiter.kt` (30-second monotonic cooldown after 5 consecutive wrong PIN attempts) in `SettingsPasscodeGate.kt` and `AccountAndSecurityPanes.kt`.
+  - Guarded `ROUTE_PAYMENT/{orderId}` entry (`AppShell.kt`) and payment/cancel repository operations with document ID + `OrderStatus.ORDERED` checks.
+  - Excluded local `combos` directory from Android backup/device-transfer rules (`backup_rules.xml`, `data_extraction_rules.xml`) and verified dependencies, environment config, and `firestore.rules` remain intact.
+- **UI Copy & Documentation**:
+  - Replaced hardcoded `"Export JSON Backup"` with localized `exportStoreBackup` (`"Export store backup"`) and refined confirmation/sync/delete CTAs across English, Tanglish, and Hinglish (`AppStrings.kt`, `StoreConfigAndBackupPanes.kt`).
+  - Added `SecurityAndAddItemsTest.kt`, expanded `ExampleRobolectricTest.kt`, created `walkthrough.md`, and updated SRS `README.md` + FRDs (`05`, `08`).
+
+## Prior / Toggle-Controlled Menu Combos
+- **Toggle-Controlled Menu Combos (`Enable Combos`, default OFF)**:
+  - Added `Enable Combos` switch (`menu_enable_combos_switch`) inside **Settings → Menu** (`MenuAndTableSettingsPanes.kt`), persisted per Firebase UID in `CombosPrefs` / `SharedPrefsCombosPrefs`.
+  - When OFF, `Manage Combos` and the `Combos` ordering chip/catalog entries are hidden without deleting saved combos or breaking historical/active bills.
+- **Manage Combos & 2-Step Cross-Category Combo Builder (`ComboManagementPane.kt`, `ComboModels.kt`, `ComboStore.kt`)**:
+  - Added `ManageCombosPane` to create, edit, toggle active/inactive, or delete combos stored per UID via atomic `FileComboStore` (`ComboJsonCodec`) without altering existing `items`/`categories` Firestore schemas or `firestore.rules`.
+  - Step 1 lets owners filter across user categories (strictly excluding `Combos` to avoid nesting) and adjust item quantities; Step 2 shows **Individual Items Total**, calculated savings badge, editable **Custom Combo Price**, **Combo Name** validation, optional **Combo Image** picker (`PickVisualMedia`), and snapshots included items with `"Item updated"` / `"Item removed"` detection badges.
+- **Ordering, Preview & Bills Integration (`NewOrderScreen.kt`, `OrderDetailPane.kt`, `CommonComponents.kt`, `Models.kt`)**:
+  - Added conditional `"Combos"` category chip (`menu_chip_combos`) and uniform single-column `ComboListCard`s showing combo breakdown and bundle price.
+  - Carried `comboBreakdown` on `OrderLine` (omitted from `toMap()` for normal items) across Preview Order, Active Orders (`OrderSummaryCard`), `OrderDetailPane` (`AddItemsDialog` + line rows), Quick Checkout, Editable Bill/Dynamic UPI QR payment, and Sales Analytics.
+  - Added `CombosFeatureTest.kt`, localization checks across English/Tanglish/Hinglish in `ExampleRobolectricTest.kt`, and updated SRS `README.md` + FRDs (`04`, `05`, `08`).
+
+## Prior / Preview Order Redesign, Grouped Table Toggle & Quick-Mode Link Guards
+
+### Preview Order Screen Redesign
+- Redesigned Step 4 **Review / Preview Order** in `NewOrderScreen.kt` to match the single-column `MenuListCard` and sticky `BananaLeaf` + `Turmeric` action bar layout:
+  - Added top **Order Context Summary Card** (`review_order_header_card`) showing Dine-in/Takeaway badge, table or takeaway target, guest count, optional customer name, item count badge, and linked-seat chips (when Table Management is ON).
+  - Replaced plain cart rows with `ReviewOrderItemCard`s (`review_card_*`) featuring `ItemThumbnail`, category + unit-price breakdown, bold `BananaLeaf` line totals, solid `BananaLeaf` pill steppers (`review_*_dec`, `review_*_inc`), and 48dp remove buttons (`review_*_remove`).
+  - Replaced the bottom white footer with a rounded `BananaLeaf` sticky summary card (`review_sticky_summary_bar`) and warm-yellow `Turmeric` **`Confirm Order →`** button (`confirm_order_button`).
+
+### Table Management Toggle & Link Table Visibility Guards
+- Removed the Table Management switch card from the general Settings list (`SettingsScreen.kt`) and kept the styled **Table Management** toggle grouped inside **Tables and seats** (`MenuAndTableSettingsPanes.kt` `tables_pane_toggle_card` / `tables_pane_table_management_switch`), while reflecting ON/OFF mode in the Settings `Tables and seats` row subtitle.
+- Added consistent `tableManagementEnabled` visibility guards across `OrderDetailPane.kt`, `OrdersScreen.kt`, `HomeScreen.kt`, `CommonComponents.kt` (`OrderSummaryCard`), and `NewOrderScreen.kt` so all "Link Seats / Link Table" buttons, badges, search matches, sheets, and dialogs are completely hidden whenever Table Management is OFF.
+
+## Prior / Table Management Mode, Quick Checkout, Editable Bill & Menu Card Redesign
+
+### Table Management Mode & Direct Quick Checkout
+- Added per-UID **Table Management** toggle (`TableManagementPrefs` / `SharedPrefsTableManagementPrefs`, default `ON`) in **Tables and seats** (`tables_pane_table_management_switch`).
+- **When ON (Default)**: Preserved 100% of the existing hotel dine-in/takeaway table selection, seat allocation, Link Seats, active order queue, and billing workflows.
+- **When OFF (Quick Counter / Retail Mode)**: New Order opens directly on **Menu Selection** (`step = 3`) and tapping the sticky bottom **`Place Order →`** CTA navigates directly via `QuickCheckoutDraft` (`ROUTE_PAYMENT_QUICK`) to `PaymentScreen` for immediate settlement as a completed `TAKEAWAY` order with zero orphaned pending orders if abandoned.
+- Adapted **Home** KPI 2 to show **Completed today** (`kpi_completed_today`) and replaced live table floor cards with a **Quick counter mode** card (`home_quick_mode_card`) when Table Management is OFF.
+
+### Editable Final Bill Amount & Dynamic UPI QR Code
+- Added inline **Edit amount** editor (`payment_edit_amount_button`, `payment_bill_amount_input`, `payment_reset_amount_button`) on `PaymentScreen` with `Adjusted` badge and calculated item subtotal reference (`BusinessDayUtils.parseEditableBillRupeesToPaise`, bounded `> ₹0` to `₹999,999.99`).
+- Recomputed Cash change-to-return and exact-amount ZXing UPI QR (`QrCodeUtils.buildUpiPaymentUri`) immediately as the final bill changes; invalid amounts disable `payment_received_button` and suppress QR display (`upi_invalid_amount_hint`).
+- Updated `RestaurantRepository.createOrder` and added `updateOrderTotalBeforePayment` so standard active orders persist edited `totalPaise` while `ORDERED` before `ORDERED -> COMPLETED` settlement under `firestore.rules`.
+
+### New Order Menu Cards & Sticky Dark-Green Cart Bar
+- Replaced the uneven 2-column `MenuTile` grid with uniform single-column full-width elevated `MenuListCard`s (`minHeight = 92.dp`) in a centered `LazyColumn`, with a fixed-width (`112.dp`) action slot toggling cleanly between an outlined `+ ADD` pill (`menu_add_*`) and solid `BananaLeaf` `- qty +` pill (`tile_*_dec`, `tile_*_inc`) without layout shifts.
+- Replaced the bottom bar with a rounded `BananaLeaf` sticky cart summary bar (`sticky_cart_summary_bar`) displaying `"N items  |  ₹total"`, contextual mode subtitle, and a high-contrast `Turmeric` CTA (`Review →` / `Place Order →`).
+
+### Tests & Documentation
+- Added `QuickCheckoutAndBillingTest.kt`, expanded `ExampleRobolectricTest.kt` for all 16 new `AppStrings` keys across English/Tanglish/Hinglish, and added `firestore.test.js` verification for pre-payment `totalPaise` edits + `COMPLETED` transitions.
+- Created page-wise FRDs under `docs/frd/` (`01-auth-and-unlock.md` through `08-settings-and-tables.md`) and updated SRS `README.md`.
+
+## Prior / Firestore Allowlist Organization, Bottom-Bar Navigation & Performance
+
+### Firestore Security Rules
+- Grouped approved Google Sign-In email checking cleanly into `allowedEmails()` and `isAllowedEmail()` inside `firestore.rules`, integrated into `isOwner(userId)` with step-by-step Firebase Console Rules publishing instructions while keeping all existing access, paths, subcollections, and validation rules unchanged.
+- Added emulator rules test in `firestore.test.js` verifying preserved owner access when empty and case-insensitive verified email allowlist enforcement when populated.
+
+### Bottom-Bar Navigation & Directional Transitions
+- Kept the centered Turmeric `+` New Order button visible in `FloatingPillBottomBar` (as well as `NavigationRail` and `PermanentNavigationDrawer`) across **Home (0)**, **Orders (1)**, **Sales (2)**, and **Settings (3)** so tapping `+` opens the New Order flow directly from any primary tab.
+- Replaced abrupt tab switching in `AppShell.kt` with `AnimatedContent` directional horizontal sliding (`220ms` `FastOutSlowInEasing`, `SizeTransform(clip = true)`) computed from `targetIndex` vs. `currentIndex`.
+- Disabled Android O+ `defaultFocusHighlightEnabled` (`res/values-v26/themes.xml`, `MainActivity.kt`, `AppShell.kt`) to prevent an unintended outer green focus border from appearing around the page on click while preserving the bottom bar active pill styling.
+
+### Performance, Transitions & JankStats
+- Matched `themes.xml` `android:windowBackground` and `android:colorBackground` to `KolamWhite` (`@color/kolam_white`) and ensured opaque `Surface` backgrounds across screens to eliminate navigation flickers.
+- Added `androidx.metrics:metrics-performance:1.0.0` (`JankStats`) instrumentation in `MainActivity.kt` and `JankStatsUtils.kt` (`TrackScreenJankState`, `TrackScrollJankState`, `TrackGridScrollJankState`).
+- Isolated Firestore `hasPendingWrites` and `isProfileFromCache` metadata flows in `MainViewModel.kt` with `.distinctUntilChanged()` on `uiState`, scoped `collectAsStateWithLifecycle()` to child hosts in `AppShell.kt` and `SettingsScreen.kt`, and switched `KadaiChromeComponents.kt` animated tab pills to `Modifier.drawBehind`.
+
+### Navigation, Layout & Stale-Order Cutoff
+- Added TopAppBar `SyncStatusPill`, removed rail/drawer Log out, and consolidated the signed-in Gmail card + **Log out** button inside **Settings → Account**.
+- Streamlined **Home** to 2 KPIs (`Active orders`, `Seats free`) + interactive **Live floor status** cards + stale-order cutoff banner and `Settle` quick actions.
+- Added `BusinessDayUtils.effectiveOrderBusinessDate` and `isOrderPastBusinessDayCutoff` to flag open orders left past the business-day cutoff on Home, Orders, and `OrderDetailPane`.
+- Refined **Sales** (`Total sales` visibility toggle, omitted zero-delta rows, elevated **Cash vs UPI** & **Dine-in vs Takeaway** splits below KPIs, uniform `IntrinsicSize.Max` row height & `large` card shapes) and **Settings** (full-width **Menu** & **Tables and seats** `SettingsRowCard`s).
+
+## Prior / UI Streamlining, Link Seats & Audit Release
+
+### UI Streamlining & Navigation
+- Added shared chrome primitives in `KadaiChromeComponents.kt`: `KadaiPillSearchBar`, `KadaiSegmentedTabs`, `SectionHeaderWithAction`, and `FloatingPillBottomBar`.
+- Added floating pill bottom dock on compact phones (`< 600.dp`) with live Active Orders badge and centered Turmeric `+` New Order action (hidden inside full-screen order details), plus circular `+` New Order button on tablet `NavigationRail`.
+- Added Home top order lookup (`home_search_input`) + quick `+` action, 2×2 icon-badged KPI cards, pill `New order` CTA, and `View all` orders shortcut.
+- Updated `OrdersScreen`, `NewOrderScreen`, `SalesScreen`, `SettingsScreen`, and `MenuAndTableSettingsPanes` with pill search bars, pill segmented tabs, `Store`/`Account` settings filter + section group headers, live status subtitles, and two-pane `VerticalDivider` alignment.
+- Prevented stale `selectedTable` / `linkedSeats` / `tableId` state from leaking into Takeaway orders when switching order type in Step 2.
+
+### Multi-Table Shared Bill (Link Seats)
+- Added backward-compatible `linkedSeats` support on `RestaurantOrder` (`tableId`, `tableName`, `chairId`, `chairLabel`).
+- Added **Link Seats** multi-table free-chair picker sheet and `→ T#` occupancy badges on linked chairs, with tap-to-open-bill / unlink actions and unified bill settlement/cancellation.
 
 ### Authentication & Security
-- Separated **Application Login Session** (persistent Firebase Auth across app switches) from **Protected Settings Authorization** (UID-bound 15-minute monotonic `elapsedRealtime()` window via `SettingsSessionManager`).
-- Retired intrusive whole-app background lock (`AppLockOverlay` and `BackgroundLockGuard`) and removed `appLockEnabled` toggles across UI, models, repository, and schema docs.
-- Added `AuthSessionCoordinator` so explicit logout clears Settings authorization, disables one-tap auto-login (`setAutoSelectEnabled(false)`), and forces fresh interactive + Settings auth even when re-logging into the same Gmail account.
-- Upgraded Settings passcode hashing from unsalted SHA-256 to salted **PBKDF2-HMAC-SHA256** (`v2:100000:<saltHex>:<hashHex>`) with constant-time verification and automatic silent upgrade of legacy hashes.
+- Unified branded Login & Cold-Start Unlock screen (`AuthScreen.kt` + `AppShell.kt`) preserving Firebase Auth persistence, biometric prompt, passcode fallback, and Google account re-verification reset.
+- Separated **Application Login Session** from **Protected Settings Authorization** (UID-bound 15-minute monotonic `elapsedRealtime()` window via `SettingsSessionManager`).
+- Upgraded Settings passcode hashing to salted **PBKDF2-HMAC-SHA256** (`v2:100000:<saltHex>:<hashHex>`) with constant-time verification and automatic silent upgrade of legacy hashes.
 - Redacted email/provider PII and debug payloads from release logs (`FirestoreErrorHandler.kt`, `AuthScreen.kt`) and excluded `sharedpref`/`database` domains in `backup_rules.xml` and `data_extraction_rules.xml`.
 
 ### UX & Performance
 - Added an accessible eye visibility toggle on the Home **Sales Today** KPI card (`home_sales_visibility_toggle`) to mask/unmask revenue (`₹ •••••`).
 - Added high-refresh-rate `Display.Mode` negotiation in `MainActivity.kt` (adapting from 60 Hz up to device max FPS).
-- Moved Base64 image & dynamic UPI QR generation off the UI thread (`Dispatchers.Default`), replaced `ImageUtils` cache with a 12 MB byte-sized `LruCache`, fixed `NewOrderScreen` `derivedStateOf` cart tracking, optimized `computeAnalyticsForRange` to single-pass, and tightened navigation transitions.
+- Moved Base64 image & dynamic UPI QR generation off the UI thread (`Dispatchers.Default`), replaced `ImageUtils` cache with a 12 MB byte-sized `LruCache`, fixed `NewOrderScreen` `derivedStateOf` cart tracking, optimized `computeAnalyticsForRange` to single-pass, and tightened navigation transitions (160ms horizontal slide, `EnterTransition.None`/`ExitTransition.None` for tabs, opaque `Surface` roots).
 
 ### Modularity, Tests & Documentation
-- Split `OrdersAndPaymentScreens.kt` (1,260 lines) into `OrdersScreen.kt`, `OrderDetailPane.kt`, and `PaymentScreen.kt`.
-- Split `SettingsScreen.kt` (1,866 lines) into `SettingsScreen.kt`, `SettingsPasscodeGate.kt`, `AccountAndSecurityPanes.kt`, `MenuAndTableSettingsPanes.kt`, and `StoreConfigAndBackupPanes.kt`.
-- Added offline unit test suite `AuthAndSessionTest.kt` (`AUTH-01`..`AUTH-18` + snapshot/business day regressions) and updated `ExampleRobolectricTest.kt` for offline JVM test execution.
-- Added `README.md` and `CHANGELOG.md`.
+- Split `OrdersAndPaymentScreens.kt` into `OrdersScreen.kt`, `OrderDetailPane.kt`, and `PaymentScreen.kt`.
+- Split `SettingsScreen.kt` into `SettingsScreen.kt`, `SettingsPasscodeGate.kt`, `AccountAndSecurityPanes.kt`, `MenuAndTableSettingsPanes.kt`, and `StoreConfigAndBackupPanes.kt`.
+- Added offline unit test suite `AuthAndSessionTest.kt` and updated `ExampleRobolectricTest.kt`.
+- Maintained SRS `README.md` (with full functional spec & active package inventory) and `CHANGELOG.md`.

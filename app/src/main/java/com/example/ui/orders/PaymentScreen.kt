@@ -51,6 +51,7 @@ import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
@@ -70,6 +71,8 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.example.ui.theme.Turmeric
+import com.example.ui.theme.TurmericSoft
 import com.example.data.model.OrderType
 import com.example.data.model.PaymentMethod
 import com.example.data.model.RestaurantOrder
@@ -102,7 +105,8 @@ fun PaymentScreen(
     strings: UiStrings,
     viewModel: MainViewModel,
     onBack: () -> Unit,
-    onDoneToHome: () -> Unit
+    onDoneToHome: () -> Unit,
+    isQuickCheckout: Boolean = false
 ) {
     val scope = rememberCoroutineScope()
     var selectedMethod by remember { mutableStateOf(PaymentMethod.CASH) }
@@ -110,6 +114,18 @@ fun PaymentScreen(
     var isSaving by remember { mutableStateOf(false) }
     var errorMsg by remember { mutableStateOf<String?>(null) }
     var paymentDone by remember { mutableStateOf(false) }
+
+    val originalTotalPaise = order.totalPaise
+    var isEditingBillAmount by remember(order.id) { mutableStateOf(false) }
+    var billAmountText by remember(order.id, originalTotalPaise) {
+        mutableStateOf(BusinessDayUtils.formatPaiseForInput(originalTotalPaise))
+    }
+    var completedAmountPaise by remember(order.id) { mutableLongStateOf(originalTotalPaise) }
+
+    val parsedEditedBillPaise = BusinessDayUtils.parseEditableBillRupeesToPaise(billAmountText)
+    val isBillAmountValid = parsedEditedBillPaise != null && parsedEditedBillPaise > 0L
+    val effectiveTotalPaise = parsedEditedBillPaise ?: 0L
+    val isBillAdjusted = isBillAmountValid && effectiveTotalPaise != originalTotalPaise
 
     val savedUpiId = snapshot.profile?.upiId.orEmpty().trim()
     var quickUpiInput by remember(savedUpiId) { mutableStateOf(savedUpiId) }
@@ -141,18 +157,35 @@ fun PaymentScreen(
     val upiBringIntoView = remember { BringIntoViewRequester() }
 
     val receivedPaise = if (amountReceivedText.isBlank()) {
-        order.totalPaise
+        effectiveTotalPaise
     } else {
-        BusinessDayUtils.parseRupeesToPaise(amountReceivedText) ?: -1L
+        BusinessDayUtils.parseEditableBillRupeesToPaise(amountReceivedText) ?: -1L
     }
-    val cashValid = selectedMethod != PaymentMethod.CASH || receivedPaise >= order.totalPaise
-    val changePaise = if (selectedMethod == PaymentMethod.CASH && receivedPaise > order.totalPaise) {
-        receivedPaise - order.totalPaise
+    val cashValid = isBillAmountValid && (selectedMethod != PaymentMethod.CASH || receivedPaise >= effectiveTotalPaise)
+    val canConfirmPayment = isBillAmountValid && cashValid && !isSaving
+    val changePaise = if (isBillAmountValid && selectedMethod == PaymentMethod.CASH && receivedPaise > effectiveTotalPaise) {
+        receivedPaise - effectiveTotalPaise
     } else {
         0L
     }
 
-    BackHandler(enabled = !paymentDone, onBack = onBack)
+    var isNavigatingAway by remember(order.id, isQuickCheckout) { mutableStateOf(false) }
+
+    val triggerBack: () -> Unit = {
+        if (!isNavigatingAway && !isSaving) {
+            isNavigatingAway = true
+            onBack()
+        }
+    }
+    val triggerDoneToHome: () -> Unit = {
+        if (!isNavigatingAway) {
+            isNavigatingAway = true
+            onDoneToHome()
+        }
+    }
+
+    BackHandler(enabled = !paymentDone, onBack = triggerBack)
+    BackHandler(enabled = paymentDone, onBack = triggerDoneToHome)
 
     Surface(
         modifier = Modifier.fillMaxSize(),
@@ -169,7 +202,10 @@ fun PaymentScreen(
                 ),
                 navigationIcon = {
                     if (!paymentDone) {
-                        IconButton(onClick = onBack) {
+                        IconButton(
+                            onClick = triggerBack,
+                            enabled = !isNavigatingAway && !isSaving
+                        ) {
                             Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = strings.back)
                         }
                     }
@@ -215,12 +251,13 @@ fun PaymentScreen(
                             textAlign = TextAlign.Center
                         )
                         Text(
-                            text = BusinessDayUtils.formatRupees(order.totalPaise),
+                            text = BusinessDayUtils.formatRupees(completedAmountPaise),
                             style = MaterialTheme.typography.displayLarge.copy(fontFeatureSettings = "tnum"),
                             color = BananaLeaf
                         )
                         Button(
-                            onClick = onDoneToHome,
+                            onClick = triggerDoneToHome,
+                            enabled = !isNavigatingAway,
                             colors = ButtonDefaults.buttonColors(containerColor = BananaLeaf),
                             modifier = Modifier
                                 .fillMaxWidth()
@@ -242,27 +279,120 @@ fun PaymentScreen(
                     Surface(
                         shape = MaterialTheme.shapes.large,
                         color = SurfaceWhite,
-                        border = BorderStroke(1.dp, Steel),
+                        border = BorderStroke(1.dp, if (isEditingBillAmount && !isBillAmountValid) Chilli else Steel),
                         modifier = Modifier.fillMaxWidth()
                     ) {
                         Column(
                             modifier = Modifier.padding(20.dp),
                             horizontalAlignment = Alignment.CenterHorizontally,
-                            verticalArrangement = Arrangement.spacedBy(6.dp)
+                            verticalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
-                            val orderTitle = if (order.typeEnum == OrderType.TAKEAWAY) order.takeawayCode else order.tableName
-                            Text(orderTitle, style = MaterialTheme.typography.titleMedium, color = FilterCoffeeMuted)
+                            val orderTitle = when {
+                                isQuickCheckout -> order.customerName.ifBlank { strings.quickCheckoutLabel }
+                                order.typeEnum == OrderType.TAKEAWAY -> order.takeawayCode
+                                else -> order.tableName
+                            }
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                Text(orderTitle, style = MaterialTheme.typography.titleMedium, color = FilterCoffeeMuted)
+                                if (isBillAdjusted) {
+                                    Surface(
+                                        shape = RoundedCornerShape(8.dp),
+                                        color = TurmericSoft,
+                                        border = BorderStroke(1.dp, Turmeric)
+                                    ) {
+                                        Text(
+                                            text = strings.adjustedBadgeLabel,
+                                            style = MaterialTheme.typography.labelSmall,
+                                            fontWeight = FontWeight.Bold,
+                                            color = FilterCoffee,
+                                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp)
+                                        )
+                                    }
+                                }
+                            }
                             Text(
-                                text = BusinessDayUtils.formatRupees(order.totalPaise),
+                                text = if (isBillAmountValid) {
+                                    BusinessDayUtils.formatRupees(effectiveTotalPaise)
+                                } else {
+                                    "₹ —"
+                                },
                                 style = MaterialTheme.typography.displayLarge.copy(fontFeatureSettings = "tnum"),
                                 fontWeight = FontWeight.Bold,
-                                color = FilterCoffee
+                                color = if (isBillAmountValid) FilterCoffee else Chilli,
+                                modifier = Modifier.testTag("payment_hero_total")
                             )
                             Text(
                                 text = strings.itemsCountShort.format(order.totalItemsCount),
                                 style = MaterialTheme.typography.bodyMedium,
                                 color = FilterCoffeeMuted
                             )
+
+                            if (isBillAdjusted || isEditingBillAmount) {
+                                Text(
+                                    text = strings.calculatedSubtotalLabel.format(
+                                        BusinessDayUtils.formatRupees(originalTotalPaise)
+                                    ),
+                                    style = MaterialTheme.typography.bodySmall.copy(fontFeatureSettings = "tnum"),
+                                    color = FilterCoffeeMuted
+                                )
+                            }
+
+                            Row(
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                OutlinedButton(
+                                    onClick = { isEditingBillAmount = !isEditingBillAmount },
+                                    border = BorderStroke(1.dp, BananaLeaf.copy(alpha = 0.6f)),
+                                    modifier = Modifier.testTag("payment_edit_amount_button")
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Rounded.Edit,
+                                        contentDescription = null,
+                                        tint = BananaLeaf,
+                                        modifier = Modifier.size(16.dp)
+                                    )
+                                    Spacer(Modifier.width(6.dp))
+                                    Text(
+                                        text = if (isEditingBillAmount) strings.done else strings.editAmountButton,
+                                        color = BananaLeaf
+                                    )
+                                }
+                                if (isBillAdjusted || !isBillAmountValid) {
+                                    TextButton(
+                                        onClick = {
+                                            billAmountText = BusinessDayUtils.formatPaiseForInput(originalTotalPaise)
+                                        },
+                                        modifier = Modifier.testTag("payment_reset_amount_button")
+                                    ) {
+                                        Text(strings.resetAmountButton, color = Chilli)
+                                    }
+                                }
+                            }
+
+                            if (isEditingBillAmount) {
+                                OutlinedTextField(
+                                    value = billAmountText,
+                                    onValueChange = { input ->
+                                        if (input.length <= 10 && input.all { it.isDigit() || it == '.' }) {
+                                            billAmountText = input
+                                        }
+                                    },
+                                    label = { Text(strings.finalBillAmountLabel) },
+                                    singleLine = true,
+                                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                                    isError = !isBillAmountValid,
+                                    supportingText = if (!isBillAmountValid) {
+                                        { Text(strings.errBillAmountInvalid, color = Chilli) }
+                                    } else null,
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .testTag("payment_bill_amount_input")
+                                )
+                            }
                         }
                     }
 
@@ -304,16 +434,16 @@ fun PaymentScreen(
                         OutlinedTextField(
                             value = amountReceivedText,
                             onValueChange = { input ->
-                                if (input.length <= 9 && input.all { it.isDigit() || it == '.' }) {
+                                if (input.length <= 10 && input.all { it.isDigit() || it == '.' }) {
                                     amountReceivedText = input
                                 }
                             },
                             label = { Text(strings.amountReceivedOptional) },
                             singleLine = true,
                             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
-                            isError = amountReceivedText.isNotBlank() && !cashValid,
+                            isError = amountReceivedText.isNotBlank() && isBillAmountValid && !cashValid,
                             supportingText = {
-                                if (amountReceivedText.isNotBlank() && !cashValid) {
+                                if (amountReceivedText.isNotBlank() && isBillAmountValid && !cashValid) {
                                     Text(strings.amountLessError, color = Chilli)
                                 }
                             },
@@ -328,7 +458,7 @@ fun PaymentScreen(
                                 .testTag("cash_amount_received_input")
                         )
 
-                        if (cashValid && amountReceivedText.isNotBlank()) {
+                        if (isBillAmountValid && cashValid && amountReceivedText.isNotBlank()) {
                             Surface(
                                 shape = MaterialTheme.shapes.medium,
                                 color = BananaLeafSoft,
@@ -350,23 +480,28 @@ fun PaymentScreen(
                             }
                         }
                     } else {
-                        val orderTitle = if (order.typeEnum == OrderType.TAKEAWAY) order.takeawayCode else order.tableName
+                        val orderTitle = when {
+                            isQuickCheckout -> order.customerName.ifBlank { strings.quickCheckoutLabel }
+                            order.typeEnum == OrderType.TAKEAWAY -> order.takeawayCode
+                            else -> order.tableName
+                        }
                         val merchantName = snapshot.profile?.restaurantName.orEmpty()
                         val hasValidDynamicUpi = remember(savedUpiId) { QrCodeUtils.isValidUpiId(savedUpiId) }
 
                         val dynamicQrBitmap by produceState<Bitmap?>(
                             initialValue = null,
                             savedUpiId,
-                            order.totalPaise,
+                            effectiveTotalPaise,
+                            isBillAmountValid,
                             order.id,
                             merchantName
                         ) {
-                            value = if (hasValidDynamicUpi) {
+                            value = if (hasValidDynamicUpi && isBillAmountValid && effectiveTotalPaise > 0L) {
                                 withContext(Dispatchers.Default) {
                                     val upiUri = QrCodeUtils.buildUpiPaymentUri(
                                         upiId = savedUpiId,
                                         merchantName = merchantName,
-                                        totalPaise = order.totalPaise,
+                                        totalPaise = effectiveTotalPaise,
                                         orderNote = orderTitle
                                     )
                                     QrCodeUtils.generateQrBitmap(upiUri, 512)
@@ -480,6 +615,20 @@ fun PaymentScreen(
                                     ) {
                                         Text(if (uploadedQrBitmap == null) strings.uploadQrButton else strings.replaceQrButton)
                                     }
+                                } else if (!isBillAmountValid && hasValidDynamicUpi && !isEditingUpi) {
+                                    Icon(
+                                        imageVector = AppIcons.QrCode2,
+                                        contentDescription = null,
+                                        tint = Chilli,
+                                        modifier = Modifier.size(44.dp)
+                                    )
+                                    Text(
+                                        text = strings.errBillAmountInvalid,
+                                        style = MaterialTheme.typography.bodyMedium,
+                                        color = Chilli,
+                                        textAlign = TextAlign.Center,
+                                        modifier = Modifier.testTag("upi_invalid_amount_hint")
+                                    )
                                 } else if (dynamicQrBitmap != null && !isEditingUpi) {
                                     Image(
                                         bitmap = dynamicQrBitmap!!.asImageBitmap(),
@@ -580,19 +729,39 @@ fun PaymentScreen(
 
                     Button(
                         onClick = {
+                            if (!isBillAmountValid) return@Button
+                            val finalBill = effectiveTotalPaise
+                            val finalReceived = if (selectedMethod == PaymentMethod.CASH) receivedPaise else finalBill
+                            completedAmountPaise = finalBill
                             isSaving = true
                             errorMsg = null
-                            viewModel.completePayment(
-                                order = order,
-                                method = selectedMethod,
-                                amountReceivedPaise = if (selectedMethod == PaymentMethod.CASH) receivedPaise else order.totalPaise
-                            ) { res ->
-                                isSaving = false
-                                res.onSuccess { paymentDone = true }
-                                res.onFailure { errorMsg = it.localizedMessage }
+                            if (isQuickCheckout) {
+                                viewModel.completeQuickCheckoutPayment(
+                                    snapshot = snapshot,
+                                    lines = order.lines,
+                                    customerName = order.customerName,
+                                    finalTotalPaise = finalBill,
+                                    method = selectedMethod,
+                                    amountReceivedPaise = finalReceived
+                                ) { res ->
+                                    isSaving = false
+                                    res.onSuccess { paymentDone = true }
+                                    res.onFailure { errorMsg = it.localizedMessage }
+                                }
+                            } else {
+                                viewModel.completePayment(
+                                    order = order,
+                                    method = selectedMethod,
+                                    amountReceivedPaise = finalReceived,
+                                    editedTotalPaise = if (finalBill != order.totalPaise) finalBill else null
+                                ) { res ->
+                                    isSaving = false
+                                    res.onSuccess { paymentDone = true }
+                                    res.onFailure { errorMsg = it.localizedMessage }
+                                }
                             }
                         },
-                        enabled = cashValid && !isSaving,
+                        enabled = canConfirmPayment,
                         colors = ButtonDefaults.buttonColors(containerColor = BananaLeaf),
                         modifier = Modifier
                             .fillMaxWidth()

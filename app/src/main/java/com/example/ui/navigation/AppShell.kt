@@ -1,10 +1,13 @@
 package com.example.ui.navigation
 
 import android.app.Activity
+import android.os.Build
 import androidx.activity.compose.BackHandler
+import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.EnterTransition
 import androidx.compose.animation.ExitTransition
+import androidx.compose.animation.SizeTransform
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
@@ -12,6 +15,7 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -88,11 +92,13 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.credentials.CredentialManager
 import androidx.lifecycle.Lifecycle
@@ -112,12 +118,17 @@ import androidx.navigation.navArgument
 import com.example.R
 import com.example.data.firebase.AccountCacheManager
 import com.example.data.model.AppLanguage
+import com.example.data.preferences.FileComboStore
+import com.example.data.preferences.FileDietaryStore
+import com.example.data.preferences.SharedPrefsCombosPrefs
+import com.example.data.preferences.SharedPrefsTableManagementPrefs
 import com.example.data.repository.RestaurantRepository
 import com.example.data.repository.ReturningSecurityPrefs
 import com.example.util.ImageUtils
 import com.example.i18n.AppStrings
 import com.example.i18n.UiStrings
 import com.example.security.AppSettingsSessionManager
+import com.example.security.InputSanitizer
 import com.example.security.PinSecurity
 import com.example.security.SessionGateViewModel
 import com.example.ui.AppUiState
@@ -148,20 +159,47 @@ import com.example.ui.theme.KolamWhite
 import com.example.ui.theme.Steel
 import com.example.ui.theme.SurfaceWhite
 import com.example.ui.theme.Turmeric
+import com.example.ui.theme.TurmericSoft
 import com.example.util.ConnectivityObserver
+import com.example.util.TrackScreenJankState
 import com.google.firebase.Firebase
 import com.google.firebase.auth.FirebaseAuth
 import com.google.firebase.auth.auth
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.launch
 
-private enum class TopTab {
+internal enum class TopTab {
     HOME, ORDERS, SALES, SETTINGS
 }
 
-private const val ROUTE_SHELL = "shell"
-private const val ROUTE_NEW_ORDER = "new_order"
-private const val ROUTE_PAYMENT = "payment/{orderId}"
+internal fun computeTabSlideDirection(currentIndex: Int, targetIndex: Int): Int =
+    if (targetIndex > currentIndex) 1 else -1
+
+internal const val ROUTE_SHELL = "shell"
+internal const val ROUTE_NEW_ORDER = "new_order"
+internal const val ROUTE_PAYMENT = "payment/{orderId}"
+internal const val ROUTE_PAYMENT_QUICK = "payment_quick"
+
+internal fun shouldPopBackStackSafely(
+    currentRoute: String?,
+    hasPreviousEntry: Boolean,
+    isStartedOrResumed: Boolean
+): Boolean {
+    if (currentRoute == null) return false
+    if (currentRoute == ROUTE_SHELL) return false
+    if (!hasPreviousEntry) return false
+    return isStartedOrResumed
+}
+
+internal fun shouldPopToShellSafely(
+    currentRoute: String?,
+    isStartedOrResumed: Boolean
+): Boolean {
+    if (currentRoute == null) return false
+    if (currentRoute == ROUTE_SHELL) return false
+    return isStartedOrResumed
+}
 
 private fun NavController.navigateSafely(route: String) {
     if (currentBackStackEntry?.lifecycle?.currentState == Lifecycle.State.RESUMED) {
@@ -171,10 +209,23 @@ private fun NavController.navigateSafely(route: String) {
     }
 }
 
-private fun NavController.popBackStackSafely() {
-    if (currentBackStackEntry?.lifecycle?.currentState?.isAtLeast(Lifecycle.State.STARTED) == true) {
-        popBackStack()
-    }
+private fun NavController.popBackStackSafely(): Boolean {
+    val current = currentBackStackEntry
+    val canPop = shouldPopBackStackSafely(
+        currentRoute = current?.destination?.route,
+        hasPreviousEntry = previousBackStackEntry != null,
+        isStartedOrResumed = current?.lifecycle?.currentState?.isAtLeast(Lifecycle.State.STARTED) == true
+    )
+    return if (canPop) popBackStack() else false
+}
+
+private fun NavController.popToShellSafely(): Boolean {
+    val current = currentBackStackEntry
+    val canPop = shouldPopToShellSafely(
+        currentRoute = current?.destination?.route,
+        isStartedOrResumed = current?.lifecycle?.currentState?.isAtLeast(Lifecycle.State.STARTED) == true
+    )
+    return if (canPop) popBackStack(ROUTE_SHELL, inclusive = false) else false
 }
 
 @Composable
@@ -182,11 +233,18 @@ fun KadaiOrderApp(
     sessionGateViewModel: SessionGateViewModel = viewModel()
 ) {
     val context = LocalContext.current
+    val rootView = LocalView.current
     val scope = rememberCoroutineScope()
     val credentialManager = remember(context) { CredentialManager.create(context) }
 
+    DisposableEffect(rootView) {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            rootView.defaultFocusHighlightEnabled = false
+        }
+        onDispose {}
+    }
+
     val isSessionUnlocked by sessionGateViewModel.isSessionUnlocked.collectAsStateWithLifecycle()
-    val pendingPasswordResetPrompt by sessionGateViewModel.pendingPasswordResetPrompt.collectAsStateWithLifecycle()
     var currentUser by remember { mutableStateOf(Firebase.auth.currentUser) }
     var isAuthStateResolved by remember { mutableStateOf(false) }
     var returningPrefs by remember { mutableStateOf<ReturningSecurityPrefs?>(null) }
@@ -355,7 +413,11 @@ fun KadaiOrderApp(
                                 return MainViewModel(
                                     repository = RestaurantRepository(context.applicationContext),
                                     connectivityObserver = connectivityObserver,
-                                    currentUserId = user.uid
+                                    currentUserId = user.uid,
+                                    tableManagementPrefs = SharedPrefsTableManagementPrefs(context.applicationContext),
+                                    combosPrefs = SharedPrefsCombosPrefs(context.applicationContext),
+                                    comboStore = FileComboStore(context.applicationContext),
+                                    dietaryStore = FileDietaryStore(context.applicationContext)
                                 ) as T
                             }
                         }
@@ -376,8 +438,6 @@ fun KadaiOrderApp(
                     }
 
                     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
-                    val isOnline by viewModel.isOnline.collectAsStateWithLifecycle()
-                    val isSettingsUnlocked by viewModel.isSettingsUnlocked.collectAsStateWithLifecycle()
                     val localLanguageOverride by viewModel.localLanguageOverride.collectAsStateWithLifecycle()
 
                     val activeLanguage = (uiState as? AppUiState.Success)?.data?.profile?.appLanguage
@@ -414,8 +474,7 @@ fun KadaiOrderApp(
                     }
 
                     val performLogout: () -> Unit = {
-                        val hasPending = (uiState as? AppUiState.Success)?.data?.hasPendingWrites == true
-                        if (hasPending) {
+                        if (viewModel.hasPendingWrites.value) {
                             unsyncedLogoutError = null
                             showUnsyncedLogoutDialog = true
                         } else {
@@ -437,249 +496,145 @@ fun KadaiOrderApp(
                     }
 
                     KadaiOrderTheme(language = activeLanguage) {
-                    when (val state = uiState) {
-                        is AppUiState.Loading -> {
-                            Scaffold(containerColor = KolamWhite) { innerPadding ->
-                                Column(
-                                    modifier = Modifier
-                                        .fillMaxSize()
-                                        .padding(innerPadding)
-                                ) {
-                                    AnimatedVisibility(visible = !isOnline) {
-                                        OfflineBanner(strings.offlineBanner)
-                                    }
-                                    SkeletonLoadingCards()
-                                }
-                            }
-                        }
-
-                        is AppUiState.Error -> {
-                            Scaffold(containerColor = KolamWhite) { innerPadding ->
-                                Column(
-                                    modifier = Modifier
-                                        .fillMaxSize()
-                                        .padding(innerPadding),
-                                    horizontalAlignment = Alignment.CenterHorizontally,
-                                    verticalArrangement = Arrangement.Center
-                                ) {
-                                    AnimatedVisibility(visible = !isOnline) {
-                                        OfflineBanner(strings.offlineBanner)
-                                    }
-                                    ErrorStateView(
-                                        message = state.message,
-                                        retryLabel = strings.tryAgain,
-                                        onRetry = { viewModel.retry() },
-                                        secondaryLabel = strings.navLogOut,
-                                        onSecondary = performLogout
-                                    )
-                                }
-                            }
-                        }
-
-                        is AppUiState.Success -> {
-                            val snapshot = state.data
-                            val profile = snapshot.profile
-                            if (profile == null && snapshot.isProfileFromCache) {
+                        when (val state = uiState) {
+                            is AppUiState.Loading -> {
                                 Scaffold(containerColor = KolamWhite) { innerPadding ->
                                     Column(
                                         modifier = Modifier
                                             .fillMaxSize()
-                                            .padding(innerPadding),
-                                        horizontalAlignment = Alignment.CenterHorizontally,
-                                        verticalArrangement = if (isOnline) Arrangement.Top else Arrangement.Center
+                                            .padding(innerPadding)
                                     ) {
-                                        AnimatedVisibility(visible = !isOnline) {
-                                            OfflineBanner(strings.offlineBanner)
-                                        }
-                                        if (isOnline) {
-                                            SkeletonLoadingCards()
-                                        } else {
-                                            ErrorStateView(
-                                                message = "Connect to the internet once to restore your restaurant profile.",
-                                                retryLabel = strings.tryAgain,
-                                                onRetry = { viewModel.retry() },
-                                                secondaryLabel = strings.navLogOut,
-                                                onSecondary = performLogout
-                                            )
-                                        }
+                                        OfflineBannerHost(viewModel.isOnline, strings.offlineBanner)
+                                        SkeletonLoadingCards()
                                     }
                                 }
-                            } else if (profile == null || !profile.setupCompleted) {
-                                Surface(
-                                    modifier = Modifier.fillMaxSize(),
-                                    color = MaterialTheme.colorScheme.background
-                                ) {
-                                    GuidedSetupScreen(
-                                        snapshot = snapshot,
-                                        defaultOwnerName = user.displayName.orEmpty(),
-                                        initialLanguage = activeLanguage,
-                                        viewModel = viewModel
-                                    )
-                                }
-                            } else {
-                                AuthenticatedNavRoot(
-                                    snapshot = snapshot,
+                            }
+
+                            is AppUiState.Error -> {
+                                ErrorStateHost(
+                                    message = state.message,
+                                    isOnlineFlow = viewModel.isOnline,
                                     strings = strings,
-                                    isOnline = isOnline,
-                                    isSettingsUnlocked = isSettingsUnlocked,
-                                    viewModel = viewModel,
+                                    onRetry = { viewModel.retry() },
                                     onLogOut = performLogout
                                 )
                             }
-                        }
-                    }
 
-                    if (showUnsyncedLogoutDialog) {
-                        AlertDialog(
-                            onDismissRequest = {
-                                if (!isSyncingBeforeLogout) showUnsyncedLogoutDialog = false
-                            },
-                            title = { Text(strings.unsyncedLogoutTitle, fontWeight = FontWeight.Bold) },
-                            text = {
-                                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                                    Text(
-                                        if (isOnline) strings.unsyncedLogoutOnlineMsg
-                                        else strings.unsyncedLogoutOfflineMsg
+                            is AppUiState.Success -> {
+                                val snapshot = state.data
+                                val profile = snapshot.profile
+                                if (profile == null) {
+                                    MissingProfileRecoveryHost(
+                                        snapshot = snapshot,
+                                        defaultOwnerName = user.displayName.orEmpty(),
+                                        initialLanguage = activeLanguage,
+                                        strings = strings,
+                                        viewModel = viewModel,
+                                        onLogOut = performLogout
                                     )
-                                    if (!unsyncedLogoutError.isNullOrBlank()) {
-                                        Text(
-                                            text = unsyncedLogoutError.orEmpty(),
-                                            color = Chilli,
-                                            style = MaterialTheme.typography.bodySmall
+                                } else if (!profile.setupCompleted) {
+                                    Surface(
+                                        modifier = Modifier.fillMaxSize(),
+                                        color = MaterialTheme.colorScheme.background
+                                    ) {
+                                        GuidedSetupScreen(
+                                            snapshot = snapshot,
+                                            defaultOwnerName = user.displayName.orEmpty(),
+                                            initialLanguage = activeLanguage,
+                                            viewModel = viewModel
                                         )
-                                    }
-                                }
-                            },
-                            dismissButton = {
-                                TextButton(
-                                    enabled = !isSyncingBeforeLogout,
-                                    onClick = { showUnsyncedLogoutDialog = false },
-                                    modifier = Modifier.testTag("unsynced_logout_cancel")
-                                ) {
-                                    Text(strings.cancel, color = FilterCoffee)
-                                }
-                            },
-                            confirmButton = {
-                                if (isOnline) {
-                                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                        TextButton(
-                                            enabled = !isSyncingBeforeLogout,
-                                            onClick = { executeLogoutNow() },
-                                            modifier = Modifier.testTag("unsynced_logout_discard")
-                                        ) {
-                                            Text(strings.discardAndLogOut, color = Chilli)
-                                        }
-                                        Button(
-                                            enabled = !isSyncingBeforeLogout,
-                                            onClick = {
-                                                isSyncingBeforeLogout = true
-                                                unsyncedLogoutError = null
-                                                scope.launch {
-                                                    val res = viewModel.flushPendingWrites()
-                                                    isSyncingBeforeLogout = false
-                                                    res.onSuccess { executeLogoutNow() }
-                                                    res.onFailure {
-                                                        unsyncedLogoutError = it.localizedMessage
-                                                    }
-                                                }
-                                            },
-                                            colors = ButtonDefaults.buttonColors(containerColor = BananaLeaf),
-                                            modifier = Modifier.testTag("unsynced_logout_sync")
-                                        ) {
-                                            Text(strings.syncAndLogOut)
-                                        }
                                     }
                                 } else {
-                                    Button(
-                                        onClick = { executeLogoutNow() },
-                                        colors = ButtonDefaults.buttonColors(containerColor = Chilli),
-                                        modifier = Modifier.testTag("unsynced_logout_discard")
-                                    ) {
-                                        Text(strings.discardAndLogOut)
-                                    }
+                                    AuthenticatedNavRoot(
+                                        snapshot = snapshot,
+                                        strings = strings,
+                                        viewModel = viewModel,
+                                        onLogOut = performLogout
+                                    )
                                 }
                             }
-                        )
-                    }
+                        }
 
-                    if (pendingPasswordResetPrompt) {
-                        var newPwd by remember { mutableStateOf("") }
-                        var confirmPwd by remember { mutableStateOf("") }
-                        var resetPwdError by remember { mutableStateOf<String?>(null) }
-                        var isSavingResetPwd by remember { mutableStateOf(false) }
-
-                        AlertDialog(
-                            onDismissRequest = {
-                                if (!isSavingResetPwd) sessionGateViewModel.dismissPasswordResetPrompt()
-                            },
-                            title = { Text(strings.resetAppPasswordPromptTitle, fontWeight = FontWeight.Bold) },
-                            text = {
-                                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                                    Text(strings.resetAppPasswordPromptMsg, style = MaterialTheme.typography.bodyMedium)
-                                    PasscodeTextField(
-                                        value = newPwd,
-                                        onValueChange = { newPwd = it; resetPwdError = null },
-                                        label = strings.newPasscodeLabel,
-                                        strings = strings,
-                                        modifier = Modifier
-                                            .fillMaxWidth()
-                                            .testTag("reset_app_password_input")
-                                    )
-                                    PasscodeTextField(
-                                        value = confirmPwd,
-                                        onValueChange = { confirmPwd = it; resetPwdError = null },
-                                        label = strings.confirmPasscodeLabel,
-                                        strings = strings,
-                                        modifier = Modifier
-                                            .fillMaxWidth()
-                                            .testTag("reset_app_password_confirm_input")
-                                    )
-                                    if (!resetPwdError.isNullOrBlank()) {
+                        if (showUnsyncedLogoutDialog) {
+                            val isOnline by viewModel.isOnline.collectAsStateWithLifecycle()
+                            AlertDialog(
+                                onDismissRequest = {
+                                    if (!isSyncingBeforeLogout) showUnsyncedLogoutDialog = false
+                                },
+                                title = { Text(strings.unsyncedLogoutTitle, fontWeight = FontWeight.Bold) },
+                                text = {
+                                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                                         Text(
-                                            text = resetPwdError.orEmpty(),
-                                            color = Chilli,
-                                            style = MaterialTheme.typography.bodySmall
+                                            if (isOnline) strings.unsyncedLogoutOnlineMsg
+                                            else strings.unsyncedLogoutOfflineMsg
                                         )
+                                        if (!unsyncedLogoutError.isNullOrBlank()) {
+                                            Text(
+                                                text = unsyncedLogoutError.orEmpty(),
+                                                color = Chilli,
+                                                style = MaterialTheme.typography.bodySmall
+                                            )
+                                        }
                                     }
-                                }
-                            },
-                            dismissButton = {
-                                TextButton(
-                                    enabled = !isSavingResetPwd,
-                                    onClick = { sessionGateViewModel.dismissPasswordResetPrompt() },
-                                    modifier = Modifier.testTag("skip_reset_app_password_button")
-                                ) {
-                                    Text(strings.skipForNow, color = FilterCoffee)
-                                }
-                            },
-                            confirmButton = {
-                                Button(
-                                    enabled = !isSavingResetPwd,
-                                    onClick = {
-                                        when {
-                                            !PinSecurity.isValidPinFormat(newPwd) ->
-                                                resetPwdError = strings.errPasscodeRule
-                                            newPwd != confirmPwd ->
-                                                resetPwdError = strings.errPasscodeMismatch
-                                            else -> {
-                                                isSavingResetPwd = true
-                                                viewModel.updateSettingsPasscode(PinSecurity.hashPin(newPwd.trim())) { res ->
-                                                    isSavingResetPwd = false
-                                                    res.onSuccess { sessionGateViewModel.dismissPasswordResetPrompt() }
-                                                    res.onFailure { resetPwdError = it.localizedMessage }
-                                                }
+                                },
+                                dismissButton = {
+                                    TextButton(
+                                        enabled = !isSyncingBeforeLogout,
+                                        onClick = { showUnsyncedLogoutDialog = false },
+                                        modifier = Modifier.testTag("unsynced_logout_cancel")
+                                    ) {
+                                        Text(strings.cancel, color = FilterCoffee)
+                                    }
+                                },
+                                confirmButton = {
+                                    if (isOnline) {
+                                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                            TextButton(
+                                                enabled = !isSyncingBeforeLogout,
+                                                onClick = { executeLogoutNow() },
+                                                modifier = Modifier.testTag("unsynced_logout_discard")
+                                            ) {
+                                                Text(strings.discardAndLogOut, color = Chilli)
+                                            }
+                                            Button(
+                                                enabled = !isSyncingBeforeLogout,
+                                                onClick = {
+                                                    isSyncingBeforeLogout = true
+                                                    unsyncedLogoutError = null
+                                                    scope.launch {
+                                                        val res = viewModel.flushPendingWrites()
+                                                        isSyncingBeforeLogout = false
+                                                        res.onSuccess { executeLogoutNow() }
+                                                        res.onFailure {
+                                                            unsyncedLogoutError = it.localizedMessage
+                                                        }
+                                                    }
+                                                },
+                                                colors = ButtonDefaults.buttonColors(containerColor = BananaLeaf),
+                                                modifier = Modifier.testTag("unsynced_logout_sync")
+                                            ) {
+                                                Text(strings.syncAndLogOut)
                                             }
                                         }
-                                    },
-                                    colors = ButtonDefaults.buttonColors(containerColor = BananaLeaf),
-                                    modifier = Modifier.testTag("save_reset_app_password_button")
-                                ) {
-                                    Text(strings.saveNewPassword)
+                                    } else {
+                                        Button(
+                                            onClick = { executeLogoutNow() },
+                                            colors = ButtonDefaults.buttonColors(containerColor = Chilli),
+                                            modifier = Modifier.testTag("unsynced_logout_discard")
+                                        ) {
+                                            Text(strings.discardAndLogOut)
+                                        }
+                                    }
                                 }
-                            }
+                            )
+                        }
+
+                        PasswordResetPromptHost(
+                            sessionGateViewModel = sessionGateViewModel,
+                            viewModel = viewModel,
+                            strings = strings
                         )
                     }
-                }
                 }
             }
         }
@@ -760,17 +715,205 @@ private fun SplashOverlay() {
 }
 
 @Composable
+private fun OfflineBannerHost(
+    isOnlineFlow: StateFlow<Boolean>,
+    offlineText: String
+) {
+    val isOnline by isOnlineFlow.collectAsStateWithLifecycle()
+    AnimatedVisibility(visible = !isOnline) {
+        OfflineBanner(offlineText)
+    }
+}
+
+@Composable
+private fun ErrorStateHost(
+    message: String,
+    isOnlineFlow: StateFlow<Boolean>,
+    strings: UiStrings,
+    onRetry: () -> Unit,
+    onLogOut: () -> Unit
+) {
+    val isOnline by isOnlineFlow.collectAsStateWithLifecycle()
+    Scaffold(containerColor = KolamWhite) { innerPadding ->
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(innerPadding),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.Center
+        ) {
+            AnimatedVisibility(visible = !isOnline) {
+                OfflineBanner(strings.offlineBanner)
+            }
+            ErrorStateView(
+                message = message,
+                retryLabel = strings.tryAgain,
+                onRetry = onRetry,
+                secondaryLabel = strings.navLogOut,
+                onSecondary = onLogOut
+            )
+        }
+    }
+}
+
+@Composable
+private fun MissingProfileRecoveryHost(
+    snapshot: RestaurantSnapshot,
+    defaultOwnerName: String,
+    initialLanguage: AppLanguage,
+    strings: UiStrings,
+    viewModel: MainViewModel,
+    onLogOut: () -> Unit
+) {
+    val isProfileFromCache by viewModel.isProfileFromCache.collectAsStateWithLifecycle()
+    val isOnline by viewModel.isOnline.collectAsStateWithLifecycle()
+
+    if (isProfileFromCache) {
+        Scaffold(containerColor = KolamWhite) { innerPadding ->
+            Column(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(innerPadding),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = if (isOnline) Arrangement.Top else Arrangement.Center
+            ) {
+                AnimatedVisibility(visible = !isOnline) {
+                    OfflineBanner(strings.offlineBanner)
+                }
+                if (isOnline) {
+                    SkeletonLoadingCards()
+                } else {
+                    ErrorStateView(
+                        message = "Connect to the internet once to restore your restaurant profile.",
+                        retryLabel = strings.tryAgain,
+                        onRetry = { viewModel.retry() },
+                        secondaryLabel = strings.navLogOut,
+                        onSecondary = onLogOut
+                    )
+                }
+            }
+        }
+    } else {
+        Surface(
+            modifier = Modifier.fillMaxSize(),
+            color = MaterialTheme.colorScheme.background
+        ) {
+            GuidedSetupScreen(
+                snapshot = snapshot,
+                defaultOwnerName = defaultOwnerName,
+                initialLanguage = initialLanguage,
+                viewModel = viewModel
+            )
+        }
+    }
+}
+
+@Composable
+private fun PasswordResetPromptHost(
+    sessionGateViewModel: SessionGateViewModel,
+    viewModel: MainViewModel,
+    strings: UiStrings
+) {
+    val pendingPasswordResetPrompt by sessionGateViewModel.pendingPasswordResetPrompt.collectAsStateWithLifecycle()
+    if (!pendingPasswordResetPrompt) return
+
+    var newPwd by remember { mutableStateOf("") }
+    var confirmPwd by remember { mutableStateOf("") }
+    var resetPwdError by remember { mutableStateOf<String?>(null) }
+    var isSavingResetPwd by remember { mutableStateOf(false) }
+
+    AlertDialog(
+        onDismissRequest = {
+            if (!isSavingResetPwd) sessionGateViewModel.dismissPasswordResetPrompt()
+        },
+        title = { Text(strings.resetAppPasswordPromptTitle, fontWeight = FontWeight.Bold) },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Text(strings.resetAppPasswordPromptMsg, style = MaterialTheme.typography.bodyMedium)
+                PasscodeTextField(
+                    value = newPwd,
+                    onValueChange = { newPwd = it; resetPwdError = null },
+                    label = strings.newPasscodeLabel,
+                    strings = strings,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("reset_app_password_input")
+                )
+                PasscodeTextField(
+                    value = confirmPwd,
+                    onValueChange = { confirmPwd = it; resetPwdError = null },
+                    label = strings.confirmPasscodeLabel,
+                    strings = strings,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("reset_app_password_confirm_input")
+                )
+                if (!resetPwdError.isNullOrBlank()) {
+                    Text(
+                        text = resetPwdError.orEmpty(),
+                        color = Chilli,
+                        style = MaterialTheme.typography.bodySmall
+                    )
+                }
+            }
+        },
+        dismissButton = {
+            TextButton(
+                enabled = !isSavingResetPwd,
+                onClick = { sessionGateViewModel.dismissPasswordResetPrompt() },
+                modifier = Modifier.testTag("skip_reset_app_password_button")
+            ) {
+                Text(strings.skipForNow, color = FilterCoffee)
+            }
+        },
+        confirmButton = {
+            Button(
+                enabled = !isSavingResetPwd,
+                onClick = {
+                    when {
+                        !PinSecurity.isValidPinFormat(newPwd) ->
+                            resetPwdError = strings.errPasscodeRule
+                        newPwd != confirmPwd ->
+                            resetPwdError = strings.errPasscodeMismatch
+                        else -> {
+                            isSavingResetPwd = true
+                            viewModel.updateSettingsPasscode(PinSecurity.hashPin(newPwd.trim())) { res ->
+                                isSavingResetPwd = false
+                                res.onSuccess { sessionGateViewModel.dismissPasswordResetPrompt() }
+                                res.onFailure { resetPwdError = it.localizedMessage }
+                            }
+                        }
+                    }
+                },
+                colors = ButtonDefaults.buttonColors(containerColor = BananaLeaf),
+                modifier = Modifier.testTag("save_reset_app_password_button")
+            ) {
+                Text(strings.saveNewPassword)
+            }
+        }
+    )
+}
+
+@Composable
 private fun AuthenticatedNavRoot(
     snapshot: RestaurantSnapshot,
     strings: UiStrings,
-    isOnline: Boolean,
-    isSettingsUnlocked: Boolean,
     viewModel: MainViewModel,
     onLogOut: () -> Unit
 ) {
     val navController = rememberNavController()
     val snackbarHostState = remember { SnackbarHostState() }
     val scope = rememberCoroutineScope()
+    val tableManagementEnabled by viewModel.tableManagementEnabled.collectAsStateWithLifecycle()
+    val quickCheckoutDraft by viewModel.quickCheckoutDraft.collectAsStateWithLifecycle()
+    val currentBizDate by viewModel.currentBusinessDate.collectAsStateWithLifecycle()
+
+    LaunchedEffect(viewModel) {
+        while (true) {
+            delay(30_000L)
+            viewModel.refreshBusinessDateClock()
+        }
+    }
 
     LaunchedEffect(viewModel) {
         viewModel.backgroundSyncErrors.collect { msg ->
@@ -831,6 +974,11 @@ private fun AuthenticatedNavRoot(
             },
             popExitTransition = { ExitTransition.None }
         ) {
+            LaunchedEffect(Unit) {
+                if (viewModel.quickCheckoutDraft.value != null) {
+                    viewModel.clearQuickCheckoutDraft()
+                }
+            }
             Surface(
                 modifier = Modifier.fillMaxSize(),
                 color = MaterialTheme.colorScheme.background
@@ -838,11 +986,10 @@ private fun AuthenticatedNavRoot(
                 AdaptiveMainShell(
                     snapshot = snapshot,
                     strings = strings,
-                    isOnline = isOnline,
+                    currentBizDate = currentBizDate,
                     currentTab = currentTab,
                     ordersCompletedTab = ordersCompletedTab,
                     selectedOrderId = selectedOrderId,
-                    isSettingsUnlocked = isSettingsUnlocked,
                     snackbarHostState = snackbarHostState,
                     viewModel = viewModel,
                     onSelectTab = navigateTab,
@@ -875,6 +1022,7 @@ private fun AuthenticatedNavRoot(
                     snapshot = snapshot,
                     strings = strings,
                     viewModel = viewModel,
+                    tableManagementEnabled = tableManagementEnabled,
                     onOpenSettings = {
                         navController.popBackStackSafely()
                         currentTab = TopTab.SETTINGS
@@ -883,6 +1031,10 @@ private fun AuthenticatedNavRoot(
                         navController.popBackStackSafely()
                         currentTab = TopTab.HOME
                         scope.launch { snackbarHostState.showSnackbar(strings.orderSavedMsg) }
+                    },
+                    onQuickCheckout = { lines, customerName ->
+                        viewModel.setQuickCheckoutDraft(lines, customerName)
+                        navController.navigateSafely(ROUTE_PAYMENT_QUICK)
                     },
                     onOpenOrder = { targetOrderId ->
                         navController.popBackStackSafely()
@@ -897,31 +1049,113 @@ private fun AuthenticatedNavRoot(
             }
         }
 
+        composable(ROUTE_PAYMENT_QUICK) {
+            var retainedDraft by remember { mutableStateOf(quickCheckoutDraft) }
+            if (quickCheckoutDraft != null && quickCheckoutDraft!!.lines.isNotEmpty()) {
+                retainedDraft = quickCheckoutDraft
+            }
+            var isExiting by remember { mutableStateOf(false) }
+            val activeDraft = retainedDraft
+            TrackScreenJankState("PaymentQuick")
+            Surface(
+                modifier = Modifier.fillMaxSize(),
+                color = MaterialTheme.colorScheme.background
+            ) {
+                if (activeDraft == null || activeDraft.lines.isEmpty()) {
+                    LaunchedEffect(isExiting, activeDraft) {
+                        if (!isExiting) {
+                            isExiting = true
+                            navController.popBackStackSafely()
+                        }
+                    }
+                } else {
+                    PaymentScreen(
+                        order = com.example.data.model.RestaurantOrder(
+                            id = "quick_draft",
+                            orderType = com.example.data.model.OrderType.TAKEAWAY.name,
+                            tableName = strings.quickCheckoutLabel,
+                            takeawayCode = strings.quickCheckoutLabel,
+                            customerName = activeDraft.customerName,
+                            lines = activeDraft.lines,
+                            totalPaise = activeDraft.calculatedTotalPaise
+                        ),
+                        snapshot = snapshot,
+                        strings = strings,
+                        viewModel = viewModel,
+                        isQuickCheckout = true,
+                        onBack = {
+                            if (!isExiting) {
+                                isExiting = true
+                                navController.popBackStackSafely()
+                            }
+                        },
+                        onDoneToHome = {
+                            if (!isExiting) {
+                                isExiting = true
+                                selectedOrderId = null
+                                ordersCompletedTab = false
+                                currentTab = TopTab.HOME
+                                viewModel.clearQuickCheckoutDraft()
+                                if (!navController.popToShellSafely()) {
+                                    navController.popBackStackSafely()
+                                }
+                            }
+                        }
+                    )
+                }
+            }
+        }
+
         composable(
             route = ROUTE_PAYMENT,
             arguments = listOf(navArgument("orderId") { type = NavType.StringType })
         ) { entry ->
             val orderId = entry.arguments?.getString("orderId").orEmpty()
-            val order = snapshot.orders.firstOrNull { it.id == orderId }
+            val liveOrder = snapshot.orders.firstOrNull { it.id == orderId }
+            var retainedOrder by remember(orderId) { mutableStateOf(liveOrder) }
+            if (liveOrder != null && retainedOrder == null) {
+                retainedOrder = liveOrder
+            }
+            val activeOrder = liveOrder ?: retainedOrder
+            val canOpenPayment = remember(orderId) {
+                InputSanitizer.isValidDocumentId(orderId) &&
+                    liveOrder?.statusEnum == com.example.data.model.OrderStatus.ORDERED
+            }
+            var isExiting by remember(orderId) { mutableStateOf(false) }
+            TrackScreenJankState("Payment")
             Surface(
                 modifier = Modifier.fillMaxSize(),
                 color = MaterialTheme.colorScheme.background
             ) {
-                if (order == null) {
-                    LaunchedEffect(orderId) {
-                        navController.popBackStackSafely()
+                if (activeOrder == null || !canOpenPayment) {
+                    LaunchedEffect(orderId, canOpenPayment, isExiting) {
+                        if (!isExiting) {
+                            isExiting = true
+                            navController.popBackStackSafely()
+                        }
                     }
                 } else {
                     PaymentScreen(
-                        order = order,
+                        order = activeOrder,
                         snapshot = snapshot,
                         strings = strings,
                         viewModel = viewModel,
-                        onBack = { navController.popBackStackSafely() },
+                        onBack = {
+                            if (!isExiting) {
+                                isExiting = true
+                                navController.popBackStackSafely()
+                            }
+                        },
                         onDoneToHome = {
-                            navController.popBackStackSafely()
-                            selectedOrderId = null
-                            currentTab = TopTab.HOME
+                            if (!isExiting) {
+                                isExiting = true
+                                selectedOrderId = null
+                                ordersCompletedTab = false
+                                currentTab = TopTab.HOME
+                                if (!navController.popToShellSafely()) {
+                                    navController.popBackStackSafely()
+                                }
+                            }
                         }
                     )
                 }
@@ -935,11 +1169,10 @@ private fun AuthenticatedNavRoot(
 private fun AdaptiveMainShell(
     snapshot: RestaurantSnapshot,
     strings: UiStrings,
-    isOnline: Boolean,
+    currentBizDate: String,
     currentTab: TopTab,
     ordersCompletedTab: Boolean,
     selectedOrderId: String?,
-    isSettingsUnlocked: Boolean,
     snackbarHostState: SnackbarHostState,
     viewModel: MainViewModel,
     onSelectTab: (TopTab) -> Unit,
@@ -974,6 +1207,8 @@ private fun AdaptiveMainShell(
     BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
         val width = maxWidth
 
+        val showNewOrderForTab = true
+
         val scaffoldContent: @Composable (showMenuButton: Boolean) -> Unit = { showMenuButton ->
             val showCompactBottomBar = showMenuButton && !(currentTab == TopTab.ORDERS && selectedOrderId != null)
             Scaffold(
@@ -1002,6 +1237,9 @@ private fun AdaptiveMainShell(
                                 }
                             }
                         },
+                        actions = {
+                            SyncStatusPill(viewModel = viewModel, strings = strings)
+                        },
                         colors = TopAppBarDefaults.topAppBarColors(
                             containerColor = SurfaceWhite,
                             titleContentColor = FilterCoffee,
@@ -1028,7 +1266,8 @@ private fun AdaptiveMainShell(
                             },
                             onOpenNewOrder = onOpenNewOrder,
                             onSelectSales = { onSelectTab(TopTab.SALES) },
-                            onSelectSettings = { onSelectTab(TopTab.SETTINGS) }
+                            onSelectSettings = { onSelectTab(TopTab.SETTINGS) },
+                            showNewOrderAction = showNewOrderForTab
                         )
                     }
                 }
@@ -1038,52 +1277,78 @@ private fun AdaptiveMainShell(
                         .fillMaxSize()
                         .padding(innerPadding)
                 ) {
-                    AnimatedVisibility(visible = !isOnline) {
-                        OfflineBanner(strings.offlineBanner)
-                    }
+                    OfflineBannerHost(viewModel.isOnline, strings.offlineBanner)
 
-                    Box(modifier = Modifier.weight(1f)) {
-                        when (currentTab) {
-                            TopTab.HOME -> {
-                                HomeScreen(
-                                    snapshot = snapshot,
-                                    strings = strings,
-                                    onOpenNewOrder = onOpenNewOrder,
-                                    onOpenSales = { onSelectTab(TopTab.SALES) },
-                                    onOpenOrdersTab = { completed -> onOpenOrders(completed, null) },
-                                    onOpenOrderDetail = { orderId -> onOpenOrders(false, orderId) }
+                    Box(
+                        modifier = Modifier
+                            .weight(1f)
+                            .fillMaxWidth()
+                            .background(MaterialTheme.colorScheme.background)
+                    ) {
+                        AnimatedContent(
+                            targetState = currentTab,
+                            transitionSpec = {
+                                val direction = computeTabSlideDirection(
+                                    currentIndex = initialState.ordinal,
+                                    targetIndex = targetState.ordinal
                                 )
-                            }
+                                val slideSpec = tween<IntOffset>(
+                                    durationMillis = 220,
+                                    easing = FastOutSlowInEasing
+                                )
+                                (slideInHorizontally(animationSpec = slideSpec) { fullWidth ->
+                                    direction * fullWidth
+                                } togetherWith slideOutHorizontally(animationSpec = slideSpec) { fullWidth ->
+                                    -direction * fullWidth
+                                }).using(SizeTransform(clip = true))
+                            },
+                            label = "bottom_tab_transition",
+                            modifier = Modifier.fillMaxSize()
+                        ) { tab ->
+                            when (tab) {
+                                TopTab.HOME -> {
+                                    val homeTableMgmtEnabled by viewModel.tableManagementEnabled.collectAsStateWithLifecycle()
+                                    HomeScreen(
+                                        snapshot = snapshot,
+                                        strings = strings,
+                                        onOpenNewOrder = onOpenNewOrder,
+                                        onOpenOrdersTab = { completed -> onOpenOrders(completed, null) },
+                                        onOpenOrderDetail = { orderId -> onOpenOrders(false, orderId) },
+                                        onOpenPayment = onOpenPayment,
+                                        tableManagementEnabled = homeTableMgmtEnabled,
+                                        todayBizDate = currentBizDate
+                                    )
+                                }
 
-                            TopTab.ORDERS -> {
-                                OrdersScreen(
-                                    snapshot = snapshot,
-                                    strings = strings,
-                                    viewModel = viewModel,
-                                    initialTabCompleted = ordersCompletedTab,
-                                    selectedOrderId = selectedOrderId,
-                                    onSelectOrder = onSelectOrder,
-                                    onOpenPayment = onOpenPayment
-                                )
-                            }
+                                TopTab.ORDERS -> {
+                                    OrdersScreen(
+                                        snapshot = snapshot,
+                                        strings = strings,
+                                        viewModel = viewModel,
+                                        initialTabCompleted = ordersCompletedTab,
+                                        selectedOrderId = selectedOrderId,
+                                        onSelectOrder = onSelectOrder,
+                                        onOpenPayment = onOpenPayment
+                                    )
+                                }
 
-                            TopTab.SALES -> {
-                                SalesScreen(
-                                    snapshot = snapshot,
-                                    strings = strings,
-                                    viewModel = viewModel
-                                )
-                            }
+                                TopTab.SALES -> {
+                                    SalesScreen(
+                                        snapshot = snapshot,
+                                        strings = strings,
+                                        viewModel = viewModel
+                                    )
+                                }
 
-                            TopTab.SETTINGS -> {
-                                SettingsScreen(
-                                    snapshot = snapshot,
-                                    strings = strings,
-                                    isUnlocked = isSettingsUnlocked,
-                                    viewModel = viewModel,
-                                    onLogOut = onLogOut,
-                                    onShowMessage = onShowMessage
-                                )
+                                TopTab.SETTINGS -> {
+                                    SettingsScreen(
+                                        snapshot = snapshot,
+                                        strings = strings,
+                                        viewModel = viewModel,
+                                        onLogOut = onLogOut,
+                                        onShowMessage = onShowMessage
+                                    )
+                                }
                             }
                         }
                     }
@@ -1106,7 +1371,8 @@ private fun AdaptiveMainShell(
                                 currentTab = currentTab,
                                 strings = strings,
                                 onSelectTab = onSelectTab,
-                                onLogOut = onLogOut
+                                showNewOrderAction = showNewOrderForTab,
+                                onOpenNewOrder = onOpenNewOrder
                             )
                         }
                     }
@@ -1131,22 +1397,24 @@ private fun AdaptiveMainShell(
                                 .size(44.dp)
                                 .clip(CircleShape)
                         )
-                        Spacer(Modifier.height(14.dp))
-                        Surface(
-                            onClick = onOpenNewOrder,
-                            shape = CircleShape,
-                            color = Turmeric,
-                            shadowElevation = 2.dp,
-                            modifier = Modifier
-                                .size(48.dp)
-                                .testTag("rail_new_order")
-                        ) {
-                            Box(contentAlignment = Alignment.Center) {
-                                Icon(
-                                    imageVector = Icons.Rounded.Add,
-                                    contentDescription = strings.newOrder,
-                                    tint = FilterCoffee
-                                )
+                        if (showNewOrderForTab) {
+                            Spacer(Modifier.height(14.dp))
+                            Surface(
+                                onClick = onOpenNewOrder,
+                                shape = CircleShape,
+                                color = Turmeric,
+                                shadowElevation = 2.dp,
+                                modifier = Modifier
+                                    .size(48.dp)
+                                    .testTag("rail_new_order")
+                            ) {
+                                Box(contentAlignment = Alignment.Center) {
+                                    Icon(
+                                        imageVector = Icons.Rounded.Add,
+                                        contentDescription = strings.newOrder,
+                                        tint = FilterCoffee
+                                    )
+                                }
                             }
                         }
                         Spacer(Modifier.height(12.dp))
@@ -1179,26 +1447,6 @@ private fun AdaptiveMainShell(
                             onClick = { onSelectTab(TopTab.SETTINGS) }
                         )
                         Spacer(Modifier.weight(1f))
-                        NavigationRailItem(
-                            selected = false,
-                            onClick = onLogOut,
-                            icon = {
-                                Icon(
-                                    imageVector = AppIcons.Logout,
-                                    contentDescription = strings.navLogOut,
-                                    tint = Chilli
-                                )
-                            },
-                            label = {
-                                Text(
-                                    text = strings.navLogOut,
-                                    color = Chilli,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis
-                                )
-                            },
-                            modifier = Modifier.testTag("rail_logout")
-                        )
                         Spacer(Modifier.height(12.dp))
                     }
                     Box(
@@ -1231,9 +1479,10 @@ private fun AdaptiveMainShell(
                                     scope.launch { drawerState.close() }
                                     onSelectTab(tab)
                                 },
-                                onLogOut = {
+                                showNewOrderAction = false,
+                                onOpenNewOrder = {
                                     scope.launch { drawerState.close() }
-                                    onLogOut()
+                                    onOpenNewOrder()
                                 }
                             )
                         }
@@ -1275,6 +1524,57 @@ private fun AdaptiveMainShell(
 }
 
 @Composable
+private fun SyncStatusPill(
+    viewModel: MainViewModel,
+    strings: UiStrings
+) {
+    val hasPendingWrites by viewModel.hasPendingWrites.collectAsStateWithLifecycle()
+    val isCloudSyncing by viewModel.isCloudSyncing.collectAsStateWithLifecycle()
+    val isOnline by viewModel.isOnline.collectAsStateWithLifecycle()
+
+    val isSynced = isOnline && !hasPendingWrites && !isCloudSyncing
+    val icon = when {
+        isSynced -> AppIcons.CloudDone
+        isOnline -> AppIcons.Sync
+        else -> AppIcons.CloudOff
+    }
+    val statusDescription = when {
+        isSynced -> strings.syncedStatusLabel
+        isOnline -> strings.syncingChangesLabel
+        else -> strings.pendingSyncStatusLabel
+    }
+    Surface(
+        shape = CircleShape,
+        color = if (isSynced) BananaLeafSoft else TurmericSoft,
+        modifier = Modifier
+            .padding(end = 10.dp)
+            .testTag("topbar_sync_status_pill")
+    ) {
+        Row(
+            modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(5.dp)
+        ) {
+            Icon(
+                imageVector = icon,
+                contentDescription = statusDescription,
+                tint = if (isSynced) BananaLeaf else FilterCoffee,
+                modifier = Modifier.size(16.dp)
+            )
+            if (!isSynced) {
+                Text(
+                    text = if (isOnline) "Syncing" else "Pending",
+                    style = MaterialTheme.typography.labelSmall,
+                    fontWeight = FontWeight.SemiBold,
+                    color = FilterCoffee,
+                    maxLines = 1
+                )
+            }
+        }
+    }
+}
+
+@Composable
 private fun DrawerMenuContent(
     ownerName: String,
     restaurantName: String,
@@ -1282,7 +1582,8 @@ private fun DrawerMenuContent(
     currentTab: TopTab,
     strings: UiStrings,
     onSelectTab: (TopTab) -> Unit,
-    onLogOut: () -> Unit
+    showNewOrderAction: Boolean = false,
+    onOpenNewOrder: () -> Unit = {}
 ) {
     Column(modifier = Modifier.fillMaxHeight()) {
         Surface(
@@ -1335,6 +1636,27 @@ private fun DrawerMenuContent(
 
         Spacer(Modifier.height(10.dp))
 
+        if (showNewOrderAction) {
+            Button(
+                onClick = onOpenNewOrder,
+                shape = CircleShape,
+                colors = ButtonDefaults.buttonColors(
+                    containerColor = Turmeric,
+                    contentColor = FilterCoffee
+                ),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 16.dp, vertical = 6.dp)
+                    .height(48.dp)
+                    .testTag("drawer_new_order")
+            ) {
+                Icon(Icons.Rounded.Add, contentDescription = null)
+                Spacer(Modifier.width(8.dp))
+                Text(strings.newOrder, fontWeight = FontWeight.Bold)
+            }
+            Spacer(Modifier.height(4.dp))
+        }
+
         DrawerItem(
             selected = currentTab == TopTab.HOME,
             icon = Icons.Rounded.Home,
@@ -1365,30 +1687,6 @@ private fun DrawerMenuContent(
         )
 
         Spacer(Modifier.weight(1f))
-        HorizontalDivider(color = Steel)
-        Spacer(Modifier.height(6.dp))
-
-        NavigationDrawerItem(
-            selected = false,
-            onClick = onLogOut,
-            icon = {
-                Icon(
-                    imageVector = AppIcons.Logout,
-                    contentDescription = null,
-                    tint = Chilli
-                )
-            },
-            label = {
-                Text(
-                    text = strings.navLogOut,
-                    color = Chilli,
-                    fontWeight = FontWeight.SemiBold
-                )
-            },
-            modifier = Modifier
-                .padding(horizontal = 12.dp, vertical = 4.dp)
-                .testTag("drawer_logout")
-        )
         Spacer(Modifier.height(12.dp))
     }
 }

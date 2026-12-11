@@ -10,10 +10,13 @@ import com.example.data.model.ChairOccupancyStatus
 import com.example.data.model.ChairState
 import com.example.data.model.DailyAnalytics
 import com.example.data.model.DayBarStat
+import com.example.data.model.DietaryType
 import com.example.data.model.DiningTable
 import com.example.data.model.ItemSalesStat
 import com.example.data.model.LinkedSeat
+import com.example.data.model.ComboIncludedItem
 import com.example.data.model.MenuCategory
+import com.example.data.model.MenuCombo
 import com.example.data.model.MenuItem
 import com.example.data.model.OrderLine
 import com.example.data.model.OrderStatus
@@ -28,21 +31,28 @@ import com.example.data.model.buildCombinedTableName
 import com.example.data.model.mergeSeatAllocations
 import com.example.data.model.parseChairIndex
 import com.example.data.model.shortTableBadge
+import com.example.data.preferences.ComboStore
+import com.example.data.preferences.CombosPrefs
+import com.example.data.preferences.DietaryStore
+import com.example.data.preferences.TableManagementPrefs
 import com.example.data.repository.ObservedCollection
 import com.example.data.repository.ObservedProfile
 import com.example.data.repository.RestaurantRepository
 import com.example.data.repository.SeatConflictException
 import com.example.security.AppSettingsSessionManager
+import com.example.security.InputSanitizer
 import com.example.security.PinSecurity
 import com.example.security.SettingsSessionManager
 import com.example.util.BusinessDayUtils
 import com.example.util.ConnectivityObserver
+import com.example.util.ImportMenuBatchItem
 import com.google.firebase.Firebase
 import com.google.firebase.Timestamp
 import com.google.firebase.auth.auth
 import com.google.firebase.firestore.FirebaseFirestoreException
 import java.util.UUID
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -52,15 +62,28 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 sealed interface AppUiState<out T> {
     data object Loading : AppUiState<Nothing>
     data class Success<T>(val data: T) : AppUiState<T>
     data class Error(val message: String) : AppUiState<Nothing>
+}
+
+data class QuickCheckoutDraft(
+    val lines: List<OrderLine>,
+    val customerName: String = ""
+) {
+    val calculatedTotalPaise: Long
+        get() = lines.sumOf { it.lineTotalPaise }
+
+    val totalItemsCount: Int
+        get() = lines.sumOf { it.quantity.toInt() }
 }
 
 data class RestaurantSnapshot(
@@ -77,6 +100,9 @@ data class RestaurantSnapshot(
 
     val completedOrders: List<RestaurantOrder>
         get() = orders.filter { it.statusEnum == OrderStatus.COMPLETED }
+
+    val cancelledOrders: List<RestaurantOrder>
+        get() = orders.filter { it.statusEnum == OrderStatus.CANCELLED }
 
     val totalSeats: Int
         get() = tables.sumOf { it.totalSeats.toInt() }
@@ -225,16 +251,45 @@ class MainViewModel(
     connectivityObserver: ConnectivityObserver,
     private val currentUserId: String,
     private val settingsSessionManager: SettingsSessionManager = AppSettingsSessionManager,
-    private val syncPolicy: SyncFreshnessPolicy = SyncFreshnessPolicy()
+    private val syncPolicy: SyncFreshnessPolicy = SyncFreshnessPolicy(),
+    private val tableManagementPrefs: TableManagementPrefs? = null,
+    private val combosPrefs: CombosPrefs? = null,
+    private val comboStore: ComboStore? = null,
+    private val dietaryStore: DietaryStore? = null
 ) : ViewModel() {
 
     private val _sessionActive = MutableStateFlow(true)
     private val _retryTrigger = MutableStateFlow(0)
+    private val _clockRefreshTrigger = MutableStateFlow(System.currentTimeMillis())
     private val _isSettingsUnlocked = MutableStateFlow(settingsSessionManager.isAuthorized(currentUserId))
     val isSettingsUnlocked: StateFlow<Boolean> = _isSettingsUnlocked.asStateFlow()
 
+    private val _tableManagementEnabled = MutableStateFlow(
+        tableManagementPrefs?.isEnabled(currentUserId) ?: true
+    )
+    val tableManagementEnabled: StateFlow<Boolean> = _tableManagementEnabled.asStateFlow()
+
+    private val _combosEnabled = MutableStateFlow(
+        combosPrefs?.isEnabled(currentUserId) ?: false
+    )
+    val combosEnabled: StateFlow<Boolean> = _combosEnabled.asStateFlow()
+
+    private val _combos = MutableStateFlow<List<MenuCombo>>(emptyList())
+    val combos: StateFlow<List<MenuCombo>> = _combos.asStateFlow()
+
+    private val _dietaryByItemId = MutableStateFlow<Map<String, DietaryType>>(emptyMap())
+
+    private val _quickCheckoutDraft = MutableStateFlow<QuickCheckoutDraft?>(null)
+    val quickCheckoutDraft: StateFlow<QuickCheckoutDraft?> = _quickCheckoutDraft.asStateFlow()
+
     private val _isCloudSyncing = MutableStateFlow(false)
     val isCloudSyncing: StateFlow<Boolean> = _isCloudSyncing.asStateFlow()
+
+    private val _hasPendingWrites = MutableStateFlow(false)
+    val hasPendingWrites: StateFlow<Boolean> = _hasPendingWrites.asStateFlow()
+
+    private val _isProfileFromCache = MutableStateFlow(false)
+    val isProfileFromCache: StateFlow<Boolean> = _isProfileFromCache.asStateFlow()
 
     private val _lastCloudVerifiedAtMs = MutableStateFlow<Long?>(null)
     val lastCloudVerifiedAtMs: StateFlow<Long?> = _lastCloudVerifiedAtMs.asStateFlow()
@@ -264,7 +319,7 @@ class MainViewModel(
                 if (!active) {
                     flowOf(AppUiState.Loading)
                 } else {
-                    combine(
+                    val snapshotFlow = combine(
                         repository.observeProfile(currentUserId),
                         repository.observeCategories(currentUserId),
                         repository.observeItems(currentUserId),
@@ -276,17 +331,30 @@ class MainViewModel(
                             obsItems.hasPendingWrites ||
                             obsTables.hasPendingWrites ||
                             obsOrders.hasPendingWrites
-                        AppUiState.Success(
-                            RestaurantSnapshot(
-                                profile = obsProfile.profile,
-                                categories = obsCats.items,
-                                items = obsItems.items,
-                                tables = obsTables.items,
-                                orders = obsOrders.items,
-                                isProfileFromCache = obsProfile.isFromCache,
-                                hasPendingWrites = pending
-                            )
-                        ) as AppUiState<RestaurantSnapshot>
+                        _hasPendingWrites.value = pending
+                        _isProfileFromCache.value = obsProfile.isFromCache
+                        RestaurantSnapshot(
+                            profile = obsProfile.profile,
+                            categories = obsCats.items,
+                            items = obsItems.items,
+                            tables = obsTables.items,
+                            orders = obsOrders.items
+                        )
+                    }
+                    combine(snapshotFlow, _dietaryByItemId) { baseSnap, dietaryMap ->
+                        val decoratedItems = if (dietaryMap.isEmpty()) {
+                            baseSnap.items
+                        } else {
+                            baseSnap.items.map { item ->
+                                val storedType = dietaryMap[item.id]
+                                if (storedType != null && storedType != item.dietaryEnum) {
+                                    item.copy(dietaryType = storedType.wireValue)
+                                } else {
+                                    item
+                                }
+                            }
+                        }
+                        AppUiState.Success(baseSnap.copy(items = decoratedItems)) as AppUiState<RestaurantSnapshot>
                     }.catch { error ->
                         val firestoreError = generateSequence(error) { it.cause }
                             .filterIsInstance<FirebaseFirestoreException>()
@@ -297,10 +365,23 @@ class MainViewModel(
                     }
                 }
             }
+            .distinctUntilChanged()
             .stateIn(
                 scope = viewModelScope,
                 started = SharingStarted.WhileSubscribed(5000L),
                 initialValue = AppUiState.Loading
+            )
+
+    val currentBusinessDate: StateFlow<String> =
+        combine(uiState, _clockRefreshTrigger) { state, nowMs ->
+            val profile = (state as? AppUiState.Success)?.data?.profile
+            BusinessDayUtils.currentBusinessDate(profile, nowMs)
+        }
+            .distinctUntilChanged()
+            .stateIn(
+                scope = viewModelScope,
+                started = SharingStarted.WhileSubscribed(5000L),
+                initialValue = BusinessDayUtils.currentBusinessDate(null)
             )
 
     init {
@@ -319,10 +400,23 @@ class MainViewModel(
             }
         }
         viewModelScope.launch {
+            if (comboStore != null) {
+                val loaded = withContext(Dispatchers.IO) {
+                    comboStore.loadCombos(currentUserId).sortedBy { it.name.lowercase() }
+                }
+                _combos.value = loaded
+            }
+            if (dietaryStore != null) {
+                val loadedDietary = withContext(Dispatchers.IO) {
+                    dietaryStore.loadDietaryMap(currentUserId)
+                }
+                _dietaryByItemId.value = loadedDietary
+            }
+        }
+        viewModelScope.launch {
             uiState.collect { state ->
                 if (state is AppUiState.Success) {
-                    val data = state.data
-                    if (!isOnline.value && (data.hasPendingWrites || data.isProfileFromCache)) {
+                    if (!isOnline.value && (_hasPendingWrites.value || _isProfileFromCache.value)) {
                         syncPolicy.markDirty()
                     }
                 } else if (state is AppUiState.Error) {
@@ -338,7 +432,12 @@ class MainViewModel(
         triggerSyncAndAuthRefresh(SyncTrigger.APP_OPEN)
     }
 
+    fun refreshBusinessDateClock() {
+        _clockRefreshTrigger.value = System.currentTimeMillis()
+    }
+
     fun onSessionStarted() {
+        refreshBusinessDateClock()
         refreshSettingsAuthState()
         if (!_sessionActive.value) {
             _sessionActive.value = true
@@ -348,6 +447,7 @@ class MainViewModel(
     }
 
     fun onAppForegrounded() {
+        refreshBusinessDateClock()
         refreshSettingsAuthState()
         if (_sessionActive.value) {
             triggerSyncAndAuthRefresh(SyncTrigger.FOREGROUND_RESUME)
@@ -392,11 +492,14 @@ class MainViewModel(
         activeSyncJob = null
         syncPolicy.reset()
         _isCloudSyncing.value = false
+        _hasPendingWrites.value = false
+        _isProfileFromCache.value = false
         _lastCloudVerifiedAtMs.value = null
         settingsSessionManager.invalidate()
         _isSettingsUnlocked.value = false
         _localLanguageOverride.value = null
         _seatConflictOrder.value = null
+        _quickCheckoutDraft.value = null
     }
 
     override fun onCleared() {
@@ -404,7 +507,126 @@ class MainViewModel(
         activeSyncJob?.cancel()
         syncPolicy.reset()
         settingsSessionManager.invalidate()
+        _quickCheckoutDraft.value = null
         super.onCleared()
+    }
+
+    fun setTableManagementEnabled(enabled: Boolean) {
+        tableManagementPrefs?.setEnabled(currentUserId, enabled)
+        _tableManagementEnabled.value = enabled
+        _quickCheckoutDraft.value = null
+    }
+
+    fun setCombosEnabled(enabled: Boolean) {
+        combosPrefs?.setEnabled(currentUserId, enabled)
+        _combosEnabled.value = enabled
+    }
+
+    fun saveCombo(
+        comboId: String?,
+        name: String,
+        customPricePaise: Long,
+        active: Boolean,
+        photoBase64: String,
+        includedItems: List<ComboIncludedItem>,
+        onResult: (Result<MenuCombo>) -> Unit
+    ) {
+        val trimmedName = InputSanitizer.sanitizeText(name, 60)
+        val cleanItems = includedItems
+            .filter { InputSanitizer.isValidDocumentId(it.itemId) && it.quantity > 0 }
+            .take(100)
+            .map { inc ->
+                inc.copy(
+                    itemName = InputSanitizer.sanitizeText(inc.itemName, 60),
+                    quantity = inc.quantity.coerceIn(1, 99),
+                    unitPricePaise = inc.unitPricePaise.coerceIn(0L, 9_999_999L)
+                )
+            }
+        if (comboId != null && !InputSanitizer.isValidDocumentId(comboId)) {
+            onResult(Result.failure(IllegalArgumentException("Invalid combo identifier")))
+            return
+        }
+        if (trimmedName.isEmpty() || customPricePaise <= 0L || cleanItems.isEmpty()) {
+            onResult(Result.failure(IllegalArgumentException("Invalid combo parameters")))
+            return
+        }
+        viewModelScope.launch {
+            val now = System.currentTimeMillis()
+            val currentList = _combos.value.toMutableList()
+            val existingIdx = comboId?.let { id -> currentList.indexOfFirst { it.id == id } } ?: -1
+            val savedCombo = if (existingIdx >= 0) {
+                val prev = currentList[existingIdx]
+                prev.copy(
+                    name = trimmedName,
+                    customPricePaise = customPricePaise.coerceIn(1L, 9_999_999L),
+                    active = active,
+                    photoBase64 = photoBase64,
+                    includedItems = cleanItems,
+                    updatedAtMillis = now
+                ).also { currentList[existingIdx] = it }
+            } else {
+                MenuCombo(
+                    id = "combo_${UUID.randomUUID()}",
+                    name = trimmedName,
+                    customPricePaise = customPricePaise.coerceIn(1L, 9_999_999L),
+                    active = active,
+                    photoBase64 = photoBase64,
+                    includedItems = cleanItems,
+                    createdAtMillis = now,
+                    updatedAtMillis = now
+                ).also { currentList.add(it) }
+            }
+            val sorted = currentList.sortedBy { it.name.lowercase() }
+            withContext(Dispatchers.IO) {
+                comboStore?.saveCombos(currentUserId, sorted)
+            }
+            _combos.value = sorted
+            onResult(Result.success(savedCombo))
+        }
+    }
+
+    fun toggleComboActive(comboId: String, active: Boolean) {
+        viewModelScope.launch {
+            val currentList = _combos.value
+            val updated = currentList.map { combo ->
+                if (combo.id == comboId) {
+                    combo.copy(active = active, updatedAtMillis = System.currentTimeMillis())
+                } else {
+                    combo
+                }
+            }
+            withContext(Dispatchers.IO) {
+                comboStore?.saveCombos(currentUserId, updated)
+            }
+            _combos.value = updated
+        }
+    }
+
+    fun deleteCombo(comboId: String, onResult: (Result<Unit>) -> Unit = {}) {
+        viewModelScope.launch {
+            val updated = _combos.value.filterNot { it.id == comboId }
+            withContext(Dispatchers.IO) {
+                comboStore?.saveCombos(currentUserId, updated)
+            }
+            _combos.value = updated
+            onResult(Result.success(Unit))
+        }
+    }
+
+    fun setQuickCheckoutDraft(lines: List<OrderLine>, customerName: String = "") {
+        val cleanLines = lines.take(100)
+        _quickCheckoutDraft.value = if (cleanLines.isNotEmpty()) {
+            QuickCheckoutDraft(
+                lines = cleanLines,
+                customerName = InputSanitizer.sanitizeText(customerName, 30)
+            )
+        } else {
+            null
+        }
+    }
+
+    fun clearQuickCheckoutDraft() {
+        _quickCheckoutDraft.value = null
     }
 
     fun setLocalLanguage(language: AppLanguage) {
@@ -463,8 +685,8 @@ class MainViewModel(
             onResult(
                 repository.patchProfile(
                     mapOf(
-                        "ownerName" to ownerName.trim().take(60),
-                        "restaurantName" to restaurantName.trim().take(80)
+                        "ownerName" to InputSanitizer.sanitizeText(ownerName, 60),
+                        "restaurantName" to InputSanitizer.sanitizeText(restaurantName, 80)
                     ),
                     isOnline = isOnline.value
                 )
@@ -510,7 +732,12 @@ class MainViewModel(
 
     fun updateUpiId(upiId: String, onResult: (Result<Unit>) -> Unit) {
         viewModelScope.launch {
-            onResult(repository.patchProfile(mapOf("upiId" to upiId.trim().take(100)), isOnline = isOnline.value))
+            onResult(
+                repository.patchProfile(
+                    mapOf("upiId" to InputSanitizer.sanitizeText(upiId, 100)),
+                    isOnline = isOnline.value
+                )
+            )
         }
     }
 
@@ -527,7 +754,7 @@ class MainViewModel(
             return
         }
         val snap = (uiState.value as? AppUiState.Success)?.data
-        val hasPendingOrCached = snap?.let { it.hasPendingWrites || it.isProfileFromCache } ?: false
+        val hasPendingOrCached = _hasPendingWrites.value || _isProfileFromCache.value
 
         if (!syncPolicy.tryBegin(trigger, isOnline = isOnline.value, hasLocalPendingOrCached = hasPendingOrCached)) {
             if (trigger == SyncTrigger.MANUAL) {
@@ -558,7 +785,7 @@ class MainViewModel(
                 success = syncRes.isSuccess
                 if (success) {
                     _lastCloudVerifiedAtMs.value = System.currentTimeMillis()
-                    if (snap != null && snap.profile == null && snap.isProfileFromCache) {
+                    if (snap != null && snap.profile == null && _isProfileFromCache.value) {
                         _retryTrigger.value += 1
                     }
                 }
@@ -613,6 +840,28 @@ class MainViewModel(
         }
     }
 
+    fun saveCategoryWithAssignments(
+        categoryId: String,
+        name: String,
+        sortOrder: Long,
+        itemIdsToAssign: List<String>,
+        itemIdsToUnassign: List<String>,
+        onResult: (Result<Unit>) -> Unit
+    ) {
+        viewModelScope.launch {
+            onResult(
+                repository.saveCategoryWithAssignments(
+                    categoryId = categoryId,
+                    name = name,
+                    sortOrder = sortOrder,
+                    itemIdsToAssign = itemIdsToAssign,
+                    itemIdsToUnassign = itemIdsToUnassign,
+                    isOnline = isOnline.value
+                )
+            )
+        }
+    }
+
     fun reorderCategories(orderedIds: List<String>, onResult: (Result<Unit>) -> Unit = {}) {
         viewModelScope.launch {
             onResult(repository.reorderCategories(orderedIds, isOnline = isOnline.value))
@@ -632,10 +881,24 @@ class MainViewModel(
         pricePaise: Long,
         active: Boolean,
         photoBase64: String,
+        dietaryType: DietaryType = DietaryType.VEG,
         onResult: (Result<Unit>) -> Unit
     ) {
         viewModelScope.launch {
-            onResult(repository.saveItem(itemId, categoryId, name, pricePaise, active, photoBase64, isOnline = isOnline.value))
+            val res = repository.saveItem(itemId, categoryId, name, pricePaise, active, photoBase64, isOnline = isOnline.value)
+            val savedId = res.getOrNull()
+            if (savedId != null) {
+                val nextMap = _dietaryByItemId.value.toMutableMap().apply {
+                    put(savedId, dietaryType)
+                }
+                _dietaryByItemId.value = nextMap
+                if (dietaryStore != null) {
+                    withContext(Dispatchers.IO) {
+                        dietaryStore.saveDietaryMap(currentUserId, nextMap)
+                    }
+                }
+            }
+            onResult(res.map { })
         }
     }
 
@@ -648,6 +911,48 @@ class MainViewModel(
     fun archiveItem(itemId: String, onResult: (Result<Unit>) -> Unit) {
         viewModelScope.launch {
             onResult(repository.archiveItem(itemId, isOnline = isOnline.value))
+        }
+    }
+
+    fun importMenuCatalog(
+        items: List<ImportMenuBatchItem>,
+        onResult: (Result<Int>) -> Unit
+    ) {
+        viewModelScope.launch {
+            val res = repository.importMenuCatalogBatch(
+                items = items,
+                isOnline = isOnline.value
+            )
+            val createdPairs = res.getOrNull()
+            if (createdPairs != null && createdPairs.isNotEmpty()) {
+                val nextMap = _dietaryByItemId.value.toMutableMap()
+                createdPairs.forEach { (id, dietary) ->
+                    nextMap[id] = dietary
+                }
+                _dietaryByItemId.value = nextMap
+                if (dietaryStore != null) {
+                    withContext(Dispatchers.IO) {
+                        dietaryStore.saveDietaryMap(currentUserId, nextMap)
+                    }
+                }
+            }
+            onResult(res.map { it.size })
+        }
+    }
+
+    fun bulkMoveItemsCategory(
+        itemIds: List<String>,
+        targetCategoryId: String,
+        onResult: (Result<Int>) -> Unit
+    ) {
+        viewModelScope.launch {
+            onResult(
+                repository.bulkMoveItemsCategory(
+                    itemIds = itemIds,
+                    targetCategoryId = targetCategoryId,
+                    isOnline = isOnline.value
+                )
+            )
         }
     }
 
@@ -684,10 +989,10 @@ class MainViewModel(
             } else {
                 0L
             }
+            val cleanCustomerName = InputSanitizer.sanitizeText(customerName, 30)
             val takeawayCode = if (orderType == OrderType.TAKEAWAY) {
                 val base = "T-%03d".format(takeawayNum)
-                val trimmed = customerName.trim()
-                if (trimmed.isEmpty()) base else "$base $trimmed"
+                if (cleanCustomerName.isEmpty()) base else "$base $cleanCustomerName"
             } else {
                 ""
             }
@@ -738,17 +1043,17 @@ class MainViewModel(
                 requestId = requestId,
                 orderType = orderType.name,
                 status = OrderStatus.ORDERED.name,
-                tableId = primaryAlloc?.tableId ?: table?.id.orEmpty(),
+                tableId = if (orderType == OrderType.DINE_IN) (primaryAlloc?.tableId ?: table?.id.orEmpty()) else "",
                 tableName = combinedTableName,
                 peopleCount = effectivePeopleCount,
                 seatAllocations = if (combinedAllocations.size > 1) combinedAllocations else emptyList(),
                 linkedSeats = cleanLinked,
                 takeawayCode = takeawayCode,
                 takeawayNumber = takeawayNum,
-                customerName = customerName.trim().take(30),
+                customerName = cleanCustomerName,
                 businessDate = bizDate,
-                lines = lines,
-                totalPaise = lines.sumOf { it.lineTotalPaise }
+                lines = lines.take(100),
+                totalPaise = lines.take(100).sumOf { it.lineTotalPaise }
             )
             val result = repository.createOrder(order, isOnline = isOnline.value)
             result.fold(
@@ -835,19 +1140,96 @@ class MainViewModel(
         order: RestaurantOrder,
         method: PaymentMethod,
         amountReceivedPaise: Long,
+        editedTotalPaise: Long? = null,
         onResult: (Result<Unit>) -> Unit
     ) {
         viewModelScope.launch {
+            if (order.statusEnum != OrderStatus.ORDERED) {
+                onResult(Result.failure(IllegalStateException("Order is already finalized")))
+                return@launch
+            }
+            val targetTotal = editedTotalPaise?.coerceIn(1L, 99_999_999L)
+            val effectiveOrder = if (targetTotal != null && targetTotal != order.totalPaise) {
+                val preUpdate = repository.updateOrderTotalBeforePayment(
+                    orderId = order.id,
+                    lines = order.lines,
+                    updatedTotalPaise = targetTotal,
+                    isOnline = isOnline.value
+                )
+                if (preUpdate.isFailure) {
+                    onResult(preUpdate)
+                    return@launch
+                }
+                order.copy(totalPaise = targetTotal)
+            } else {
+                order
+            }
             val paymentRequestId = UUID.randomUUID().toString()
             onResult(
                 repository.completeOrderPayment(
-                    order = order,
+                    order = effectiveOrder,
                     method = method,
                     amountReceivedPaise = amountReceivedPaise,
                     paymentRequestId = paymentRequestId,
                     isOnline = isOnline.value
                 )
             )
+        }
+    }
+
+    fun completeQuickCheckoutPayment(
+        snapshot: RestaurantSnapshot,
+        lines: List<OrderLine>,
+        customerName: String,
+        finalTotalPaise: Long,
+        method: PaymentMethod,
+        amountReceivedPaise: Long,
+        onResult: (Result<Unit>) -> Unit
+    ) {
+        viewModelScope.launch {
+            val boundedLines = lines.take(100)
+            if (boundedLines.isEmpty()) {
+                onResult(Result.failure(IllegalStateException("Cart is empty")))
+                return@launch
+            }
+            val bizDate = BusinessDayUtils.currentBusinessDate(snapshot.profile)
+            val requestId = UUID.randomUUID().toString()
+            val takeawayNum = snapshot.nextTakeawayNumber(bizDate)
+            val baseCode = "T-%03d".format(takeawayNum)
+            val cleanCustomer = InputSanitizer.sanitizeText(customerName, 30)
+            val takeawayCode = if (cleanCustomer.isEmpty()) baseCode else "$baseCode $cleanCustomer"
+            val safeTotal = finalTotalPaise.coerceIn(1L, 99_999_999L)
+            val order = RestaurantOrder(
+                id = requestId,
+                requestId = requestId,
+                orderType = OrderType.TAKEAWAY.name,
+                status = OrderStatus.ORDERED.name,
+                tableId = "",
+                tableName = "",
+                peopleCount = 0L,
+                seatAllocations = emptyList(),
+                linkedSeats = emptyList(),
+                takeawayCode = takeawayCode,
+                takeawayNumber = takeawayNum,
+                customerName = cleanCustomer,
+                businessDate = bizDate,
+                lines = boundedLines,
+                totalPaise = safeTotal
+            )
+            val createRes = repository.createOrder(order, isOnline = isOnline.value)
+            if (createRes.isFailure) {
+                onResult(createRes)
+                return@launch
+            }
+            val paymentRequestId = UUID.randomUUID().toString()
+            val payRes = repository.completeOrderPayment(
+                order = order,
+                method = method,
+                amountReceivedPaise = amountReceivedPaise,
+                paymentRequestId = paymentRequestId,
+                isOnline = isOnline.value
+            )
+            onResult(payRes)
         }
     }
 
@@ -861,20 +1243,33 @@ class MainViewModel(
         viewModelScope.launch {
             val res = repository.deleteAllAccountData()
             if (res.isSuccess) {
+                withContext(Dispatchers.IO) {
+                    comboStore?.clearForUser(currentUserId)
+                    dietaryStore?.clearForUser(currentUserId)
+                    combosPrefs?.clearForUser(currentUserId)
+                }
+                _combos.value = emptyList()
+                _dietaryByItemId.value = emptyMap()
+                _combosEnabled.value = false
                 onUserLoggedOut()
             }
             onResult(res)
         }
     }
 
-    fun computeAnalytics(orders: List<RestaurantOrder>, selectedDate: String): DailyAnalytics {
-        return computeAnalyticsForRange(orders, selectedDate, selectedDate)
+    fun computeAnalytics(
+        orders: List<RestaurantOrder>,
+        selectedDate: String,
+        profile: RestaurantProfile? = null
+    ): DailyAnalytics {
+        return computeAnalyticsForRange(orders, selectedDate, selectedDate, profile)
     }
 
     fun computeAnalyticsForRange(
         orders: List<RestaurantOrder>,
         startDate: String,
-        endDate: String
+        endDate: String,
+        profile: RestaurantProfile? = null
     ): DailyAnalytics {
         val normStart = if (startDate <= endDate) startDate else endDate
         val normEnd = if (startDate <= endDate) endDate else startDate
@@ -911,7 +1306,7 @@ class MainViewModel(
 
         for (ord in orders) {
             if (ord.statusEnum != OrderStatus.COMPLETED) continue
-            val bizDate = ord.businessDate
+            val bizDate = BusinessDayUtils.effectiveOrderBusinessDate(ord, profile)
             daySalesMap[bizDate] = (daySalesMap[bizDate] ?: 0L) + ord.totalPaise
             dayCountMap[bizDate] = (dayCountMap[bizDate] ?: 0) + 1
 

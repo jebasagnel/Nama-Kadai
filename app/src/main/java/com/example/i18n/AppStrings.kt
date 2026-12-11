@@ -320,6 +320,122 @@ interface UiStrings {
     val settingsGroupAccount: String
     val upiConfiguredStatus: String
     val upiNotConfiguredStatus: String
+    val liveFloorTitle: String
+    val staleOrderBadge: String
+    val staleOrdersBannerTitle: String
+    val staleOrderDetailWarning: String
+    val settleActionLabel: String
+    val settingsTableManagementTitle: String
+    val settingsTableManagementOnSub: String
+    val settingsTableManagementOffSub: String
+    val homeQuickModeBannerTitle: String
+    val homeQuickModeBannerSub: String
+    val addButtonLabel: String
+    val placeOrderCta: String
+    val quickCheckoutBarSub: String
+    val tableQueueBarSub: String
+    val quickCheckoutLabel: String
+    val editAmountButton: String
+    val finalBillAmountLabel: String
+    val calculatedSubtotalLabel: String
+    val resetAmountButton: String
+    val errBillAmountInvalid: String
+    val adjustedBadgeLabel: String
+    val combosLabel: String
+    val enableCombosTitle: String
+    val enableCombosOnSub: String
+    val enableCombosOffSub: String
+    val manageCombosTitle: String
+    val manageCombosSub: String
+    val manageCombosEmptyTitle: String
+    val manageCombosEmptySub: String
+    val createComboCta: String
+    val editComboTitle: String
+    val comboStepIndicator: String
+    val comboStep1Title: String
+    val comboStep2Title: String
+    val comboSelectedSummary: String
+    val comboIndividualTotalLabel: String
+    val comboSavingsBadge: String
+    val comboNameLabel: String
+    val comboCustomPriceLabel: String
+    val comboActiveLabel: String
+    val saveComboCta: String
+    val deleteComboCta: String
+    val deleteComboConfirm: String
+    val comboItemUpdatedBadge: String
+    val comboItemRemovedBadge: String
+    val comboRemovedSnapshotHint: String
+    val errComboName: String
+    val errComboDuplicate: String
+    val errComboPrice: String
+    val errComboItemsRequired: String
+    val comboLabelPrefix: String
+    val exportStoreBackup: String
+    val errTooManyPinAttempts: String
+    val addItemsEmptySearchMsg: String
+    val tabCancelled: String
+    val statusCancelled: String
+    val cancelledExcludedBanner: String
+    val businessDayActiveLabel: String
+    val daytimeCutoffWarning: String
+    val importMenuButton: String
+    val importMenuTitle: String
+    val importCopyPromptButton: String
+    val importPromptCopiedMsg: String
+    val importPromptHint: String
+    val importPasteLabel: String
+    val importPasteClipboardButton: String
+    val importLiveDetectedCount: String
+    val importUploadFileButton: String
+    val importParsePreviewButton: String
+    val importBackToInput: String
+    val importSkipDuplicates: String
+    val importConfirmSingleButton: String
+    val importConfirmButton: String
+    val importReadyBadge: String
+    val importDuplicateBadge: String
+    val importDuplicateBatchBadge: String
+    val importSkippedBadge: String
+    val importInvalidNameBadge: String
+    val importInvalidPriceBadge: String
+    val importInvalidBadge: String
+    val importRenameDuplicateAction: String
+    val importSkipAction: String
+    val importIncludeAction: String
+    val importSummaryCounts: String
+    val importEmptyError: String
+    val importSuccessMsg: String
+    val importInsertOneAction: String
+    val importSingleSuccessMsg: String
+    val importFileReadError: String
+    val bulkMoveButton: String
+    val bulkSelectCountLabel: String
+    val bulkSelectAll: String
+    val bulkClearSelection: String
+    val bulkMoveToCategoryTitle: String
+    val bulkMoveSuccessMsg: String
+    val exportMenuButton: String
+    val exportMenuTitle: String
+    val exportJsonFormat: String
+    val exportCsvFormat: String
+    val exportShareAction: String
+    val exportSaveFileAction: String
+    val exportMenuSuccessMsg: String
+    val editCategoryTitle: String
+    val assignedItemsHeader: String
+    val categoryItemCountLabel: String
+    val categorySingleItemCountLabel: String
+    val addItemsPickerTitle: String
+    val searchItemsPlaceholder: String
+    val noAssignedItemsMsg: String
+    val noAssignableItemsMsg: String
+    val unassignedCategoryLabel: String
+    val removeFromCategoryDesc: String
+    val categorySavedMsg: String
+    val vegLabel: String
+    val nonVegLabel: String
+    val dietaryTypeLabel: String
 }
 
 object AppStrings {
@@ -464,7 +580,7 @@ private object EnglishStrings : UiStrings {
     override val changeToReturn = "Change to return"
     override val amountLessError = "Amount received must be at least the bill total."
     override val noQrMessage = "Add your QR in Settings, or collect on any QR and choose UPI"
-    override val paymentReceived = "Payment received"
+    override val paymentReceived = "Confirm payment"
     override val paymentRecorded = "Payment recorded"
 
     override val salesTitle = "Sales analytics"
@@ -529,7 +645,7 @@ private object EnglishStrings : UiStrings {
     override val deleteAccountWarning = "This permanently deletes your restaurant profile, menu, tables, and all order history. This cannot be undone."
     override val typeDeleteHint = "Type DELETE to confirm"
     override val deleteKeyword = "DELETE"
-    override val deleteAccountButton = "Delete all data"
+    override val deleteAccountButton = "Delete account & data"
 
     override val errOwnerName = "Owner name must be 2 to 60 characters."
     override val errRestaurantName = "Restaurant name must be 2 to 80 characters."
@@ -578,7 +694,7 @@ private object EnglishStrings : UiStrings {
     override val cloudBackupActiveMsg = "Your menu, tables, and all historical orders are automatically backed up to your Google account in the cloud. Signing in on any phone or after reinstalling restores everything."
     override val syncedStatusLabel = "Cloud backup up to date"
     override val pendingSyncStatusLabel = "Waiting for internet to finish syncing"
-    override val verifySyncButton = "Verify cloud backup now"
+    override val verifySyncButton = "Verify cloud sync"
     override val syncVerifiedMsg = "All data verified and synced with cloud"
     override val backupStatsSummary = "%1\$d categories · %2\$d menu items · %3\$d tables · %4\$d orders"
     override val customRangeLabel = "Custom range"
@@ -638,6 +754,122 @@ private object EnglishStrings : UiStrings {
     override val settingsGroupAccount = "Account & system"
     override val upiConfiguredStatus = "UPI ready"
     override val upiNotConfiguredStatus = "Tap to set UPI ID or QR"
+    override val liveFloorTitle = "Live floor status"
+    override val staleOrderBadge = "Open from %1\$s"
+    override val staleOrdersBannerTitle = "%1\$d order(s) open past business day"
+    override val staleOrderDetailWarning = "This order has remained open since %1\$s (past your business day cutoff). Settle or cancel it when done."
+    override val settleActionLabel = "Settle"
+    override val settingsTableManagementTitle = "Table Management"
+    override val settingsTableManagementOnSub = "Dine-in tables, seat linking, and active kitchen queue are enabled."
+    override val settingsTableManagementOffSub = "Quick counter mode: skip tables & go straight from items to payment."
+    override val homeQuickModeBannerTitle = "Quick counter mode active"
+    override val homeQuickModeBannerSub = "Table management is off. New orders go straight to payment."
+    override val addButtonLabel = "Add"
+    override val placeOrderCta = "Place Order"
+    override val quickCheckoutBarSub = "Direct to payment"
+    override val tableQueueBarSub = "Review before confirming"
+    override val quickCheckoutLabel = "Quick Counter"
+    override val editAmountButton = "Edit amount"
+    override val finalBillAmountLabel = "Final bill amount (₹)"
+    override val calculatedSubtotalLabel = "Calculated items total: %1\$s"
+    override val resetAmountButton = "Reset"
+    override val errBillAmountInvalid = "Enter a valid bill amount above ₹0 up to ₹999,999.99."
+    override val adjustedBadgeLabel = "Adjusted"
+    override val combosLabel = "Combos"
+    override val enableCombosTitle = "Enable Combos"
+    override val enableCombosOnSub = "Combos category & builder are enabled for ordering."
+    override val enableCombosOffSub = "Turn on to bundle multiple items at a custom combo price."
+    override val manageCombosTitle = "Manage Combos"
+    override val manageCombosSub = "%1\$d active · %2\$d saved combos"
+    override val manageCombosEmptyTitle = "No combos created yet"
+    override val manageCombosEmptySub = "Tap + Create Combo to bundle dishes across categories at a special price."
+    override val createComboCta = "Create Combo"
+    override val editComboTitle = "Edit Combo"
+    override val comboStepIndicator = "Step %1\$d of 2"
+    override val comboStep1Title = "Select items across categories"
+    override val comboStep2Title = "Set combo price & details"
+    override val comboSelectedSummary = "%1\$d selected · Individual total %2\$s"
+    override val comboIndividualTotalLabel = "Individual items total"
+    override val comboSavingsBadge = "Save %1\$s"
+    override val comboNameLabel = "Combo name"
+    override val comboCustomPriceLabel = "Custom combo price (₹)"
+    override val comboActiveLabel = "Available for new orders"
+    override val saveComboCta = "Save combo"
+    override val deleteComboCta = "Delete combo"
+    override val deleteComboConfirm = "Delete this combo? Past orders and bills keep the combo name and items."
+    override val comboItemUpdatedBadge = "Item updated"
+    override val comboItemRemovedBadge = "Item removed"
+    override val comboRemovedSnapshotHint = "Removed from main menu (tap × to drop)"
+    override val errComboName = "Combo name must be 1 to 60 characters."
+    override val errComboDuplicate = "A combo with this name already exists."
+    override val errComboPrice = "Enter a valid combo price above ₹0 up to ₹99,999.99."
+    override val errComboItemsRequired = "Select at least 1 menu item to include in this combo."
+    override val comboLabelPrefix = "Combo: %1\$s"
+    override val exportStoreBackup = "Export store backup"
+    override val errTooManyPinAttempts = "Too many wrong attempts. Wait %1\$d seconds and try again."
+    override val addItemsEmptySearchMsg = "No matching items found."
+    override val tabCancelled = "Cancelled"
+    override val statusCancelled = "Cancelled"
+    override val cancelledExcludedBanner = "Cancelled orders are excluded from sales totals."
+    override val businessDayActiveLabel = "Business day: %1\$s"
+    override val daytimeCutoffWarning = "Tip: Setting a daytime cutoff (6 AM–11:59 PM) shifts morning orders before that time into the previous business day."
+    override val importMenuButton = "Import"
+    override val importMenuTitle = "Import menu"
+    override val importCopyPromptButton = "Copy AI prompt"
+    override val importPromptCopiedMsg = "AI prompt copied. Send a menu photo with it to any AI app, then paste the flat list here."
+    override val importPromptHint = "Have a menu photo? Copy the prompt, paste it with your photo into an AI chat, then paste the flat 'Item Name | Price' list or upload a file below."
+    override val importPasteLabel = "Paste Item Name | Price, CSV, JSON, or lines (e.g. Chicken 65 | 180)"
+    override val importPasteClipboardButton = "Paste"
+    override val importLiveDetectedCount = "%1\$d items detected in pasted list"
+    override val importUploadFileButton = "Upload file"
+    override val importParsePreviewButton = "Preview items"
+    override val importBackToInput = "Back to input"
+    override val importSkipDuplicates = "Remove All Duplicates"
+    override val importConfirmSingleButton = "Import 1 Item"
+    override val importConfirmButton = "Import %1\$d Items"
+    override val importReadyBadge = "Ready"
+    override val importDuplicateBadge = "Duplicate (In Menu)"
+    override val importDuplicateBatchBadge = "Duplicate (In List)"
+    override val importSkippedBadge = "Skipped"
+    override val importInvalidNameBadge = "Check Name"
+    override val importInvalidPriceBadge = "Check Price"
+    override val importInvalidBadge = "Check Name & Price"
+    override val importRenameDuplicateAction = "Auto-Rename (%1\$s)"
+    override val importSkipAction = "Skip"
+    override val importIncludeAction = "Include"
+    override val importSummaryCounts = "Total Detected: %1\$d • Ready: %2\$d • Duplicates: %3\$d • Needs Fix: %4\$d"
+    override val importEmptyError = "No lines found. Paste 'Item Name | Price', CSV, or JSON."
+    override val importSuccessMsg = "Imported %1\$d items"
+    override val importInsertOneAction = "Insert"
+    override val importSingleSuccessMsg = "Added \"%1\$s\" to menu"
+    override val importFileReadError = "Could not read the selected file."
+    override val bulkMoveButton = "Bulk move"
+    override val bulkSelectCountLabel = "%1\$d selected"
+    override val bulkSelectAll = "Select all"
+    override val bulkClearSelection = "Clear"
+    override val bulkMoveToCategoryTitle = "Move %1\$d items to category"
+    override val bulkMoveSuccessMsg = "Moved %1\$d items"
+    override val exportMenuButton = "Export"
+    override val exportMenuTitle = "Export menu catalog"
+    override val exportJsonFormat = "JSON (re-importable)"
+    override val exportCsvFormat = "CSV (spreadsheet)"
+    override val exportShareAction = "Share"
+    override val exportSaveFileAction = "Save file"
+    override val exportMenuSuccessMsg = "Menu catalog saved"
+    override val editCategoryTitle = "Edit Category"
+    override val assignedItemsHeader = "Assigned Items (%1\$d)"
+    override val categoryItemCountLabel = "%1\$d items"
+    override val categorySingleItemCountLabel = "1 item"
+    override val addItemsPickerTitle = "Add items to category"
+    override val searchItemsPlaceholder = "Search items..."
+    override val noAssignedItemsMsg = "No items in this category yet. Tap + Add to assign items."
+    override val noAssignableItemsMsg = "All menu items are already assigned to this category."
+    override val unassignedCategoryLabel = "Uncategorized"
+    override val removeFromCategoryDesc = "Remove %1\$s from category"
+    override val categorySavedMsg = "Category updated"
+    override val vegLabel = "Veg"
+    override val nonVegLabel = "Non-Veg"
+    override val dietaryTypeLabel = "Dietary type"
 }
 
 private object TanglishStrings : UiStrings {
@@ -774,7 +1006,7 @@ private object TanglishStrings : UiStrings {
     override val changeToReturn = "மீதி சில்லறை"
     override val amountLessError = "பெற்ற தொகை பில் டோட்டலை விட குறைவாக இருக்கக்கூடாது."
     override val noQrMessage = "செட்டிங்ஸில் க்யூஆர் சேர்க்கவும், அல்லது எந்த க்யூஆரிலும் வாங்கி யுபிஐ தேர்வு செய்யவும்"
-    override val paymentReceived = "பேமெண்ட் ரிசீவ்டு"
+    override val paymentReceived = "பேமெண்ட் கன்பார்ம்"
     override val paymentRecorded = "பேமெண்ட் ரெக்கார்டட்"
 
     override val salesTitle = "சேல்ஸ் அனலிட்டிக்ஸ்"
@@ -839,7 +1071,7 @@ private object TanglishStrings : UiStrings {
     override val deleteAccountWarning = "உங்கள் அக்கவுண்ட், மெனு, டேபிள் மற்றும் அனைத்து ஆர்டர் விவரங்களும் நிரந்தரமாக அழிக்கப்படும்."
     override val typeDeleteHint = "உறுதிப்படுத்த DELETE என டைப் செய்யவும்"
     override val deleteKeyword = "DELETE"
-    override val deleteAccountButton = "டெலீட் ஆல் டேட்டா"
+    override val deleteAccountButton = "அக்கவுண்ட் மற்றும் டேட்டா நீக்கு"
 
     override val errOwnerName = "ஓனர் பெயர் 2 முதல் 60 எழுத்துகள் இருக்க வேண்டும்."
     override val errRestaurantName = "ரெஸ்டாரன்ட் பெயர் 2 முதல் 80 எழுத்துகள் இருக்க வேண்டும்."
@@ -888,7 +1120,7 @@ private object TanglishStrings : UiStrings {
     override val cloudBackupActiveMsg = "உங்கள் மெனு, டேபிள் மற்றும் அனைத்து ஆர்டர் விவரங்களும் கூகுள் அக்கவுண்ட் கிளவுட்டில் பாதுகாப்பாக சேமிக்கப்படுகின்றன. ஆப்பை நீக்கி மீண்டும் இன்ஸ்டால் செய்தாலும் தரவு திரும்ப வரும்."
     override val syncedStatusLabel = "கிளவுட் பேக்கப் அப்டேட் ஆகியுள்ளது"
     override val pendingSyncStatusLabel = "இன்டர்நெட் வந்ததும் சிங்க் ஆகும்"
-    override val verifySyncButton = "கிளவுட் பேக்கப் சரிபார்"
+    override val verifySyncButton = "கிளவுட் சிங்க் சரிபார்"
     override val syncVerifiedMsg = "அனைத்து தரவும் கிளவுட்டில் சேமிக்கப்பட்டது"
     override val backupStatsSummary = "%1\$d கேட்டகரி · %2\$d ஐட்டம் · %3\$d டேபிள் · %4\$d ஆர்டர்"
     override val customRangeLabel = "தேதி வரம்பு"
@@ -948,6 +1180,122 @@ private object TanglishStrings : UiStrings {
     override val settingsGroupAccount = "அக்கவுண்ட் மற்றும் சிஸ்டம்"
     override val upiConfiguredStatus = "யுபிஐ ரெடி"
     override val upiNotConfiguredStatus = "யுபிஐ ஐடி அல்லது க்யூஆர் சேர்க்கவும்"
+    override val liveFloorTitle = "லைவ் டேபிள் நிலை"
+    override val staleOrderBadge = "%1\$s முதல் ஓபன்"
+    override val staleOrdersBannerTitle = "பிசினஸ் டே முடிந்த %1\$d ஆர்டர் ஓபன்"
+    override val staleOrderDetailWarning = "இந்த ஆர்டர் %1\$s முதல் (பிசினஸ் டே நேரம் முடிந்தும்) ஓபனில் உள்ளது. முடிந்ததும் செட்டில் அல்லது கேன்சல் செய்யவும்."
+    override val settleActionLabel = "செட்டில்"
+    override val settingsTableManagementTitle = "டேபிள் மேனேஜ்மென்ட்"
+    override val settingsTableManagementOnSub = "டைன்-இன் டேபிள், சீட் லிங்க் மற்றும் ஆக்டிவ் ஆர்டர் வரிசை இயக்கத்தில் உள்ளது."
+    override val settingsTableManagementOffSub = "விரைவு கவுண்டர் முறை: டேபிள் இல்லாமல் நேரடியாக பேமெண்ட் செல்லும்."
+    override val homeQuickModeBannerTitle = "விரைவு கவுண்டர் முறை"
+    override val homeQuickModeBannerSub = "டேபிள் மேனேஜ்மென்ட் ஆஃப் உள்ளது. புதிய ஆர்டர்கள் நேரடியாக பேமெண்ட் செல்லும்."
+    override val addButtonLabel = "ஆட்"
+    override val placeOrderCta = "ஆர்டர் செய்"
+    override val quickCheckoutBarSub = "நேரடி பேமெண்ட்"
+    override val tableQueueBarSub = "உறுதிசெய்ய ரிவ்யூ"
+    override val quickCheckoutLabel = "விரைவு கவுண்டர்"
+    override val editAmountButton = "தொகை மாற்று"
+    override val finalBillAmountLabel = "இறுதி பில் தொகை (₹)"
+    override val calculatedSubtotalLabel = "ஐட்டம்ஸ் மொத்தம்: %1\$s"
+    override val resetAmountButton = "ரீசெட்"
+    override val errBillAmountInvalid = "₹0 மேல் ₹999,999.99 வரை சரியான பில் தொகை உள்ளிடவும்."
+    override val adjustedBadgeLabel = "மாற்றப்பட்டது"
+    override val combosLabel = "காம்போஸ்"
+    override val enableCombosTitle = "காம்போஸ் ஆன் செய்யவும்"
+    override val enableCombosOnSub = "ஆர்டரில் காம்போஸ் கேட்டகரி மற்றும் பில்டர் ஆன் உள்ளது."
+    override val enableCombosOffSub = "பல ஐட்டங்களை சிறப்பு காம்போ விலையில் விற்க ஆன் செய்யவும்."
+    override val manageCombosTitle = "காம்போஸ் மேனேஜ்"
+    override val manageCombosSub = "%1\$d ஆக்டிவ் · %2\$d சேவ் காம்போஸ்"
+    override val manageCombosEmptyTitle = "இன்னும் காம்போஸ் உருவாக்கவில்லை"
+    override val manageCombosEmptySub = "பல கேட்டகரி டிஷ்களை சிறப்பு விலையில் இணைக்க + Create Combo தட்டவும்."
+    override val createComboCta = "காம்போ உருவாக்கு"
+    override val editComboTitle = "காம்போ எடிட்"
+    override val comboStepIndicator = "ஸ்டெப் %1\$d / 2"
+    override val comboStep1Title = "பல கேட்டகரியில் ஐட்டம் தேர்வு"
+    override val comboStep2Title = "காம்போ விலை மற்றும் பெயர்"
+    override val comboSelectedSummary = "%1\$d தேர்வு · தனித்தனி மொத்தம் %2\$s"
+    override val comboIndividualTotalLabel = "தனித்தனி ஐட்டங்கள் மொத்தம்"
+    override val comboSavingsBadge = "%1\$s சேமிப்பு"
+    override val comboNameLabel = "காம்போ பெயர்"
+    override val comboCustomPriceLabel = "சிறப்பு காம்போ விலை (₹)"
+    override val comboActiveLabel = "புதிய ஆர்டர்களுக்கு கிடைக்கும்"
+    override val saveComboCta = "காம்போ சேவ்"
+    override val deleteComboCta = "காம்போ டெலீட்"
+    override val deleteComboConfirm = "இந்த காம்போவை நீக்கவா? பழைய ஆர்டர் மற்றும் பில்களில் விவரம் இருக்கும்."
+    override val comboItemUpdatedBadge = "ஐட்டம் மாறியுள்ளது"
+    override val comboItemRemovedBadge = "ஐட்டம் நீக்கப்பட்டது"
+    override val comboRemovedSnapshotHint = "மெயின் மெனுவிலிருந்து நீக்கப்பட்டது (நீக்க × தட்டவும்)"
+    override val errComboName = "காம்போ பெயர் 1 முதல் 60 எழுத்துகள் இருக்க வேண்டும்."
+    override val errComboDuplicate = "இந்த பெயரில் ஏற்கனவே காம்போ உள்ளது."
+    override val errComboPrice = "₹0 மேல் ₹99,999.99 வரை சரியான காம்போ விலை உள்ளிடவும்."
+    override val errComboItemsRequired = "காம்போவில் சேர்க்க குறைந்தது 1 ஐட்டம் தேர்வு செய்யவும்."
+    override val comboLabelPrefix = "காம்போ: %1\$s"
+    override val exportStoreBackup = "ஸ்டோர் பேக்கப் ஏற்று"
+    override val errTooManyPinAttempts = "பல தவறான முயற்சிகள். %1\$d வினாடிகள் கழித்து முயற்சிக்கவும்."
+    override val addItemsEmptySearchMsg = "பொருந்தும் ஐட்டங்கள் இல்லை."
+    override val tabCancelled = "கேன்சல்"
+    override val statusCancelled = "கேன்சல் ஆனது"
+    override val cancelledExcludedBanner = "கேன்சல் ஆன ஆர்டர்கள் சேல்ஸ் கணக்கில் சேராது."
+    override val businessDayActiveLabel = "பிசினஸ் நாள்: %1\$s"
+    override val daytimeCutoffWarning = "குறிப்பு: காலை 6–இரவு 11:59 நேரம் வைத்தால், அதற்கு முன் வரும் காலை ஆர்டர்கள் முந்தைய நாளில் சேரும்."
+    override val importMenuButton = "இம்போர்ட்"
+    override val importMenuTitle = "மெனு இம்போர்ட்"
+    override val importCopyPromptButton = "AI பிராம்ப்ட் காப்பி"
+    override val importPromptCopiedMsg = "AI பிராம்ப்ட் காப்பி ஆனது. மெனு போட்டோவுடன் AI ஆப்பில் அனுப்பி, வரும் பட்டியலை இங்கே பேஸ்ட் செய்யவும்."
+    override val importPromptHint = "மெனு போட்டோ உள்ளதா? பிராம்ப்டை காப்பி செய்து AI-யில் போட்டோவுடன் அனுப்பி, கிடைக்கும் 'பெயர் | விலை' பட்டியலை கீழே பேஸ்ட் அல்லது அப்லோட் செய்யவும்."
+    override val importPasteLabel = "'பெயர் | விலை', CSV, JSON அல்லது வரிகள் பேஸ்ட் செய்யவும் (எ.கா. Chicken 65 | 180)"
+    override val importPasteClipboardButton = "பேஸ்ட்"
+    override val importLiveDetectedCount = "பட்டியலில் %1\$d ஐட்டங்கள் கண்டறியப்பட்டன"
+    override val importUploadFileButton = "ஃபைல் அப்லோட்"
+    override val importParsePreviewButton = "பிரிவியூ பார்"
+    override val importBackToInput = "பின்னால் செல்"
+    override val importSkipDuplicates = "அனைத்து டூப்ளிகேட்டும் நீக்கு"
+    override val importConfirmSingleButton = "1 ஐட்டம் சேர்"
+    override val importConfirmButton = "%1\$d ஐட்டங்கள் சேர்"
+    override val importReadyBadge = "தயார்"
+    override val importDuplicateBadge = "டூப்ளிகேட் (மெனுவில்)"
+    override val importDuplicateBatchBadge = "டூப்ளிகேட் (பட்டியலில்)"
+    override val importSkippedBadge = "தவிர்க்கப்பட்டது"
+    override val importInvalidNameBadge = "பெயர் சரிபார்"
+    override val importInvalidPriceBadge = "விலை சரிபார்"
+    override val importInvalidBadge = "பெயர் & விலை சரிபார்"
+    override val importRenameDuplicateAction = "பெயர் மாற்று (%1\$s)"
+    override val importSkipAction = "தவிர்"
+    override val importIncludeAction = "சேர்"
+    override val importSummaryCounts = "கண்டறிந்தது: %1\$d • தயார்: %2\$d • டூப்ளிகேட்: %3\$d • திருத்தம்: %4\$d"
+    override val importEmptyError = "வரிகள் இல்லை. 'பெயர் | விலை', CSV அல்லது JSON இடவும்."
+    override val importSuccessMsg = "%1\$d ஐட்டங்கள் சேர்க்கப்பட்டன"
+    override val importInsertOneAction = "சேர்"
+    override val importSingleSuccessMsg = "\"%1\$s\" மெனுவில் சேர்க்கப்பட்டது"
+    override val importFileReadError = "தேர்ந்தெடுத்த ஃபைலை படிக்க முடியவில்லை."
+    override val bulkMoveButton = "மொத்தமாக மாற்று"
+    override val bulkSelectCountLabel = "%1\$d தேர்வு"
+    override val bulkSelectAll = "அனைத்தும்"
+    override val bulkClearSelection = "நீக்கு"
+    override val bulkMoveToCategoryTitle = "%1\$d ஐட்டங்களை எந்த பிரிவுக்கு மாற்ற?"
+    override val bulkMoveSuccessMsg = "%1\$d ஐட்டங்கள் மாற்றப்பட்டன"
+    override val exportMenuButton = "எக்ஸ்போர்ட்"
+    override val exportMenuTitle = "மெனு பட்டியல் எக்ஸ்போர்ட்"
+    override val exportJsonFormat = "JSON (மீண்டும் சேர்க்க)"
+    override val exportCsvFormat = "CSV (ஷீட்)"
+    override val exportShareAction = "பகிர்"
+    override val exportSaveFileAction = "ஃபைல் சேமி"
+    override val exportMenuSuccessMsg = "மெனு பட்டியல் சேமிக்கப்பட்டது"
+    override val editCategoryTitle = "கேட்டகரி எடிட்"
+    override val assignedItemsHeader = "இணைந்த ஐட்டங்கள் (%1\$d)"
+    override val categoryItemCountLabel = "%1\$d ஐட்டங்கள்"
+    override val categorySingleItemCountLabel = "1 ஐட்டம்"
+    override val addItemsPickerTitle = "கேட்டகரியில் ஐட்டம் சேர்"
+    override val searchItemsPlaceholder = "ஐட்டங்களைத் தேடு..."
+    override val noAssignedItemsMsg = "இந்த கேட்டகரியில் ஐட்டங்கள் இல்லை. + ஆட் தட்டி சேர்க்கவும்."
+    override val noAssignableItemsMsg = "அனைத்து மெனு ஐட்டங்களும் ஏற்கனவே இந்த கேட்டகரியில் உள்ளன."
+    override val unassignedCategoryLabel = "கேட்டகரி இல்லாதவை"
+    override val removeFromCategoryDesc = "%1\$s ஐ கேட்டகரியில் இருந்து நீக்கு"
+    override val categorySavedMsg = "கேட்டகரி அப்டேட் ஆனது"
+    override val vegLabel = "வெஜ்"
+    override val nonVegLabel = "நான்-வெஜ்"
+    override val dietaryTypeLabel = "உணவு வகை"
 }
 
 private object HinglishStrings : UiStrings {
@@ -1084,7 +1432,7 @@ private object HinglishStrings : UiStrings {
     override val changeToReturn = "वापस करने वाला चेंज"
     override val amountLessError = "मिला कैश बिल टोटल से कम नहीं हो सकता।"
     override val noQrMessage = "सेटिंग्स में क्यूआर जोड़ें, या किसी भी क्यूआर पर लेकर यूपीआई चुनें"
-    override val paymentReceived = "पेमेंट रिसीव्ड"
+    override val paymentReceived = "पेमेंट कन्फर्म करें"
     override val paymentRecorded = "पेमेंट रिकॉर्डेड"
 
     override val salesTitle = "सेल्स एनालिटिक्स"
@@ -1149,7 +1497,7 @@ private object HinglishStrings : UiStrings {
     override val deleteAccountWarning = "आपका रेस्टोरेंट प्रोफ़ाइल, मेनू, टेबल और सभी ऑर्डर्स हमेशा के लिए डिलीट हो जाएंगे।"
     override val typeDeleteHint = "कन्फर्म करने के लिए DELETE लिखें"
     override val deleteKeyword = "DELETE"
-    override val deleteAccountButton = "सभी डेटा डिलीट करें"
+    override val deleteAccountButton = "अकाउंट और डेटा डिलीट करें"
 
     override val errOwnerName = "ओनर नाम 2 से 60 अक्षर का होना चाहिए।"
     override val errRestaurantName = "रेस्टोरेंट नाम 2 से 80 अक्षर का होना चाहिए।"
@@ -1198,7 +1546,7 @@ private object HinglishStrings : UiStrings {
     override val cloudBackupActiveMsg = "आपका मेनू, टेबल और पुराने सभी ऑर्डर्स आपके गूगल अकाउंट के क्लाउड में सुरक्षित रहते हैं। ऐप अनइंस्टॉल करके दोबारा डालने पर सब डेटा वापस आ जाएगा।"
     override val syncedStatusLabel = "क्लाउड बैकअप अपडेट है"
     override val pendingSyncStatusLabel = "इंटरनेट मिलने पर सिंक होगा"
-    override val verifySyncButton = "अभी क्लाउड बैकअप जांचें"
+    override val verifySyncButton = "क्लाउड सिंक जांचें"
     override val syncVerifiedMsg = "सारा डेटा क्लाउड में सुरक्षित सिंक हो गया है"
     override val backupStatsSummary = "%1\$d कैटेगरी · %2\$d आइटम · %3\$d टेबल · %4\$d ऑर्डर"
     override val customRangeLabel = "कस्टम रेंज"
@@ -1258,4 +1606,120 @@ private object HinglishStrings : UiStrings {
     override val settingsGroupAccount = "अकाउंट और सिस्टम"
     override val upiConfiguredStatus = "यूपीआई तैयार"
     override val upiNotConfiguredStatus = "यूपीआई आईडी या क्यूआर जोड़ें"
+    override val liveFloorTitle = "लाइव टेबल स्टेटस"
+    override val staleOrderBadge = "%1\$s से खुला है"
+    override val staleOrdersBannerTitle = "बिज़नेस डे के बाद %1\$d ऑर्डर खुले हैं"
+    override val staleOrderDetailWarning = "यह ऑर्डर %1\$s से (बिज़नेस डे खत्म होने के बाद भी) खुला है। पूरा होने पर सेटल या कैंसल करें।"
+    override val settleActionLabel = "सेटल"
+    override val settingsTableManagementTitle = "टेबल मैनेजमेंट"
+    override val settingsTableManagementOnSub = "डाइन-इन टेबल, सीट लिंक और एक्टिव ऑर्डर क्यू चालू है।"
+    override val settingsTableManagementOffSub = "क्विक काउंटर मोड: टेबल छोड़कर आइटम्स से सीधे पेमेंट पर जाएं।"
+    override val homeQuickModeBannerTitle = "क्विक काउंटर मोड चालू"
+    override val homeQuickModeBannerSub = "टेबल मैनेजमेंट बंद है। नए ऑर्डर सीधे पेमेंट पर जाएंगे।"
+    override val addButtonLabel = "जोड़ें"
+    override val placeOrderCta = "ऑर्डर करें"
+    override val quickCheckoutBarSub = "सीधे पेमेंट"
+    override val tableQueueBarSub = "कन्फर्म करने से पहले रिव्यू"
+    override val quickCheckoutLabel = "क्विक काउंटर"
+    override val editAmountButton = "राशि बदलें"
+    override val finalBillAmountLabel = "अंतिम बिल राशि (₹)"
+    override val calculatedSubtotalLabel = "आइटम्स का कुल योग: %1\$s"
+    override val resetAmountButton = "रीसेट"
+    override val errBillAmountInvalid = "₹0 से अधिक और ₹999,999.99 तक सही बिल राशि डालें।"
+    override val adjustedBadgeLabel = "बदली गई राशि"
+    override val combosLabel = "कॉम्बोज़"
+    override val enableCombosTitle = "कॉम्बो चालू करें"
+    override val enableCombosOnSub = "ऑर्डरिंग के लिए कॉम्बो कैटेगरी और बिल्डर चालू है।"
+    override val enableCombosOffSub = "कई आइटम्स को खास कॉम्बो दाम पर बेचने के लिए चालू करें।"
+    override val manageCombosTitle = "कॉम्बो मैनेज करें"
+    override val manageCombosSub = "%1\$d एक्टिव · %2\$d सेव कॉम्बो"
+    override val manageCombosEmptyTitle = "अभी कोई कॉम्बो नहीं बनाया गया"
+    override val manageCombosEmptySub = "अलग-अलग कैटेगरी के आइटम्स को खास दाम में जोड़ने के लिए + Create Combo दबाएं।"
+    override val createComboCta = "कॉम्बो बनाएं"
+    override val editComboTitle = "कॉम्बो एडिट करें"
+    override val comboStepIndicator = "स्टेप %1\$d / 2"
+    override val comboStep1Title = "कैटेगरी से आइटम्स चुनें"
+    override val comboStep2Title = "कॉम्बो दाम और नाम सेट करें"
+    override val comboSelectedSummary = "%1\$d चुने गए · अलग कुल दाम %2\$s"
+    override val comboIndividualTotalLabel = "आइटम्स का कुल दाम"
+    override val comboSavingsBadge = "%1\$s बचत"
+    override val comboNameLabel = "कॉम्बो नाम"
+    override val comboCustomPriceLabel = "कॉम्बो का दाम (₹)"
+    override val comboActiveLabel = "नए ऑर्डर के लिए उपलब्ध"
+    override val saveComboCta = "कॉम्बो सेव करें"
+    override val deleteComboCta = "कॉम्बो डिलीट करें"
+    override val deleteComboConfirm = "यह कॉम्बो हटाएं? पुराने ऑर्डर और बिल में इसका नाम और आइटम्स सुरक्षित रहेंगे।"
+    override val comboItemUpdatedBadge = "आइटम अपडेट हुआ"
+    override val comboItemRemovedBadge = "आइटम हटाया गया"
+    override val comboRemovedSnapshotHint = "मेन मेनू से हटाया गया (हटाने के लिए × दबाएं)"
+    override val errComboName = "कॉम्बो नाम 1 से 60 अक्षर का होना चाहिए।"
+    override val errComboDuplicate = "इस नाम का कॉम्बो पहले से मौजूद है।"
+    override val errComboPrice = "₹0 से अधिक और ₹99,999.99 तक सही कॉम्बो दाम डालें।"
+    override val errComboItemsRequired = "कॉम्बो में जोड़ने के लिए कम से कम 1 आइटम चुनें।"
+    override val comboLabelPrefix = "कॉम्बो: %1\$s"
+    override val exportStoreBackup = "स्टोर बैकअप एक्सपोर्ट करें"
+    override val errTooManyPinAttempts = "कई गलत प्रयास। %1\$d सेकंड बाद फिर कोशिश करें।"
+    override val addItemsEmptySearchMsg = "कोई मिलता-जुलता आइटम नहीं मिला।"
+    override val tabCancelled = "कैंसिल"
+    override val statusCancelled = "कैंसिल हुआ"
+    override val cancelledExcludedBanner = "कैंसिल किए गए ऑर्डर सेल्स टोटल में नहीं जुड़ते।"
+    override val businessDayActiveLabel = "बिज़नेस दिन: %1\$s"
+    override val daytimeCutoffWarning = "नोट: दिन का समय (6 AM–11:59 PM) रखने पर उससे पहले के सुबह के ऑर्डर पिछले बिज़नेस दिन में गिने जाएंगे।"
+    override val importMenuButton = "इम्पोर्ट"
+    override val importMenuTitle = "मेनू इम्पोर्ट करें"
+    override val importCopyPromptButton = "AI प्रॉम्प्ट कॉपी करें"
+    override val importPromptCopiedMsg = "AI प्रॉम्प्ट कॉपी हो गया। किसी भी AI ऐप में मेनू फोटो के साथ भेजें, फिर मिली लिस्ट यहाँ पेस्ट करें।"
+    override val importPromptHint = "मेनू फोटो है? प्रॉम्प्ट कॉपी करें, AI चैट में फोटो के साथ भेजें, और मिली 'नाम | दाम' लिस्ट नीचे पेस्ट या फाइल अपलोड करें।"
+    override val importPasteLabel = "'नाम | दाम', CSV, JSON या लाइनें पेस्ट करें (उदा. Chicken 65 | 180)"
+    override val importPasteClipboardButton = "पेस्ट करें"
+    override val importLiveDetectedCount = "लिस्ट में %1\$d आइटम मिले"
+    override val importUploadFileButton = "फ़ाइल अपलोड करें"
+    override val importParsePreviewButton = "प्रिव्यू देखें"
+    override val importBackToInput = "इनपुट पर वापस जाएं"
+    override val importSkipDuplicates = "सभी डुप्लिकेट हटाएं"
+    override val importConfirmSingleButton = "1 आइटम इम्पोर्ट करें"
+    override val importConfirmButton = "%1\$d आइटम इम्पोर्ट करें"
+    override val importReadyBadge = "तैयार"
+    override val importDuplicateBadge = "डुप्लिकेट (मेनू में)"
+    override val importDuplicateBatchBadge = "डुप्लिकेट (लिस्ट में)"
+    override val importSkippedBadge = "छोड़ा गया"
+    override val importInvalidNameBadge = "नाम जांचें"
+    override val importInvalidPriceBadge = "दाम जांचें"
+    override val importInvalidBadge = "नाम और दाम जांचें"
+    override val importRenameDuplicateAction = "नाम बदलें (%1\$s)"
+    override val importSkipAction = "छोड़ें"
+    override val importIncludeAction = "शामिल करें"
+    override val importSummaryCounts = "कुल मिले: %1\$d • तैयार: %2\$d • डुप्लिकेट: %3\$d • सुधारें: %4\$d"
+    override val importEmptyError = "कोई लाइन नहीं मिली। 'नाम | दाम', CSV या JSON डालें।"
+    override val importSuccessMsg = "%1\$d आइटम इम्पोर्ट हो गए"
+    override val importInsertOneAction = "जोड़ें"
+    override val importSingleSuccessMsg = "\"%1\$s\" मेनू में जुड़ गया"
+    override val importFileReadError = "चुनी हुई फ़ाइल पढ़ी नहीं जा सकी।"
+    override val bulkMoveButton = "बल्क मूव"
+    override val bulkSelectCountLabel = "%1\$d चुने गए"
+    override val bulkSelectAll = "सभी चुनें"
+    override val bulkClearSelection = "साफ़ करें"
+    override val bulkMoveToCategoryTitle = "%1\$d आइटम किस कैटेगरी में भेजें?"
+    override val bulkMoveSuccessMsg = "%1\$d आइटम शिफ्ट हो गए"
+    override val exportMenuButton = "एक्सपोर्ट"
+    override val exportMenuTitle = "मेनू कैटलॉग एक्सपोर्ट"
+    override val exportJsonFormat = "JSON (दोबारा इम्पोर्ट योग्य)"
+    override val exportCsvFormat = "CSV (स्प्रेडशीट)"
+    override val exportShareAction = "शेयर करें"
+    override val exportSaveFileAction = "फ़ाइल सेव करें"
+    override val exportMenuSuccessMsg = "मेनू कैटलॉग सेव हो गया"
+    override val editCategoryTitle = "कैटेगरी एडिट करें"
+    override val assignedItemsHeader = "जुड़े आइटम्स (%1\$d)"
+    override val categoryItemCountLabel = "%1\$d आइटम"
+    override val categorySingleItemCountLabel = "1 आइटम"
+    override val addItemsPickerTitle = "कैटेगरी में आइटम जोड़ें"
+    override val searchItemsPlaceholder = "आइटम्स खोजें..."
+    override val noAssignedItemsMsg = "इस कैटेगरी में कोई आइटम नहीं है। जोड़ने के लिए + ऐड दबाएं।"
+    override val noAssignableItemsMsg = "सभी मेनू आइटम पहले से इस कैटेगरी में हैं।"
+    override val unassignedCategoryLabel = "बिना कैटेगरी"
+    override val removeFromCategoryDesc = "%1\$s को कैटेगरी से हटाएं"
+    override val categorySavedMsg = "कैटेगरी अपडेट हो गई"
+    override val vegLabel = "वेज"
+    override val nonVegLabel = "नॉन-वेज"
+    override val dietaryTypeLabel = "फूड टाइप"
 }

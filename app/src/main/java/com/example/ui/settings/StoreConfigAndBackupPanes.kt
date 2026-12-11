@@ -334,6 +334,35 @@ internal fun BusinessDaySettingsPane(
                 Icon(AppIcons.Schedule, contentDescription = null, tint = BananaLeaf)
             }
         }
+        if (BusinessDayUtils.isDaytimeCutoffWarning(effectiveMinutes)) {
+            Surface(
+                shape = MaterialTheme.shapes.medium,
+                color = TurmericSoft,
+                border = BorderStroke(1.dp, Chilli.copy(alpha = 0.35f)),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .testTag("business_day_daytime_warning")
+            ) {
+                Row(
+                    modifier = Modifier.padding(12.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    Icon(
+                        imageVector = AppIcons.ErrorOutline,
+                        contentDescription = null,
+                        tint = Chilli,
+                        modifier = Modifier.size(20.dp)
+                    )
+                    Text(
+                        text = strings.daytimeCutoffWarning,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = FilterCoffee,
+                        modifier = Modifier.weight(1f)
+                    )
+                }
+            }
+        }
     }
 
     if (showPicker) {
@@ -382,6 +411,7 @@ internal fun BackupSettingsPane(
     val currentUser = Firebase.auth.currentUser
     val accountEmail = remember(currentUser?.uid) { currentUser?.email.orEmpty() }
     val isCloudSyncing by viewModel.isCloudSyncing.collectAsStateWithLifecycle()
+    val hasPendingWrites by viewModel.hasPendingWrites.collectAsStateWithLifecycle()
     var isVerifying by remember { mutableStateOf(false) }
     var isExporting by remember { mutableStateOf(false) }
     var statusError by remember { mutableStateOf<String?>(null) }
@@ -404,7 +434,7 @@ internal fun BackupSettingsPane(
                 verticalArrangement = Arrangement.spacedBy(12.dp)
             ) {
                 val syncingNow = isCloudSyncing || isVerifying
-                val allSynced = isOnline && !snapshot.hasPendingWrites && !syncingNow
+                val allSynced = isOnline && !hasPendingWrites && !syncingNow
                 val badgeIcon = when {
                     allSynced -> AppIcons.CloudDone
                     isOnline -> AppIcons.Sync
@@ -525,7 +555,7 @@ internal fun BackupSettingsPane(
         ) {
             Icon(Icons.Rounded.Share, contentDescription = null, tint = BananaLeaf)
             Spacer(Modifier.width(8.dp))
-            Text("Export JSON Backup", color = BananaLeaf)
+            Text(strings.exportStoreBackup, color = BananaLeaf)
         }
     }
 }
