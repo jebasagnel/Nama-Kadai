@@ -403,22 +403,29 @@ fun OrderDetailPane(
                 ) {
                     OutlinedButton(
                         onClick = { showAddItemsDialog = true },
+                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
                         modifier = Modifier
                             .weight(1f)
-                            .height(48.dp)
+                            .heightIn(min = 48.dp)
                             .testTag("detail_add_items_button")
                     ) {
-                        Icon(Icons.Rounded.Add, contentDescription = null)
+                        Icon(Icons.Rounded.Add, contentDescription = null, modifier = Modifier.size(18.dp))
                         Spacer(Modifier.width(6.dp))
-                        Text(strings.addItems)
+                        Text(
+                            text = strings.addItems,
+                            maxLines = 1,
+                            softWrap = false,
+                            overflow = TextOverflow.Ellipsis
+                        )
                     }
                     if (canLinkSeats) {
                         OutlinedButton(
                             onClick = { showLinkSeatsSheet = true },
                             border = BorderStroke(1.dp, BananaLeaf),
+                            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
                             modifier = Modifier
                                 .weight(1f)
-                                .height(48.dp)
+                                .heightIn(min = 48.dp)
                                 .testTag("detail_link_seats_button")
                         ) {
                             Icon(
@@ -428,7 +435,13 @@ fun OrderDetailPane(
                                 modifier = Modifier.size(18.dp)
                             )
                             Spacer(Modifier.width(6.dp))
-                            Text(strings.linkSeatsButton, color = BananaLeaf)
+                            Text(
+                                text = strings.linkSeatsButton,
+                                color = BananaLeaf,
+                                maxLines = 1,
+                                softWrap = false,
+                                overflow = TextOverflow.Ellipsis
+                            )
                         }
                     }
                 }
@@ -558,22 +571,36 @@ fun OrderDetailPane(
                             onClick = { showCancelDialog = true },
                             colors = ButtonDefaults.outlinedButtonColors(contentColor = Chilli),
                             border = BorderStroke(1.dp, Chilli),
+                            contentPadding = PaddingValues(horizontal = 14.dp, vertical = 10.dp),
                             modifier = Modifier
                                 .weight(1f)
-                                .height(52.dp)
+                                .heightIn(min = 52.dp)
                                 .testTag("cancel_order_button")
                         ) {
-                            Text(strings.cancelOrder)
+                            Text(
+                                text = strings.cancelOrder,
+                                fontWeight = FontWeight.SemiBold,
+                                maxLines = 1,
+                                softWrap = false,
+                                overflow = TextOverflow.Ellipsis
+                            )
                         }
                         Button(
                             onClick = onTakePayment,
                             colors = ButtonDefaults.buttonColors(containerColor = BananaLeaf),
+                            contentPadding = PaddingValues(horizontal = 14.dp, vertical = 10.dp),
                             modifier = Modifier
                                 .weight(1.4f)
-                                .height(52.dp)
+                                .heightIn(min = 52.dp)
                                 .testTag("take_payment_button")
                         ) {
-                            Text(strings.takePayment)
+                            Text(
+                                text = strings.takePayment,
+                                fontWeight = FontWeight.Bold,
+                                maxLines = 1,
+                                softWrap = false,
+                                overflow = TextOverflow.Ellipsis
+                            )
                         }
                     }
                 }
@@ -1026,12 +1053,20 @@ private fun AddItemsDialog(
                         enabled = !isSubmitting,
                         shape = CircleShape,
                         border = BorderStroke(1.dp, Steel),
+                        contentPadding = PaddingValues(horizontal = 14.dp, vertical = 10.dp),
                         modifier = Modifier
                             .weight(1f)
                             .heightIn(min = 48.dp)
                             .testTag("add_items_cancel_button")
                     ) {
-                        Text(strings.cancel, color = FilterCoffee, fontWeight = FontWeight.SemiBold)
+                        Text(
+                            text = strings.cancel,
+                            color = FilterCoffee,
+                            fontWeight = FontWeight.SemiBold,
+                            maxLines = 1,
+                            softWrap = false,
+                            overflow = TextOverflow.Ellipsis
+                        )
                     }
                     Button(
                         onClick = { onAddSelected(itemQtyMap.toMap(), comboQtyMap.toMap()) },
@@ -1043,12 +1078,19 @@ private fun AddItemsDialog(
                             disabledContainerColor = Steel,
                             disabledContentColor = FilterCoffeeMuted
                         ),
+                        contentPadding = PaddingValues(horizontal = 14.dp, vertical = 10.dp),
                         modifier = Modifier
                             .weight(1.35f)
                             .heightIn(min = 48.dp)
                             .testTag("add_items_confirm_button")
                     ) {
-                        Text(strings.add, fontWeight = FontWeight.Bold)
+                        Text(
+                            text = strings.add,
+                            fontWeight = FontWeight.Bold,
+                            maxLines = 1,
+                            softWrap = false,
+                            overflow = TextOverflow.Ellipsis
+                        )
                     }
                 }
             }

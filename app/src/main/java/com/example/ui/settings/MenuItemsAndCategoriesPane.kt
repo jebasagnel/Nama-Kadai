@@ -124,13 +124,19 @@ internal fun ItemsAndCategoriesPane(
                         },
                         shape = CircleShape,
                         colors = ButtonDefaults.buttonColors(containerColor = BananaLeaf),
+                        contentPadding = PaddingValues(horizontal = 16.dp, vertical = 10.dp),
                         modifier = Modifier
                             .height(52.dp)
                             .testTag("menu_add_item_button")
                     ) {
                         Icon(Icons.Rounded.Add, contentDescription = null)
                         Spacer(Modifier.width(4.dp))
-                        Text(strings.add)
+                        Text(
+                            text = strings.add,
+                            fontWeight = FontWeight.Bold,
+                            maxLines = 1,
+                            softWrap = false
+                        )
                     }
                 }
 
@@ -293,11 +299,17 @@ internal fun ItemsAndCategoriesPane(
                         },
                         shape = CircleShape,
                         colors = ButtonDefaults.buttonColors(containerColor = BananaLeaf),
+                        contentPadding = PaddingValues(horizontal = 18.dp, vertical = 10.dp),
                         modifier = Modifier
                             .padding(top = 4.dp)
                             .height(52.dp)
                     ) {
-                        Text(strings.add)
+                        Text(
+                            text = strings.add,
+                            fontWeight = FontWeight.Bold,
+                            maxLines = 1,
+                            softWrap = false
+                        )
                     }
                 }
 

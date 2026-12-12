@@ -289,16 +289,26 @@ fun SalesScreen(
                                         if (picked > rangeEndDate) rangeEndDate = picked
                                     }
                                 },
+                                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
                                 modifier = Modifier
                                     .weight(1f)
                                     .testTag("sales_range_from_button")
                             ) {
                                 Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                                    Text(strings.fromDateLabel, style = MaterialTheme.typography.labelSmall, color = FilterCoffeeMuted)
                                     Text(
-                                        BusinessDayUtils.formatDisplayDate(effectiveStart),
+                                        text = strings.fromDateLabel,
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = FilterCoffeeMuted,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                    Text(
+                                        text = BusinessDayUtils.formatDisplayDate(effectiveStart),
                                         style = MaterialTheme.typography.labelLarge,
-                                        color = BananaLeaf
+                                        color = BananaLeaf,
+                                        maxLines = 1,
+                                        softWrap = false,
+                                        overflow = TextOverflow.Ellipsis
                                     )
                                 }
                             }
@@ -310,16 +320,26 @@ fun SalesScreen(
                                         if (picked < rangeStartDate) rangeStartDate = picked
                                     }
                                 },
+                                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
                                 modifier = Modifier
                                     .weight(1f)
                                     .testTag("sales_range_to_button")
                             ) {
                                 Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                                    Text(strings.toDateLabel, style = MaterialTheme.typography.labelSmall, color = FilterCoffeeMuted)
                                     Text(
-                                        BusinessDayUtils.formatDisplayDate(effectiveEnd),
+                                        text = strings.toDateLabel,
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = FilterCoffeeMuted,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                    Text(
+                                        text = BusinessDayUtils.formatDisplayDate(effectiveEnd),
                                         style = MaterialTheme.typography.labelLarge,
-                                        color = BananaLeaf
+                                        color = BananaLeaf,
+                                        maxLines = 1,
+                                        softWrap = false,
+                                        overflow = TextOverflow.Ellipsis
                                     )
                                 }
                             }

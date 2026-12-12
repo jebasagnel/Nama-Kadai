@@ -47,6 +47,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.example.BuildConfig
 import com.example.data.model.AppLanguage
 import com.example.i18n.UiStrings
 import com.example.security.PinAttemptLimiter
@@ -148,7 +149,11 @@ internal fun ProfileSecurityAndAppHubPane(
                 ) {
                     Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         Text(strings.appVersionLabel, style = MaterialTheme.typography.bodyMedium, color = FilterCoffeeMuted)
-                        Text("1.0", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                        Text(
+                            text = BuildConfig.VERSION_NAME,
+                            style = MaterialTheme.typography.titleMedium,
+                            fontWeight = FontWeight.Bold
+                        )
                         HorizontalDivider(color = Steel)
                         Text(strings.privacyPolicyLabel, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
                         Text(strings.privacyPolicyText, style = MaterialTheme.typography.bodyMedium, color = FilterCoffeeMuted)
@@ -508,7 +513,11 @@ internal fun AboutSettingsPane(
         ) {
             Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text(strings.appVersionLabel, style = MaterialTheme.typography.bodyMedium, color = FilterCoffeeMuted)
-                Text("1.0", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                Text(
+                    text = BuildConfig.VERSION_NAME,
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.Bold
+                )
                 HorizontalDivider(color = Steel)
                 Text(strings.privacyPolicyLabel, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
                 Text(strings.privacyPolicyText, style = MaterialTheme.typography.bodyMedium, color = FilterCoffeeMuted)

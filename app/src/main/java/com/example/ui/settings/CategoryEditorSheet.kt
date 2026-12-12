@@ -257,7 +257,10 @@ internal fun EditCategoryBottomSheet(
                         Text(
                             text = strings.add,
                             color = BananaLeaf,
-                            fontWeight = FontWeight.SemiBold
+                            fontWeight = FontWeight.SemiBold,
+                            maxLines = 1,
+                            softWrap = false,
+                            overflow = TextOverflow.Ellipsis
                         )
                     }
                 }
@@ -543,15 +546,19 @@ internal fun EditCategoryBottomSheet(
                     enabled = !isSaving,
                     shape = CircleShape,
                     border = BorderStroke(1.dp, Steel),
+                    contentPadding = PaddingValues(horizontal = 14.dp, vertical = 10.dp),
                     modifier = Modifier
                         .weight(1f)
-                        .height(50.dp)
+                        .heightIn(min = 50.dp)
                         .testTag("edit_category_cancel_button")
                 ) {
                     Text(
                         text = strings.cancel,
                         color = FilterCoffee,
-                        fontWeight = FontWeight.SemiBold
+                        fontWeight = FontWeight.SemiBold,
+                        maxLines = 1,
+                        softWrap = false,
+                        overflow = TextOverflow.Ellipsis
                     )
                 }
                 Button(
@@ -564,14 +571,18 @@ internal fun EditCategoryBottomSheet(
                     enabled = !isSaving && isNameValid,
                     shape = CircleShape,
                     colors = ButtonDefaults.buttonColors(containerColor = BananaLeaf),
+                    contentPadding = PaddingValues(horizontal = 14.dp, vertical = 10.dp),
                     modifier = Modifier
                         .weight(1f)
-                        .height(50.dp)
+                        .heightIn(min = 50.dp)
                         .testTag("edit_category_save_button")
                 ) {
                     Text(
                         text = if (isSaving) strings.loading else strings.save,
-                        fontWeight = FontWeight.Bold
+                        fontWeight = FontWeight.Bold,
+                        maxLines = 1,
+                        softWrap = false,
+                        overflow = TextOverflow.Ellipsis
                     )
                 }
             }

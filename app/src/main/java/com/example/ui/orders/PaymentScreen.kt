@@ -381,7 +381,10 @@ fun PaymentScreen(
                                     Spacer(Modifier.width(6.dp))
                                     Text(
                                         text = if (isEditingBillAmount) strings.done else strings.editAmountButton,
-                                        color = BananaLeaf
+                                        color = BananaLeaf,
+                                        maxLines = 1,
+                                        softWrap = false,
+                                        overflow = TextOverflow.Ellipsis
                                     )
                                 }
                                 if (isBillAdjusted || !isBillAmountValid) {
@@ -394,7 +397,13 @@ fun PaymentScreen(
                                         },
                                         modifier = Modifier.testTag("payment_reset_amount_button")
                                     ) {
-                                        Text(strings.resetAmountButton, color = Chilli)
+                                        Text(
+                                            text = strings.resetAmountButton,
+                                            color = Chilli,
+                                            maxLines = 1,
+                                            softWrap = false,
+                                            overflow = TextOverflow.Ellipsis
+                                        )
                                     }
                                 }
                             }
@@ -929,7 +938,14 @@ fun PaymentScreen(
                             .height(56.dp)
                             .testTag("payment_received_button")
                     ) {
-                        Text(strings.paymentReceived, style = MaterialTheme.typography.labelLarge)
+                        Text(
+                            text = strings.paymentReceived,
+                            style = MaterialTheme.typography.labelLarge,
+                            fontWeight = FontWeight.Bold,
+                            maxLines = 1,
+                            softWrap = false,
+                            overflow = TextOverflow.Ellipsis
+                        )
                     }
                 }
             }

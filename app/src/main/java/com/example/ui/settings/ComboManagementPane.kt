@@ -767,10 +767,16 @@ private fun ComboBuilderDialog(
                                                     containerColor = SurfaceWhite,
                                                     contentColor = BananaLeaf
                                                 ),
-                                                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
-                                                modifier = Modifier.heightIn(min = 44.dp)
+                                                contentPadding = PaddingValues(horizontal = 14.dp, vertical = 8.dp),
+                                                modifier = Modifier.heightIn(min = 48.dp)
                                             ) {
-                                                Text("+ ${strings.addButtonLabel}", fontWeight = FontWeight.Bold)
+                                                Text(
+                                                    text = "+ ${strings.addButtonLabel}",
+                                                    fontWeight = FontWeight.Bold,
+                                                    maxLines = 1,
+                                                    softWrap = false,
+                                                    overflow = TextOverflow.Ellipsis
+                                                )
                                             }
                                         } else {
                                             Surface(
@@ -1046,7 +1052,12 @@ private fun ComboBuilderDialog(
                                     modifier = Modifier.size(18.dp)
                                 )
                                 Spacer(Modifier.width(4.dp))
-                                Text(strings.back)
+                                Text(
+                                    text = strings.back,
+                                    maxLines = 1,
+                                    softWrap = false,
+                                    overflow = TextOverflow.Ellipsis
+                                )
                             }
                             Button(
                                 onClick = {

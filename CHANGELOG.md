@@ -1,6 +1,28 @@
 # Changelog
 
-## Unreleased / Dietary Toggle, Smart Bill Adjustments, Consolidated Settings & Quick Analytics
+All notable changes to KadaiOrder are documented here. See [`docs/VERSIONING.md`](docs/VERSIONING.md) for the versioning scheme, release checklist, and Git branch convention (`release/vX.Y.Z`).
+
+## [1.1.0] (versionCode 2) — 2026-12-11 · Branch: `release/v1.1.0`
+- **Quick / Fast Order Flow (Table Management OFF)** (`NewOrderScreen.kt`, `CommonComponents.kt`, `OrderDetailPane.kt`, `OrdersScreen.kt`, `PaymentScreen.kt`):
+  - Fixed Quick Pay-Now ON (Direct-to-Bill) vs. OFF (Eat-Then-Pay) routing so OFF displays the Dine-In / Takeaway chooser first, skips the table/seat picker, preserves the selected order type through Review and active orders, and cleanly navigates back (`Review → Items → Order Type → Exit`).
+  - Added clear Dine-In / Takeaway card labels, localized fallback titles for tableless orders across detail and payment screens, and search matching for the localized Dine-In label.
+- **Order Review Wrapping & Spacing Polish** (`NewOrderScreen.kt`):
+  - Expanded the top order header subtitle to full width with natural word wrapping and increased line height (`19.sp`) beside a non-wrapping item-count pill across English, Hindi, and Tamil.
+  - Reflowed `ReviewOrderItemCard` into two clean rows so long item titles, combo breakdowns, and unit price metadata are never crushed by stepper controls, and guarded customer input labels and the confirm CTA against cramped wrapping.
+- **Reliability & Data-Integrity Audit Fixes** (`RestaurantRepository.kt`, `MainViewModel.kt`, `NewOrderScreen.kt`, `PaymentScreen.kt`):
+  - Preserved 100%-off `₹0` final bills during Quick Checkout (`allowZeroTotal = true`) and pre-payment total updates (`coerceIn(0L, 99_999_999L)`).
+  - Guarded Firestore table document lookups against empty/invalid `tableId` values in `reassignOrderTable`, `updateLinkedSeats`, `completeOrderPayment`, and `cancelOrder`.
+  - Allowed placing orders when active items exist solely from uncategorized bulk imports (`hasValidMenu`).
+  - Added in-flight double-tap guards on order confirmation and payment submission.
+- **Menu & Catalog Organization** (`MenuCatalogHubAndPrefsPane.kt`, `MenuItemsAndCategoriesPane.kt`):
+  - Split Menu & Catalog into a hub linking to dedicated **Items & Categories** and **Catalog Preferences & Data** screens.
+- **App Versioning & Release Docs** (`app/build.gradle.kts`, `AccountAndSecurityPanes.kt`, `docs/VERSIONING.md`, `CHANGELOG.md`):
+  - Bumped `versionCode` from `1` to `2` and `versionName` from `"1.0"` to `"1.1.0"`.
+  - Bound Settings app version displays directly to `BuildConfig.VERSION_NAME` and `BuildConfig.VERSION_CODE`.
+  - Added `docs/VERSIONING.md` defining Semantic Versioning rules, release history, and per-version Git branch naming (`release/vX.Y.Z`).
+
+## [1.0.0] (versionCode 1) — Baseline / Prior Milestones
+### Dietary Toggle, Smart Bill Adjustments, Consolidated Settings & Quick Analytics
 - **Veg / Non-Veg Dietary Badges Toggle (`DietaryDisplayPrefs` in `DietaryStore.kt`, `MainViewModel.kt`, `AppShell.kt`, `MenuAndTableSettingsPanes.kt`, `CommonComponents.kt`, `MenuImportExportDialogs.kt`, `NewOrderScreen.kt`, `OrderDetailPane.kt`, `GuidedSetupScreen.kt`, `AppStrings.kt`)**:
   - Added per-UID `Veg / Non-Veg Badges` switch (`menu_dietary_badges_switch`, default `ON`) inside **Settings → Menu & Catalog** without deleting stored `DietaryStore` tags when turned OFF.
   - Hid `DietaryTypeSelector` in Add/Edit Item and Menu Import Preview and hid `DietaryMark` icons on New Order, Add Items, Menu Settings, and Guided Setup cards when OFF; updated `searchMenuHint` from `"Search dishes"` to `"Search items"` across English, Tanglish, and Hinglish.

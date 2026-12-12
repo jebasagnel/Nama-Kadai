@@ -70,6 +70,7 @@ import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
@@ -294,6 +295,7 @@ internal fun MenuImportDialog(
                                         },
                                         shape = CircleShape,
                                         border = BorderStroke(1.dp, BananaLeaf),
+                                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
                                         modifier = Modifier
                                             .weight(1f)
                                             .heightIn(min = 48.dp)
@@ -302,6 +304,7 @@ internal fun MenuImportDialog(
                                         Text(
                                             text = if (promptCopiedNotice) strings.importPromptCopiedMsg else strings.importCopyPromptButton,
                                             color = BananaLeaf,
+                                            textAlign = TextAlign.Center,
                                             maxLines = 2,
                                             overflow = TextOverflow.Ellipsis
                                         )
@@ -319,11 +322,18 @@ internal fun MenuImportDialog(
                                         enabled = !isImporting,
                                         shape = CircleShape,
                                         border = BorderStroke(1.dp, BananaLeaf),
+                                        contentPadding = PaddingValues(horizontal = 14.dp, vertical = 8.dp),
                                         modifier = Modifier
                                             .heightIn(min = 48.dp)
                                             .testTag("menu_import_paste_button")
                                     ) {
-                                        Text(strings.importPasteClipboardButton, color = BananaLeaf)
+                                        Text(
+                                            text = strings.importPasteClipboardButton,
+                                            color = BananaLeaf,
+                                            maxLines = 1,
+                                            softWrap = false,
+                                            overflow = TextOverflow.Ellipsis
+                                        )
                                     }
                                 }
                             }
@@ -392,24 +402,37 @@ internal fun MenuImportDialog(
                             },
                             enabled = !isImporting,
                             shape = CircleShape,
+                            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
                             modifier = Modifier
                                 .weight(1f)
                                 .heightIn(min = 48.dp)
                                 .testTag("menu_import_upload_file_button")
                         ) {
-                            Text(strings.importUploadFileButton)
+                            Text(
+                                text = strings.importUploadFileButton,
+                                maxLines = 1,
+                                softWrap = false,
+                                overflow = TextOverflow.Ellipsis
+                            )
                         }
                         Button(
                             onClick = { parseAndOpenPreview(rawInput) },
                             enabled = rawInput.isNotBlank() && !isImporting,
                             shape = CircleShape,
                             colors = ButtonDefaults.buttonColors(containerColor = BananaLeaf),
+                            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
                             modifier = Modifier
                                 .weight(1.1f)
                                 .heightIn(min = 48.dp)
                                 .testTag("menu_import_parse_preview_button")
                         ) {
-                            Text(strings.importParsePreviewButton)
+                            Text(
+                                text = strings.importParsePreviewButton,
+                                fontWeight = FontWeight.Bold,
+                                maxLines = 1,
+                                softWrap = false,
+                                overflow = TextOverflow.Ellipsis
+                            )
                         }
                     }
                 } else {
@@ -571,11 +594,17 @@ internal fun MenuImportDialog(
                             onClick = onDismiss,
                             enabled = !isImporting,
                             shape = CircleShape,
+                            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
                             modifier = Modifier
                                 .weight(1f)
                                 .heightIn(min = 48.dp)
                         ) {
-                            Text(strings.cancel)
+                            Text(
+                                text = strings.cancel,
+                                maxLines = 1,
+                                softWrap = false,
+                                overflow = TextOverflow.Ellipsis
+                            )
                         }
                         Button(
                             onClick = {
@@ -811,7 +840,13 @@ private fun StagedImportRowCard(
                             .heightIn(min = 48.dp)
                             .testTag("menu_import_row_skip_$index")
                     ) {
-                        Text(strings.importSkipAction, color = Chilli)
+                        Text(
+                            text = strings.importSkipAction,
+                            color = Chilli,
+                            maxLines = 1,
+                            softWrap = false,
+                            overflow = TextOverflow.Ellipsis
+                        )
                     }
                 }
             } else if (!row.selected) {

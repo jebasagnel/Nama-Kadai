@@ -1004,22 +1004,35 @@ fun LinkSeatsBottomSheet(
             ) {
                 OutlinedButton(
                     onClick = onDismiss,
+                    contentPadding = PaddingValues(horizontal = 14.dp, vertical = 8.dp),
                     modifier = Modifier
                         .weight(1f)
-                        .height(48.dp)
+                        .heightIn(min = 48.dp)
                         .testTag("link_seats_cancel_button")
                 ) {
-                    Text(strings.cancel)
+                    Text(
+                        text = strings.cancel,
+                        maxLines = 1,
+                        softWrap = false,
+                        overflow = TextOverflow.Ellipsis
+                    )
                 }
                 Button(
                     onClick = { onApply(selectedByChairId.values.toList()) },
                     colors = ButtonDefaults.buttonColors(containerColor = BananaLeaf),
+                    contentPadding = PaddingValues(horizontal = 14.dp, vertical = 8.dp),
                     modifier = Modifier
                         .weight(1.4f)
-                        .height(48.dp)
+                        .heightIn(min = 48.dp)
                         .testTag("link_seats_apply_button")
                 ) {
-                    Text(strings.applyLinkedSeats)
+                    Text(
+                        text = strings.applyLinkedSeats,
+                        fontWeight = FontWeight.Bold,
+                        maxLines = 1,
+                        softWrap = false,
+                        overflow = TextOverflow.Ellipsis
+                    )
                 }
             }
         }
@@ -1058,12 +1071,19 @@ fun LinkedChairActionDialog(
                     Button(
                         onClick = { onOpenPrimaryBill(ownerOrder) },
                         colors = ButtonDefaults.buttonColors(containerColor = BananaLeaf),
+                        contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp),
                         modifier = Modifier
                             .fillMaxWidth()
-                            .height(48.dp)
+                            .heightIn(min = 48.dp)
                             .testTag("linked_chair_open_bill")
                     ) {
-                        Text(strings.openPrimaryBill.format(primaryName))
+                        Text(
+                            text = strings.openPrimaryBill.format(primaryName),
+                            fontWeight = FontWeight.Bold,
+                            maxLines = 1,
+                            softWrap = false,
+                            overflow = TextOverflow.Ellipsis
+                        )
                     }
                 }
                 if (ownerOrder != null && onUnlinkSeat != null) {
@@ -1071,12 +1091,18 @@ fun LinkedChairActionDialog(
                         onClick = { onUnlinkSeat(ownerOrder, chairState.chairId) },
                         colors = ButtonDefaults.outlinedButtonColors(contentColor = Chilli),
                         border = BorderStroke(1.dp, Chilli),
+                        contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp),
                         modifier = Modifier
                             .fillMaxWidth()
-                            .height(48.dp)
+                            .heightIn(min = 48.dp)
                             .testTag("linked_chair_unlink_seat")
                     ) {
-                        Text(strings.unlinkThisSeat)
+                        Text(
+                            text = strings.unlinkThisSeat,
+                            maxLines = 1,
+                            softWrap = false,
+                            overflow = TextOverflow.Ellipsis
+                        )
                     }
                 }
             }
@@ -1714,7 +1740,10 @@ fun OrderSummaryCard(
                         Text(
                             text = settleLabel,
                             style = MaterialTheme.typography.labelMedium,
-                            fontWeight = FontWeight.Bold
+                            fontWeight = FontWeight.Bold,
+                            maxLines = 1,
+                            softWrap = false,
+                            overflow = TextOverflow.Ellipsis
                         )
                     }
                 }

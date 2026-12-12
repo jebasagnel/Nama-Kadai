@@ -1078,9 +1078,9 @@ fun NewOrderScreen(
                                     Row(
                                         modifier = Modifier
                                             .fillMaxWidth()
-                                            .padding(horizontal = 16.dp, vertical = 12.dp),
+                                            .padding(horizontal = 14.dp, vertical = 12.dp),
                                         verticalAlignment = Alignment.CenterVertically,
-                                        horizontalArrangement = Arrangement.spacedBy(12.dp)
+                                        horizontalArrangement = Arrangement.spacedBy(10.dp)
                                     ) {
                                         Column(
                                             modifier = Modifier.weight(1f),
@@ -1088,10 +1088,13 @@ fun NewOrderScreen(
                                         ) {
                                             Text(
                                                 text = "${strings.itemsCountShort.format(cartItemCount)}  |  ${BusinessDayUtils.formatRupees(cartTotalPaise)}",
-                                                style = MaterialTheme.typography.titleMedium.copy(fontFeatureSettings = "tnum"),
+                                                style = MaterialTheme.typography.titleMedium.copy(
+                                                    fontFeatureSettings = "tnum",
+                                                    lineHeight = 20.sp
+                                                ),
                                                 fontWeight = FontWeight.Bold,
                                                 color = Color.White,
-                                                maxLines = 1,
+                                                maxLines = 2,
                                                 overflow = TextOverflow.Ellipsis
                                             )
                                             Text(
@@ -1100,9 +1103,11 @@ fun NewOrderScreen(
                                                     quickPayNowEnabled -> strings.quickCheckoutBarSub
                                                     else -> strings.eatThenPayQueueBarSub
                                                 },
-                                                style = MaterialTheme.typography.bodySmall,
-                                                color = Color.White.copy(alpha = 0.85f),
-                                                maxLines = 1,
+                                                style = MaterialTheme.typography.bodySmall.copy(
+                                                    lineHeight = 17.sp
+                                                ),
+                                                color = Color.White.copy(alpha = 0.88f),
+                                                maxLines = 2,
                                                 overflow = TextOverflow.Ellipsis
                                             )
                                         }
@@ -1126,7 +1131,7 @@ fun NewOrderScreen(
                                                 disabledContainerColor = Turmeric.copy(alpha = 0.45f),
                                                 disabledContentColor = FilterCoffee.copy(alpha = 0.55f)
                                             ),
-                                            contentPadding = PaddingValues(horizontal = 18.dp, vertical = 10.dp),
+                                            contentPadding = PaddingValues(horizontal = 14.dp, vertical = 10.dp),
                                             modifier = Modifier
                                                 .heightIn(min = 48.dp)
                                                 .testTag("menu_review_button")
@@ -1138,7 +1143,10 @@ fun NewOrderScreen(
                                                     strings.placeOrderCta
                                                 },
                                                 style = MaterialTheme.typography.labelLarge,
-                                                fontWeight = FontWeight.Bold
+                                                fontWeight = FontWeight.Bold,
+                                                maxLines = 1,
+                                                softWrap = false,
+                                                overflow = TextOverflow.Ellipsis
                                             )
                                             Spacer(Modifier.width(6.dp))
                                             Icon(
@@ -1890,7 +1898,7 @@ private fun MenuCatalogRowCard(
                             containerColor = SurfaceWhite,
                             contentColor = BananaLeaf
                         ),
-                        contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp),
+                        contentPadding = PaddingValues(horizontal = 14.dp, vertical = 8.dp),
                         modifier = Modifier
                             .heightIn(min = 48.dp)
                             .widthIn(min = 104.dp)
@@ -1900,7 +1908,11 @@ private fun MenuCatalogRowCard(
                             text = "+ $addLabel",
                             style = MaterialTheme.typography.labelLarge,
                             fontWeight = FontWeight.Bold,
-                            color = BananaLeaf
+                            color = BananaLeaf,
+                            maxLines = 1,
+                            softWrap = false,
+                            overflow = TextOverflow.Ellipsis,
+                            textAlign = TextAlign.Center
                         )
                     }
                 } else {
