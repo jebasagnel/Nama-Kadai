@@ -372,6 +372,37 @@ interface UiStrings {
     val errComboItemsRequired: String
     val comboLabelPrefix: String
     val exportStoreBackup: String
+    val saveBackupFileButton: String
+    val shareBackupFileButton: String
+    val restoreBackupButton: String
+    val backupSavedMsg: String
+    val restorePreviewTitle: String
+    val restorePreviewMeta: String
+    val restorePreviewRowNewAndSkip: String
+    val restorePreviewRowNewOnly: String
+    val restorePreviewInvalidSkipped: String
+    val restorePreviewNothingNew: String
+    val restorePreviewSafeNote: String
+    val restoreConfirmButton: String
+    val restoringBackupLabel: String
+    val readingBackupLabel: String
+    val restoreSuccessMsg: String
+    val salesFilterAll: String
+    val salesFilterCash: String
+    val salesFilterUpi: String
+    val salesShareSummaryButton: String
+    val salesExportCsvButton: String
+    val salesExportCsvTitle: String
+    val salesSaveCsvButton: String
+    val salesShareCsvButton: String
+    val salesCsvSavedMsg: String
+    val salesNoMatchingToExport: String
+    val salesSummaryTitle: String
+    val salesSummaryDiscount: String
+    val salesSummaryPaymentSplit: String
+    val salesSummaryOrderTypeSplit: String
+    val salesSummaryTopItems: String
+    val salesSummaryFilters: String
     val errTooManyPinAttempts: String
     val addItemsEmptySearchMsg: String
     val tabCancelled: String
@@ -857,6 +888,37 @@ private object EnglishStrings : UiStrings {
     override val errComboItemsRequired = "Select at least 1 menu item to include in this combo."
     override val comboLabelPrefix = "Combo: %1\$s"
     override val exportStoreBackup = "Export store backup"
+    override val saveBackupFileButton = "Save backup file"
+    override val shareBackupFileButton = "Share backup file"
+    override val restoreBackupButton = "Restore from backup"
+    override val backupSavedMsg = "Backup file saved."
+    override val restorePreviewTitle = "Restore backup"
+    override val restorePreviewMeta = "%1\$s · %2\$s"
+    override val restorePreviewRowNewAndSkip = "+%1\$d new · %2\$d already exist"
+    override val restorePreviewRowNewOnly = "+%1\$d new"
+    override val restorePreviewInvalidSkipped = "%1\$d invalid or incomplete entries were skipped."
+    override val restorePreviewNothingNew = "Everything in this backup is already in your store."
+    override val restorePreviewSafeNote = "Only missing items and orders are added. Existing records and settings will not be overwritten."
+    override val restoreConfirmButton = "Restore"
+    override val restoringBackupLabel = "Restoring…"
+    override val readingBackupLabel = "Reading backup…"
+    override val restoreSuccessMsg = "Restored %1\$d record(s) from backup."
+    override val salesFilterAll = "All"
+    override val salesFilterCash = "Cash"
+    override val salesFilterUpi = "UPI"
+    override val salesShareSummaryButton = "Share summary"
+    override val salesExportCsvButton = "Export CSV"
+    override val salesExportCsvTitle = "Export sales CSV"
+    override val salesSaveCsvButton = "Save CSV file"
+    override val salesShareCsvButton = "Share CSV file"
+    override val salesCsvSavedMsg = "Sales CSV saved."
+    override val salesNoMatchingToExport = "No completed orders match the selected filters."
+    override val salesSummaryTitle = "Sales Summary"
+    override val salesSummaryDiscount = "Discounts"
+    override val salesSummaryPaymentSplit = "Payment Breakdown"
+    override val salesSummaryOrderTypeSplit = "Order Type Breakdown"
+    override val salesSummaryTopItems = "Top Items"
+    override val salesSummaryFilters = "Filters"
     override val errTooManyPinAttempts = "Too many wrong attempts. Wait %1\$d seconds and try again."
     override val addItemsEmptySearchMsg = "No matching items found."
     override val tabCancelled = "Cancelled"
@@ -1334,6 +1396,37 @@ private object TanglishStrings : UiStrings {
     override val errComboItemsRequired = "காம்போவில் சேர்க்க குறைந்தது 1 ஐட்டம் தேர்வு செய்யவும்."
     override val comboLabelPrefix = "காம்போ: %1\$s"
     override val exportStoreBackup = "ஸ்டோர் பேக்கப் ஏற்று"
+    override val saveBackupFileButton = "பேக்கப் ஃபைல் சேமி"
+    override val shareBackupFileButton = "பேக்கப் ஃபைல் பகிர்"
+    override val restoreBackupButton = "பேக்கப்பிலிருந்து மீட்டெடு"
+    override val backupSavedMsg = "பேக்கப் ஃபைல் சேமிக்கப்பட்டது."
+    override val restorePreviewTitle = "பேக்கப் மீட்டெடு"
+    override val restorePreviewMeta = "%1\$s · %2\$s"
+    override val restorePreviewRowNewAndSkip = "+%1\$d புதியது · %2\$d ஏற்கனவே உள்ளது"
+    override val restorePreviewRowNewOnly = "+%1\$d புதியது"
+    override val restorePreviewInvalidSkipped = "%1\$d தவறான அல்லது முழுமையற்ற பதிவுகள் தவிர்க்கப்பட்டன."
+    override val restorePreviewNothingNew = "இந்த பேக்கப்பில் உள்ள அனைத்தும் ஏற்கனவே உங்கள் கடையில் உள்ளன."
+    override val restorePreviewSafeNote = "இல்லாத ஐட்டங்கள் மற்றும் ஆர்டர்கள் மட்டுமே சேர்க்கப்படும். ஏற்கனவே உள்ளவை மாறாது."
+    override val restoreConfirmButton = "மீட்டெடு"
+    override val restoringBackupLabel = "மீட்டெடுக்கிறது…"
+    override val readingBackupLabel = "பேக்கப் படிக்கிறது…"
+    override val restoreSuccessMsg = "பேக்கப்பிலிருந்து %1\$d பதிவுகள் மீட்டெடுக்கப்பட்டன."
+    override val salesFilterAll = "அனைத்தும்"
+    override val salesFilterCash = "Cash"
+    override val salesFilterUpi = "UPI"
+    override val salesShareSummaryButton = "சுருக்கம் பகிர்"
+    override val salesExportCsvButton = "CSV ஏற்று"
+    override val salesExportCsvTitle = "சேல்ஸ் CSV ஏற்று"
+    override val salesSaveCsvButton = "CSV சேமி"
+    override val salesShareCsvButton = "CSV பகிர்"
+    override val salesCsvSavedMsg = "சேல்ஸ் CSV சேமிக்கப்பட்டது."
+    override val salesNoMatchingToExport = "தேர்ந்தெடுத்த ஃபில்டரில் முடிந்த ஆர்டர்கள் இல்லை."
+    override val salesSummaryTitle = "விற்பனை சுருக்கம்"
+    override val salesSummaryDiscount = "தள்ளுபடி"
+    override val salesSummaryPaymentSplit = "பேமெண்ட் விவரம்"
+    override val salesSummaryOrderTypeSplit = "ஆர்டர் வகை விவரம்"
+    override val salesSummaryTopItems = "அதிகம் விற்றவை"
+    override val salesSummaryFilters = "ஃபில்டர்கள்"
     override val errTooManyPinAttempts = "பல தவறான முயற்சிகள். %1\$d வினாடிகள் கழித்து முயற்சிக்கவும்."
     override val addItemsEmptySearchMsg = "பொருந்தும் ஐட்டங்கள் இல்லை."
     override val tabCancelled = "கேன்சல்"
@@ -1811,6 +1904,37 @@ private object HinglishStrings : UiStrings {
     override val errComboItemsRequired = "कॉम्बो में जोड़ने के लिए कम से कम 1 आइटम चुनें।"
     override val comboLabelPrefix = "कॉम्बो: %1\$s"
     override val exportStoreBackup = "स्टोर बैकअप एक्सपोर्ट करें"
+    override val saveBackupFileButton = "बैकअप फ़ाइल सेव करें"
+    override val shareBackupFileButton = "बैकअप फ़ाइल शेयर करें"
+    override val restoreBackupButton = "बैकअप से रीस्टोर करें"
+    override val backupSavedMsg = "बैकअप फ़ाइल सेव हो गई।"
+    override val restorePreviewTitle = "बैकअप रीस्टोर करें"
+    override val restorePreviewMeta = "%1\$s · %2\$s"
+    override val restorePreviewRowNewAndSkip = "+%1\$d नए · %2\$d पहले से हैं"
+    override val restorePreviewRowNewOnly = "+%1\$d नए"
+    override val restorePreviewInvalidSkipped = "%1\$d अमान्य या अधूरी प्रविष्टियाँ छोड़ दी गईं।"
+    override val restorePreviewNothingNew = "इस बैकअप का सारा डेटा पहले से आपके स्टोर में मौजूद है।"
+    override val restorePreviewSafeNote = "केवल नए आइटम और ऑर्डर जोड़े जाएंगे। मौजूदा रिकॉर्ड और सेटिंग्स नहीं बदलेंगी।"
+    override val restoreConfirmButton = "रीस्टोर करें"
+    override val restoringBackupLabel = "रीस्टोर हो रहा है…"
+    override val readingBackupLabel = "बैकअप पढ़ा जा रहा है…"
+    override val restoreSuccessMsg = "बैकअप से %1\$d रिकॉर्ड रीस्टोर हुए।"
+    override val salesFilterAll = "सभी"
+    override val salesFilterCash = "कैश"
+    override val salesFilterUpi = "UPI"
+    override val salesShareSummaryButton = "समरी शेयर करें"
+    override val salesExportCsvButton = "CSV एक्सपोर्ट"
+    override val salesExportCsvTitle = "सेल्स CSV एक्सपोर्ट"
+    override val salesSaveCsvButton = "CSV सेव करें"
+    override val salesShareCsvButton = "CSV शेयर करें"
+    override val salesCsvSavedMsg = "सेल्स CSV सेव हो गई।"
+    override val salesNoMatchingToExport = "चुने गए फ़िल्टर में कोई पूरा हुआ ऑर्डर नहीं है।"
+    override val salesSummaryTitle = "सेल्स समरी"
+    override val salesSummaryDiscount = "डिस्काउंट"
+    override val salesSummaryPaymentSplit = "पेमेंट विवरण"
+    override val salesSummaryOrderTypeSplit = "ऑर्डर प्रकार"
+    override val salesSummaryTopItems = "टॉप आइटम"
+    override val salesSummaryFilters = "फ़िल्टर"
     override val errTooManyPinAttempts = "कई गलत प्रयास। %1\$d सेकंड बाद फिर कोशिश करें।"
     override val addItemsEmptySearchMsg = "कोई मिलता-जुलता आइटम नहीं मिला।"
     override val tabCancelled = "कैंसिल"

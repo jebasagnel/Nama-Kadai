@@ -2,6 +2,22 @@
 
 All notable changes to KadaiOrder are documented here. See [`docs/VERSIONING.md`](docs/VERSIONING.md) for the versioning scheme, release checklist, and Git branch convention (`release/vX.Y.Z`).
 
+## [1.2.0] (versionCode 3) — 2026-12-11 · Branch: `release/v1.2.0`
+- **Sequential Daily Dine-In Tokens** (`Models.kt`, `MainViewModel.kt`, `NewOrderScreen.kt`, `CommonComponents.kt`, `OrderDetailPane.kt`, `PaymentScreen.kt`):
+  - Generated daily sequential Dine-In tokens (`D-001`, `D-002`, ...) scoped strictly to `businessDate` and isolated from Takeaway tokens (`T-001`), capped at `9999` and formatted with `Locale.US` using existing `takeawayNumber`/`takeawayCode` fields (zero Firestore schema or rule changes).
+  - Displayed Dine-In tokens consistently across Order Review preview, Home & History order summary cards (`D-001`, `D-001 · Customer`, or `Table 1 · D-001`), Order Detail header, and Payment/UPI screens while keeping legacy empty-token orders backward-compatible and searchable.
+- **File-Based Store Backup & Validated Restore** (`file_paths.xml`, `AndroidManifest.xml`, `ExportFileUtils.kt`, `StoreBackupCodec.kt`, `RestaurantRepository.kt`, `MainViewModel.kt`, `StoreConfigAndBackupPanes.kt`):
+  - Replaced raw `Intent.EXTRA_TEXT` JSON sharing (which hits Android's ~1 MB Binder limit on large histories) with zero-permission SAF file saving (`CreateDocument`) and `FileProvider` cache-file sharing.
+  - Upgraded backup JSON to schema v2 containing full order `lines` (with `comboBreakdown`), `seatAllocations`, `linkedSeats`, `combos`, `dietaryByItemId`, safe `profile` metadata, and current app `preferences`, while remaining backward-compatible with v1 backup imports.
+  - Added **Restore from backup** (`OpenDocument`) with bounded 15 MB UTF-8 reading, schema/record validation, deduplication (skipping duplicate IDs/names and invalid rows cleanly), a confirmation preview dialog showing new vs. skipped counts, and Firestore-rules-compliant chunked batch restore using two-step `ORDERED → COMPLETED/CANCELLED` transitions for historical orders.
+- **Sales Filters, WhatsApp Closing Summary & CSV Export** (`SalesReportExporter.kt`, `SalesScreen.kt`, `AppStrings.kt`):
+  - Added Order Type (`All`, `Dine-In`, `Takeaway`) and Payment Mode (`Cash`, `UPI`) filter chips wired into the same `computeAnalyticsForRange` source of truth used by on-screen KPIs, charts, top items, and exports.
+  - Added one-tap **Share summary** producing a formatted closing report for WhatsApp/messaging apps (date or custom range, active filters, total sales, order count, average bill, discounts when applied, Cash/UPI split, Dine-In/Takeaway split with daily token ranges, and top 5 items).
+  - Added **Export CSV** dialog offering both **Save CSV file** (`CreateDocument`) and **Share CSV file** (`FileProvider`) with RFC-4180 escaping and spreadsheet formula-injection neutralization on text columns.
+- **Button Typography & Version Cleanup** (`Type.kt`, `AccountAndSecurityPanes.kt`, `app/build.gradle.kts`, `docs/VERSIONING.md`, `CHANGELOG.md`):
+  - Kept clean version display via `BuildConfig.VERSION_NAME` (`1.2.0`, with no parenthesized build-code suffix) and applied single-line non-wrapping button padding across all new backup and sales export actions.
+  - Localized new backup/restore and sales export labels across English, Tamil, and Hindi.
+
 ## [1.1.0] (versionCode 2) — 2026-12-11 · Branch: `release/v1.1.0`
 - **Quick / Fast Order Flow (Table Management OFF)** (`NewOrderScreen.kt`, `CommonComponents.kt`, `OrderDetailPane.kt`, `OrdersScreen.kt`, `PaymentScreen.kt`):
   - Fixed Quick Pay-Now ON (Direct-to-Bill) vs. OFF (Eat-Then-Pay) routing so OFF displays the Dine-In / Takeaway chooser first, skips the table/seat picker, preserves the selected order type through Review and active orders, and cleanly navigates back (`Review → Items → Order Type → Exit`).

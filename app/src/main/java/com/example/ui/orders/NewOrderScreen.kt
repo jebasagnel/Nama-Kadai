@@ -1181,10 +1181,12 @@ fun NewOrderScreen(
                             strings
                         ) {
                             if (isDineInReview) {
+                                val dineToken = snapshot.formatDineInPreview(currentBizDate)
                                 if (hasAssignedTable) {
-                                    selectedTable?.name?.ifBlank { strings.dineInLabel } ?: strings.dineInLabel
+                                    val tbl = selectedTable?.name?.trim().orEmpty()
+                                    if (tbl.isNotEmpty()) "$tbl · $dineToken" else dineToken
                                 } else {
-                                    strings.dineInLabel
+                                    dineToken
                                 }
                             } else {
                                 snapshot.formatTakeawayPreview(currentBizDate, customerName)

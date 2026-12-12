@@ -5,6 +5,7 @@ import com.google.firebase.Timestamp
 import com.google.firebase.firestore.DocumentId
 import com.google.firebase.firestore.IgnoreExtraProperties
 import com.google.firebase.firestore.ServerTimestamp
+import java.util.Locale
 
 enum class AppLanguage {
     ENGLISH,
@@ -353,6 +354,39 @@ data class RestaurantOrder(
         return allocs.joinToString(" + ") { alloc ->
             val name = alloc.tableName.ifBlank { alloc.tableId }
             "$name (${alloc.seatsCount})"
+        }
+    }
+
+    fun dineInTokenLabel(): String {
+        if (typeEnum != OrderType.DINE_IN) return ""
+        val trimmed = takeawayCode.trim()
+        if (trimmed.isNotEmpty()) return trimmed
+        return if (takeawayNumber > 0L) "D-%03d".format(Locale.US, takeawayNumber) else ""
+    }
+
+    fun displayOrderTitle(
+        dineInFallback: String,
+        takeawayFallback: String,
+        tableOrderLabel: String? = null,
+        includeCustomer: Boolean = false
+    ): String {
+        if (typeEnum == OrderType.TAKEAWAY) {
+            return takeawayCode.ifBlank {
+                if (takeawayNumber > 0L) "T-%03d".format(Locale.US, takeawayNumber) else takeawayFallback
+            }
+        }
+        val token = dineInTokenLabel()
+        val cleanTable = tableName.trim()
+        val base = when {
+            cleanTable.isNotEmpty() && token.isNotEmpty() && tableOrderLabel == null -> "$cleanTable · $token"
+            cleanTable.isNotEmpty() -> cleanTable
+            token.isNotEmpty() -> token
+            else -> dineInFallback
+        }
+        return when {
+            tableOrderLabel != null -> "$base · $tableOrderLabel"
+            includeCustomer && customerName.isNotBlank() -> "$base · ${customerName.trim()}"
+            else -> base
         }
     }
 }

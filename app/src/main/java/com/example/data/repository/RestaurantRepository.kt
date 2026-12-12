@@ -23,6 +23,8 @@ import com.example.data.model.mergeSeatAllocations
 import com.example.security.InputSanitizer
 import com.example.util.ImportMenuBatchItem
 import com.example.util.MenuImportParser
+import com.example.util.StoreBackupPlan
+import com.example.util.StoreBackupRestoreResult
 import com.google.android.gms.tasks.Task
 import com.google.firebase.Timestamp
 import com.google.firebase.auth.FirebaseAuth
@@ -1651,6 +1653,173 @@ class RestaurantRepository(
             throw e
         } catch (e: Exception) {
             handleFirestoreError(e, OperationType.DELETE, docPath)
+            Result.failure(e)
+        }
+    }
+
+    /**
+     * Restores deduplicated store backup entities using chunked batches that strictly comply with
+     * firestore.rules without altering schemas or security rules. Completed and cancelled orders
+     * are created first in ORDERED state (Phase 1) and transitioned in separate update batches
+     * (Phase 2) using only rule-permitted affected keys.
+     */
+    suspend fun restoreStoreBackup(
+        plan: StoreBackupPlan,
+        isOnline: Boolean = true
+    ): Result<StoreBackupRestoreResult> {
+        var docPath = "users/unauthenticated"
+        return try {
+            val uid = requireUserId()
+            docPath = userDoc(uid).path
+            val ops = mutableListOf<Pair<com.google.firebase.firestore.DocumentReference, Map<String, Any>>>()
+
+            plan.categoriesToCreate.forEach { cat ->
+                if (!InputSanitizer.isValidDocumentId(cat.id)) return@forEach
+                val cleanName = InputSanitizer.sanitizeText(cat.name, 40)
+                if (cleanName.isEmpty()) return@forEach
+                ops.add(
+                    categoriesCol(uid).document(cat.id) to mapOf(
+                        "name" to cleanName,
+                        "sortOrder" to cat.sortOrder.coerceIn(0L, 10_000L),
+                        "createdAt" to FieldValue.serverTimestamp(),
+                        "updatedAt" to FieldValue.serverTimestamp()
+                    )
+                )
+            }
+
+            plan.itemsToCreate.forEach { item ->
+                if (!InputSanitizer.isValidDocumentId(item.id)) return@forEach
+                val cleanName = InputSanitizer.sanitizeText(item.name, 60)
+                if (cleanName.isEmpty() || item.pricePaise !in 1L..9_999_999L) return@forEach
+                val catId = item.categoryId.takeIf { InputSanitizer.isValidDocumentId(it) } ?: UNASSIGNED_CATEGORY_ID
+                val safePhoto = if (item.photoBase64.length <= 200_000) item.photoBase64 else ""
+                ops.add(
+                    itemsCol(uid).document(item.id) to mapOf(
+                        "categoryId" to catId,
+                        "name" to cleanName,
+                        "pricePaise" to item.pricePaise,
+                        "active" to item.active,
+                        "archived" to item.archived,
+                        "photoBase64" to safePhoto,
+                        "createdAt" to FieldValue.serverTimestamp(),
+                        "updatedAt" to FieldValue.serverTimestamp()
+                    )
+                )
+            }
+
+            plan.tablesToCreate.forEach { table ->
+                if (!InputSanitizer.isValidDocumentId(table.id)) return@forEach
+                val cleanName = InputSanitizer.sanitizeText(table.name, 20)
+                if (cleanName.isEmpty() || table.totalSeats !in 1L..20L) return@forEach
+                ops.add(
+                    tablesCol(uid).document(table.id) to mapOf(
+                        "name" to cleanName,
+                        "totalSeats" to table.totalSeats,
+                        "occupiedSeats" to 0L,
+                        "createdAt" to FieldValue.serverTimestamp(),
+                        "updatedAt" to FieldValue.serverTimestamp()
+                    )
+                )
+            }
+
+            val phase2Updates = mutableListOf<Pair<com.google.firebase.firestore.DocumentReference, Map<String, Any>>>()
+            val validOrdersCount = plan.ordersToCreate.count { order ->
+                if (!InputSanitizer.isValidDocumentId(order.id)) return@count false
+                val reqId = order.requestId.takeIf { InputSanitizer.isValidDocumentId(it) } ?: order.id
+                val ref = ordersCol(uid).document(order.id)
+                val boundedLines = order.lines.take(100)
+                val safeTotal = order.totalPaise.coerceIn(0L, 99_999_999L)
+                val createPayload = buildMap<String, Any> {
+                    put("requestId", reqId)
+                    put("orderType", order.typeEnum.name)
+                    put("status", OrderStatus.ORDERED.name)
+                    put("tableId", InputSanitizer.sanitizeText(order.tableId, 128))
+                    put("tableName", InputSanitizer.sanitizeText(order.tableName, 100))
+                    put("peopleCount", order.peopleCount.coerceIn(0L, 100L))
+                    if (order.seatAllocations.isNotEmpty()) {
+                        put("seatAllocations", order.seatAllocations.take(20).map { it.toMap() })
+                    }
+                    if (order.linkedSeats.isNotEmpty()) {
+                        put("linkedSeats", order.linkedSeats.take(40).map { it.toMap() })
+                    }
+                    put("takeawayCode", InputSanitizer.sanitizeText(order.takeawayCode, 40))
+                    put("takeawayNumber", order.takeawayNumber.coerceIn(0L, 9999L))
+                    put("customerName", InputSanitizer.sanitizeText(order.customerName, 30))
+                    put("businessDate", order.businessDate)
+                    put("lines", boundedLines.map { it.toMap() })
+                    put("totalPaise", safeTotal)
+                    put("paymentMethod", "")
+                    put("amountReceivedPaise", 0L)
+                    put("paymentRequestId", "")
+                    put("collected", false)
+                    put("createdAt", FieldValue.serverTimestamp())
+                    put("updatedAt", FieldValue.serverTimestamp())
+                }
+                ops.add(ref to createPayload)
+                when (order.statusEnum) {
+                    OrderStatus.COMPLETED -> {
+                        val methodWire = if (order.paymentEnum == PaymentMethod.UPI) {
+                            PaymentMethod.UPI.wireValue
+                        } else {
+                            PaymentMethod.CASH.wireValue
+                        }
+                        val payReqId = InputSanitizer.sanitizeText(
+                            order.paymentRequestId.ifBlank { "restored_${order.id}" },
+                            128
+                        )
+                        phase2Updates.add(
+                            ref to mapOf(
+                                "status" to OrderStatus.COMPLETED.name,
+                                "paymentMethod" to methodWire,
+                                "amountReceivedPaise" to order.amountReceivedPaise.coerceIn(0L, 99_999_999L),
+                                "paymentRequestId" to payReqId,
+                                "collected" to true,
+                                "paidAt" to FieldValue.serverTimestamp(),
+                                "updatedAt" to FieldValue.serverTimestamp()
+                            )
+                        )
+                    }
+                    OrderStatus.CANCELLED -> {
+                        phase2Updates.add(
+                            ref to mapOf(
+                                "status" to OrderStatus.CANCELLED.name,
+                                "updatedAt" to FieldValue.serverTimestamp()
+                            )
+                        )
+                    }
+                    OrderStatus.ORDERED -> Unit
+                }
+                true
+            }
+
+            // Phase 1: Create documents in chunks under Firestore's 500-op WriteBatch limit
+            ops.chunked(350).forEach { chunk ->
+                val batch = db.batch()
+                chunk.forEach { (ref, data) -> batch.set(ref, data) }
+                batch.commit().awaitQueuedWrite(isOnline, OperationType.CREATE, docPath)
+            }
+
+            // Phase 2: Transition historical COMPLETED / CANCELLED orders
+            phase2Updates.chunked(350).forEach { chunk ->
+                val batch = db.batch()
+                chunk.forEach { (ref, updateData) -> batch.update(ref, updateData) }
+                batch.commit().awaitQueuedWrite(isOnline, OperationType.UPDATE, docPath)
+            }
+
+            Result.success(
+                StoreBackupRestoreResult(
+                    categoriesRestored = plan.categoriesToCreate.size,
+                    itemsRestored = plan.itemsToCreate.size,
+                    tablesRestored = plan.tablesToCreate.size,
+                    combosRestored = plan.combosToAdd.size,
+                    dietaryTagsRestored = plan.dietaryTagsToAdd.size,
+                    ordersRestored = validOrdersCount
+                )
+            )
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            handleFirestoreError(e, OperationType.CREATE, docPath)
             Result.failure(e)
         }
     }

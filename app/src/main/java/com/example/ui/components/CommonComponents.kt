@@ -1563,18 +1563,12 @@ fun OrderSummaryCard(
     cancelledBadgeText: String = ""
 ) {
     val isTakeaway = order.typeEnum == OrderType.TAKEAWAY
-    val title = if (isTakeaway) {
-        order.takeawayCode.ifBlank { strings.takeawayLabel }
-    } else {
-        val base = order.tableName.ifBlank { strings.dineInLabel }
-        if (tableOrderNumber != null) {
-            "$base · ${strings.orderLabel.format(tableOrderNumber)}"
-        } else if (order.customerName.isNotBlank()) {
-            "$base · ${order.customerName}"
-        } else {
-            base
-        }
-    }
+    val title = order.displayOrderTitle(
+        dineInFallback = strings.dineInLabel,
+        takeawayFallback = strings.takeawayLabel,
+        tableOrderLabel = tableOrderNumber?.let { strings.orderLabel.format(it) },
+        includeCustomer = true
+    )
     val createdMillis = order.createdAt?.toDate()?.time ?: System.currentTimeMillis()
     val elapsed = BusinessDayUtils.formatElapsedMinutes(createdMillis)
 

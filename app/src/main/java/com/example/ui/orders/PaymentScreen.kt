@@ -291,10 +291,13 @@ fun PaymentScreen(
                             horizontalAlignment = Alignment.CenterHorizontally,
                             verticalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
-                            val orderTitle = when {
-                                isQuickCheckout -> order.customerName.ifBlank { strings.quickCheckoutLabel }
-                                order.typeEnum == OrderType.TAKEAWAY -> order.takeawayCode.ifBlank { strings.takeawayLabel }
-                                else -> order.tableName.ifBlank { strings.dineInLabel }
+                            val orderTitle = if (isQuickCheckout) {
+                                order.customerName.ifBlank { strings.quickCheckoutLabel }
+                            } else {
+                                order.displayOrderTitle(
+                                    dineInFallback = strings.dineInLabel,
+                                    takeawayFallback = strings.takeawayLabel
+                                )
                             }
                             Row(
                                 verticalAlignment = Alignment.CenterVertically,
@@ -636,10 +639,13 @@ fun PaymentScreen(
                             }
                         }
                     } else {
-                        val orderTitle = when {
-                            isQuickCheckout -> order.customerName.ifBlank { strings.quickCheckoutLabel }
-                            order.typeEnum == OrderType.TAKEAWAY -> order.takeawayCode.ifBlank { strings.takeawayLabel }
-                            else -> order.tableName.ifBlank { strings.dineInLabel }
+                        val orderTitle = if (isQuickCheckout) {
+                            order.customerName.ifBlank { strings.quickCheckoutLabel }
+                        } else {
+                            order.displayOrderTitle(
+                                dineInFallback = strings.dineInLabel,
+                                takeawayFallback = strings.takeawayLabel
+                            )
                         }
                         val merchantName = snapshot.profile?.restaurantName.orEmpty()
                         val hasValidDynamicUpi = remember(savedUpiId) { QrCodeUtils.isValidUpiId(savedUpiId) }

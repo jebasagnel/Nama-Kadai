@@ -6,10 +6,10 @@ KadaiOrder uses **Semantic Versioning** (`MAJOR.MINOR.PATCH`) for `versionName` 
 
 | Field | Value | Source |
 | --- | --- | --- |
-| `versionName` | `1.1.0` | `app/build.gradle.kts` |
-| `versionCode` | `2` | `app/build.gradle.kts` |
-| In-App Display | `1.1.0` | `AccountAndSecurityPanes.kt` (reads `BuildConfig.VERSION_NAME`) |
-| Release Branch | `release/v1.1.0` | GitHub / local Git repo |
+| `versionName` | `1.2.0` | `app/build.gradle.kts` |
+| `versionCode` | `3` | `app/build.gradle.kts` |
+| In-App Display | `1.2.0` | `AccountAndSecurityPanes.kt` (reads `BuildConfig.VERSION_NAME`) |
+| Release Branch | `release/v1.2.0` | GitHub / local Git repo |
 
 ## Version Number Rules
 
@@ -35,6 +35,7 @@ KadaiOrder uses **Semantic Versioning** (`MAJOR.MINOR.PATCH`) for `versionName` 
 
 | Version | `versionCode` | Date | Git Branch | Highlights |
 | --- | --- | --- | --- | --- |
+| `1.2.0` | `3` | 2026-12-11 | `release/v1.2.0` | Sequential daily Dine-In tokens (`D-001`), file-based store backup & validated deduplicated restore (v2 schema with order lines, combos, dietary tags), sales Order Type/Payment filter chips, WhatsApp day-end summary sharing, and RFC-4180 CSV export. |
 | `1.1.0` | `2` | 2026-12-11 | `release/v1.1.0` | Quick / Eat-Then-Pay order flow fix (Table Management OFF), Order Review multilingual wrapping fix, ₹0 bill & empty `tableId` audit fixes, Menu & Catalog hub split, dynamic `BuildConfig` version display. |
 | `1.0.0` | `1` | Prior | `release/v1.0.0` | Initial release & baseline milestones (Google Sign-In/PIN unlock, Table Management & Link Seats, Menu Combos, flat-only AI Menu Import, uncategorized imports, Veg/Non-Veg markers & toggle, Smart Bill Adjustments, Consolidated 5-category Settings, Quick-mode analytics, backup/sync). |
 

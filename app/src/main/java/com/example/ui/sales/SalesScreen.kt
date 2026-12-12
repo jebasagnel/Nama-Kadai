@@ -1,5 +1,7 @@
 package com.example.ui.sales
 
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
@@ -17,6 +19,7 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -27,7 +30,9 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.DateRange
+import androidx.compose.material.icons.rounded.Share
 import com.example.ui.theme.AppIcons
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.FilterChip
@@ -39,12 +44,14 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -80,10 +87,17 @@ import com.example.ui.theme.Steel
 import com.example.ui.theme.SurfaceWhite
 import com.example.ui.theme.Turmeric
 import com.example.ui.theme.TurmericSoft
+import com.example.data.model.RestaurantOrder
 import com.example.util.BusinessDayUtils
+import com.example.util.ExportFileUtils
+import com.example.util.SalesOrderTypeFilter
+import com.example.util.SalesPaymentFilter
+import com.example.util.SalesReportExporter
+import com.example.util.SalesSummaryLabels
 import com.example.util.TrackScreenJankState
 import com.example.util.TrackScrollJankState
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.util.Locale
 import kotlin.math.roundToInt
@@ -129,7 +143,15 @@ fun SalesScreen(
     val isSingleDay = effectiveStart == effectiveEnd
     val deltaSuffix = if (isSingleDay) strings.vsYesterday else strings.vsPreviousPeriod
 
-    var cachedAnalytics by remember {
+    var orderTypeFilter by rememberSaveable { mutableStateOf(SalesOrderTypeFilter.ALL) }
+    var paymentFilter by rememberSaveable { mutableStateOf(SalesPaymentFilter.ALL) }
+    var showCsvDialog by remember { mutableStateOf(false) }
+    var isExportingReport by remember { mutableStateOf(false) }
+    var exportStatusText by remember { mutableStateOf<String?>(null) }
+    var exportStatusIsError by remember { mutableStateOf(false) }
+    val scope = rememberCoroutineScope()
+
+    var cachedReportData by remember {
         mutableStateOf(
             DailyAnalytics(
                 businessDate = effectiveEnd,
@@ -152,26 +174,71 @@ fun SalesScreen(
                 last7Days = emptyList(),
                 categorySales = emptyList(),
                 itemSales = emptyList()
-            )
+            ) to emptyList<RestaurantOrder>()
         )
     }
-    val analytics by produceState(
-        initialValue = cachedAnalytics,
+    val reportData by produceState(
+        initialValue = cachedReportData,
         snapshot.orders,
         snapshot.profile,
         effectiveStart,
-        effectiveEnd
+        effectiveEnd,
+        orderTypeFilter,
+        paymentFilter
     ) {
         val computed = withContext(Dispatchers.Default) {
-            viewModel.computeAnalyticsForRange(
+            val criteriaOrders = SalesReportExporter.filterOrdersByCriteria(
                 orders = snapshot.orders,
+                orderTypeFilter = orderTypeFilter,
+                paymentFilter = paymentFilter
+            )
+            val daily = viewModel.computeAnalyticsForRange(
+                orders = criteriaOrders,
                 startDate = effectiveStart,
                 endDate = effectiveEnd,
                 profile = snapshot.profile
             )
+            val matching = SalesReportExporter.matchingCompletedOrdersInRange(
+                orders = snapshot.orders,
+                profile = snapshot.profile,
+                startDate = effectiveStart,
+                endDate = effectiveEnd,
+                orderTypeFilter = orderTypeFilter,
+                paymentFilter = paymentFilter
+            )
+            daily to matching
         }
-        cachedAnalytics = computed
+        cachedReportData = computed
         value = computed
+    }
+    val analytics = reportData.first
+    val matchingCompletedOrders = reportData.second
+
+    val saveCsvLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.CreateDocument("text/csv")
+    ) { uri ->
+        if (uri == null) return@rememberLauncherForActivityResult
+        isExportingReport = true
+        exportStatusText = null
+        scope.launch {
+            try {
+                val csv = withContext(Dispatchers.Default) {
+                    SalesReportExporter.buildSalesCsv(matchingCompletedOrders, snapshot.profile)
+                }
+                val res = withContext(Dispatchers.IO) {
+                    ExportFileUtils.writeTextToUri(context, uri, csv)
+                }
+                res.onSuccess {
+                    exportStatusIsError = false
+                    exportStatusText = strings.salesCsvSavedMsg
+                }.onFailure { err ->
+                    exportStatusIsError = true
+                    exportStatusText = err.localizedMessage ?: "Failed to save CSV."
+                }
+            } finally {
+                isExportingReport = false
+            }
+        }
     }
 
     var hideTotalSales by rememberSaveable { mutableStateOf(false) }
@@ -344,6 +411,331 @@ fun SalesScreen(
                                 }
                             }
                         }
+                    }
+
+                    Row(
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .horizontalScroll(rememberScrollState())
+                            .testTag("sales_secondary_filter_row")
+                    ) {
+                        val chipColors = FilterChipDefaults.filterChipColors(
+                            selectedContainerColor = BananaLeafSoft,
+                            selectedLabelColor = BananaLeaf,
+                            containerColor = SurfaceWhite,
+                            labelColor = FilterCoffee
+                        )
+                        val chipBorder = FilterChipDefaults.filterChipBorder(
+                            enabled = true,
+                            selected = false,
+                            borderColor = Steel,
+                            selectedBorderColor = BananaLeaf.copy(alpha = 0.5f)
+                        )
+                        FilterChip(
+                            selected = orderTypeFilter == SalesOrderTypeFilter.ALL,
+                            onClick = { orderTypeFilter = SalesOrderTypeFilter.ALL; exportStatusText = null },
+                            shape = CircleShape,
+                            label = { Text(strings.salesFilterAll, maxLines = 1, softWrap = false) },
+                            colors = chipColors,
+                            border = chipBorder,
+                            modifier = Modifier.testTag("sales_filter_type_all")
+                        )
+                        FilterChip(
+                            selected = orderTypeFilter == SalesOrderTypeFilter.DINE_IN,
+                            onClick = { orderTypeFilter = SalesOrderTypeFilter.DINE_IN; exportStatusText = null },
+                            shape = CircleShape,
+                            label = { Text(strings.dineInLabel, maxLines = 1, softWrap = false) },
+                            colors = chipColors,
+                            border = chipBorder,
+                            modifier = Modifier.testTag("sales_filter_type_dine_in")
+                        )
+                        FilterChip(
+                            selected = orderTypeFilter == SalesOrderTypeFilter.TAKEAWAY,
+                            onClick = { orderTypeFilter = SalesOrderTypeFilter.TAKEAWAY; exportStatusText = null },
+                            shape = CircleShape,
+                            label = { Text(strings.takeawayLabel, maxLines = 1, softWrap = false) },
+                            colors = chipColors,
+                            border = chipBorder,
+                            modifier = Modifier.testTag("sales_filter_type_takeaway")
+                        )
+                        Box(
+                            modifier = Modifier
+                                .width(1.dp)
+                                .height(20.dp)
+                                .background(Steel)
+                        )
+                        FilterChip(
+                            selected = paymentFilter == SalesPaymentFilter.CASH,
+                            onClick = {
+                                paymentFilter = if (paymentFilter == SalesPaymentFilter.CASH) {
+                                    SalesPaymentFilter.ALL
+                                } else {
+                                    SalesPaymentFilter.CASH
+                                }
+                                exportStatusText = null
+                            },
+                            shape = CircleShape,
+                            label = { Text(strings.salesFilterCash, maxLines = 1, softWrap = false) },
+                            colors = chipColors,
+                            border = chipBorder,
+                            modifier = Modifier.testTag("sales_filter_pay_cash")
+                        )
+                        FilterChip(
+                            selected = paymentFilter == SalesPaymentFilter.UPI,
+                            onClick = {
+                                paymentFilter = if (paymentFilter == SalesPaymentFilter.UPI) {
+                                    SalesPaymentFilter.ALL
+                                } else {
+                                    SalesPaymentFilter.UPI
+                                }
+                                exportStatusText = null
+                            },
+                            shape = CircleShape,
+                            label = { Text(strings.salesFilterUpi, maxLines = 1, softWrap = false) },
+                            colors = chipColors,
+                            border = chipBorder,
+                            modifier = Modifier.testTag("sales_filter_pay_upi")
+                        )
+                    }
+
+                    Row(
+                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        OutlinedButton(
+                            enabled = !isExportingReport,
+                            onClick = {
+                                if (matchingCompletedOrders.isEmpty()) {
+                                    exportStatusIsError = true
+                                    exportStatusText = strings.salesNoMatchingToExport
+                                    return@OutlinedButton
+                                }
+                                isExportingReport = true
+                                exportStatusText = null
+                                scope.launch {
+                                    try {
+                                        val summaryText = withContext(Dispatchers.Default) {
+                                            SalesReportExporter.buildClosingSummaryText(
+                                                restaurantName = snapshot.profile?.restaurantName.orEmpty(),
+                                                startDate = effectiveStart,
+                                                endDate = effectiveEnd,
+                                                analytics = analytics,
+                                                matchingOrders = matchingCompletedOrders,
+                                                orderTypeFilter = orderTypeFilter,
+                                                paymentFilter = paymentFilter,
+                                                labels = SalesSummaryLabels(
+                                                    title = strings.salesSummaryTitle,
+                                                    totalSales = strings.totalSalesLabel,
+                                                    orders = strings.navOrders,
+                                                    avgBill = strings.averageBillLabel,
+                                                    discount = strings.salesSummaryDiscount,
+                                                    paymentSplit = strings.salesSummaryPaymentSplit,
+                                                    orderTypeSplit = strings.salesSummaryOrderTypeSplit,
+                                                    cash = strings.salesFilterCash,
+                                                    upi = strings.salesFilterUpi,
+                                                    dineIn = strings.dineInLabel,
+                                                    takeaway = strings.takeawayLabel,
+                                                    topItems = strings.salesSummaryTopItems,
+                                                    filters = strings.salesSummaryFilters,
+                                                    noOrders = strings.salesNoMatchingToExport
+                                                )
+                                            )
+                                        }
+                                        ExportFileUtils.sharePlainText(
+                                            context = context,
+                                            text = summaryText,
+                                            subject = "${snapshot.profile?.restaurantName?.ifBlank { "KadaiOrder" } ?: "KadaiOrder"} ${strings.salesSummaryTitle}",
+                                            chooserTitle = strings.salesShareSummaryButton
+                                        ).onFailure { err ->
+                                            exportStatusIsError = true
+                                            exportStatusText = err.localizedMessage ?: "No app available to share."
+                                        }
+                                    } finally {
+                                        isExportingReport = false
+                                    }
+                                }
+                            },
+                            border = BorderStroke(1.dp, BananaLeaf.copy(alpha = 0.45f)),
+                            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 10.dp),
+                            modifier = Modifier
+                                .weight(1f)
+                                .heightIn(min = 48.dp)
+                                .testTag("sales_share_summary_button")
+                        ) {
+                            Icon(Icons.Rounded.Share, contentDescription = null, tint = BananaLeaf, modifier = Modifier.size(16.dp))
+                            Spacer(Modifier.width(6.dp))
+                            Text(
+                                text = strings.salesShareSummaryButton,
+                                style = MaterialTheme.typography.labelLarge,
+                                color = BananaLeaf,
+                                maxLines = 1,
+                                softWrap = false,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+                        OutlinedButton(
+                            enabled = !isExportingReport,
+                            onClick = {
+                                if (matchingCompletedOrders.isEmpty()) {
+                                    exportStatusIsError = true
+                                    exportStatusText = strings.salesNoMatchingToExport
+                                    return@OutlinedButton
+                                }
+                                exportStatusText = null
+                                showCsvDialog = true
+                            },
+                            border = BorderStroke(1.dp, Steel),
+                            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 10.dp),
+                            modifier = Modifier
+                                .weight(1f)
+                                .heightIn(min = 48.dp)
+                                .testTag("sales_export_csv_button")
+                        ) {
+                            Icon(AppIcons.ArrowDownward, contentDescription = null, tint = FilterCoffee, modifier = Modifier.size(16.dp))
+                            Spacer(Modifier.width(6.dp))
+                            Text(
+                                text = strings.salesExportCsvButton,
+                                style = MaterialTheme.typography.labelLarge,
+                                color = FilterCoffee,
+                                maxLines = 1,
+                                softWrap = false,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+                    }
+
+                    if (exportStatusText != null) {
+                        Text(
+                            text = exportStatusText.orEmpty(),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = if (exportStatusIsError) Chilli else BananaLeaf,
+                            modifier = Modifier
+                                .padding(horizontal = 2.dp)
+                                .testTag("sales_export_status_text")
+                        )
+                    }
+
+                    if (showCsvDialog) {
+                        AlertDialog(
+                            onDismissRequest = { showCsvDialog = false },
+                            containerColor = SurfaceWhite,
+                            title = {
+                                Text(
+                                    text = strings.salesExportCsvTitle,
+                                    style = MaterialTheme.typography.titleLarge,
+                                    fontWeight = FontWeight.Bold,
+                                    color = FilterCoffee
+                                )
+                            },
+                            text = {
+                                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                                    val dateRangeDisplay = if (isSingleDay) {
+                                        BusinessDayUtils.formatDisplayDate(effectiveStart)
+                                    } else {
+                                        "${BusinessDayUtils.formatDisplayDate(effectiveStart)} – ${BusinessDayUtils.formatDisplayDate(effectiveEnd)}"
+                                    }
+                                    Text(
+                                        text = "$dateRangeDisplay · ${matchingCompletedOrders.size} ${strings.navOrders}",
+                                        style = MaterialTheme.typography.bodyMedium,
+                                        color = FilterCoffeeMuted
+                                    )
+                                    Button(
+                                        colors = ButtonDefaults.buttonColors(containerColor = BananaLeaf),
+                                        contentPadding = PaddingValues(horizontal = 16.dp, vertical = 12.dp),
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .heightIn(min = 48.dp)
+                                            .testTag("sales_save_csv_dialog_button"),
+                                        onClick = {
+                                            showCsvDialog = false
+                                            val fileName = SalesReportExporter.buildSalesCsvFileName(
+                                                restaurantName = snapshot.profile?.restaurantName.orEmpty(),
+                                                startDate = effectiveStart,
+                                                endDate = effectiveEnd
+                                            )
+                                            saveCsvLauncher.launch(fileName)
+                                        }
+                                    ) {
+                                        Icon(AppIcons.ArrowDownward, contentDescription = null, modifier = Modifier.size(18.dp))
+                                        Spacer(Modifier.width(8.dp))
+                                        Text(
+                                            text = strings.salesSaveCsvButton,
+                                            style = MaterialTheme.typography.labelLarge,
+                                            maxLines = 1,
+                                            softWrap = false,
+                                            overflow = TextOverflow.Ellipsis
+                                        )
+                                    }
+                                    OutlinedButton(
+                                        border = BorderStroke(1.dp, Steel),
+                                        contentPadding = PaddingValues(horizontal = 16.dp, vertical = 12.dp),
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .heightIn(min = 48.dp)
+                                            .testTag("sales_share_csv_dialog_button"),
+                                        onClick = {
+                                            showCsvDialog = false
+                                            isExportingReport = true
+                                            exportStatusText = null
+                                            scope.launch {
+                                                try {
+                                                    val fileName = SalesReportExporter.buildSalesCsvFileName(
+                                                        restaurantName = snapshot.profile?.restaurantName.orEmpty(),
+                                                        startDate = effectiveStart,
+                                                        endDate = effectiveEnd
+                                                    )
+                                                    val csv = withContext(Dispatchers.Default) {
+                                                        SalesReportExporter.buildSalesCsv(matchingCompletedOrders, snapshot.profile)
+                                                    }
+                                                    val uri = withContext(Dispatchers.IO) {
+                                                        ExportFileUtils.writeExportFileToCache(context, fileName, csv)
+                                                    }
+                                                    ExportFileUtils.shareExportFile(
+                                                        context = context,
+                                                        uri = uri,
+                                                        mimeType = "text/csv",
+                                                        subject = "${snapshot.profile?.restaurantName?.ifBlank { "KadaiOrder" } ?: "KadaiOrder"} CSV ($dateRangeDisplay)",
+                                                        chooserTitle = strings.salesShareCsvButton
+                                                    ).onFailure { err ->
+                                                        exportStatusIsError = true
+                                                        exportStatusText = err.localizedMessage ?: "No app available to share CSV."
+                                                    }
+                                                } catch (e: Exception) {
+                                                    exportStatusIsError = true
+                                                    exportStatusText = e.localizedMessage ?: "Failed to export CSV."
+                                                } finally {
+                                                    isExportingReport = false
+                                                }
+                                            }
+                                        }
+                                    ) {
+                                        Icon(Icons.Rounded.Share, contentDescription = null, tint = BananaLeaf, modifier = Modifier.size(18.dp))
+                                        Spacer(Modifier.width(8.dp))
+                                        Text(
+                                            text = strings.salesShareCsvButton,
+                                            style = MaterialTheme.typography.labelLarge,
+                                            color = BananaLeaf,
+                                            maxLines = 1,
+                                            softWrap = false,
+                                            overflow = TextOverflow.Ellipsis
+                                        )
+                                    }
+                                }
+                            },
+                            confirmButton = {},
+                            dismissButton = {
+                                TextButton(onClick = { showCsvDialog = false }) {
+                                    Text(
+                                        text = strings.cancel,
+                                        maxLines = 1,
+                                        softWrap = false,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                }
+                            }
+                        )
                     }
 
                     val cutoffMins = remember(snapshot.profile, todayBizDate) {

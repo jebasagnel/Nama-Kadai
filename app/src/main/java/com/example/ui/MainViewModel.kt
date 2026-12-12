@@ -42,6 +42,8 @@ import com.example.data.repository.ObservedCollection
 import com.example.data.repository.ObservedProfile
 import com.example.data.repository.RestaurantRepository
 import com.example.data.repository.SeatConflictException
+import com.example.util.StoreBackupPlan
+import com.example.util.StoreBackupRestoreResult
 import com.example.security.AppSettingsSessionManager
 import com.example.security.InputSanitizer
 import com.example.security.PinSecurity
@@ -238,14 +240,28 @@ data class RestaurantSnapshot(
         val maxNum = orders
             .filter { it.typeEnum == OrderType.TAKEAWAY && it.businessDate == businessDate }
             .maxOfOrNull { it.takeawayNumber } ?: 0L
-        return maxNum + 1L
+        return (maxNum + 1L).coerceAtMost(9999L)
     }
 
     fun formatTakeawayPreview(businessDate: String, customerName: String): String {
         val num = nextTakeawayNumber(businessDate)
-        val base = "T-%03d".format(num)
+        val base = "T-%03d".format(java.util.Locale.US, num)
         val trimmed = customerName.trim()
         return if (trimmed.isEmpty()) base else "$base $trimmed"
+    }
+
+    fun nextDineInNumber(businessDate: String): Long {
+        val maxNum = orders
+            .filter { it.typeEnum == OrderType.DINE_IN && it.businessDate == businessDate }
+            .maxOfOrNull { it.takeawayNumber } ?: 0L
+        return (maxNum + 1L).coerceAtMost(9999L)
+    }
+
+    fun formatDineInPreview(businessDate: String, customerName: String = ""): String {
+        val num = nextDineInNumber(businessDate)
+        val base = "D-%03d".format(java.util.Locale.US, num)
+        val trimmed = customerName.trim()
+        return if (trimmed.isEmpty()) base else "$base · $trimmed"
     }
 }
 
@@ -298,6 +314,7 @@ class MainViewModel(
     val combos: StateFlow<List<MenuCombo>> = _combos.asStateFlow()
 
     private val _dietaryByItemId = MutableStateFlow<Map<String, DietaryType>>(emptyMap())
+    val dietaryByItemId: StateFlow<Map<String, DietaryType>> = _dietaryByItemId.asStateFlow()
 
     private val _quickCheckoutDraft = MutableStateFlow<QuickCheckoutDraft?>(null)
     val quickCheckoutDraft: StateFlow<QuickCheckoutDraft?> = _quickCheckoutDraft.asStateFlow()
@@ -1052,14 +1069,14 @@ class MainViewModel(
             val takeawayNum = if (orderType == OrderType.TAKEAWAY) {
                 snapshot.nextTakeawayNumber(bizDate)
             } else {
-                0L
+                snapshot.nextDineInNumber(bizDate)
             }
             val cleanCustomerName = InputSanitizer.sanitizeText(customerName, 30)
             val takeawayCode = if (orderType == OrderType.TAKEAWAY) {
-                val base = "T-%03d".format(takeawayNum)
+                val base = "T-%03d".format(java.util.Locale.US, takeawayNum)
                 if (cleanCustomerName.isEmpty()) base else "$base $cleanCustomerName"
             } else {
-                ""
+                "D-%03d".format(java.util.Locale.US, takeawayNum)
             }
             val cleanLinked = if (orderType == OrderType.DINE_IN) {
                 linkedSeats
@@ -1271,7 +1288,7 @@ class MainViewModel(
                 val bizDate = BusinessDayUtils.currentBusinessDate(snapshot.profile)
                 val requestId = UUID.randomUUID().toString()
                 val takeawayNum = snapshot.nextTakeawayNumber(bizDate)
-                val baseCode = "T-%03d".format(takeawayNum)
+                val baseCode = "T-%03d".format(java.util.Locale.US, takeawayNum)
                 val cleanCustomer = InputSanitizer.sanitizeText(customerName, 30)
                 val takeawayCode = if (cleanCustomer.isEmpty()) baseCode else "$baseCode $cleanCustomer"
                 val safeTotal = finalTotalPaise.coerceIn(0L, 99_999_999L)
@@ -1479,5 +1496,45 @@ class MainViewModel(
             categorySales = categoryStats,
             itemSales = itemStats
         )
+    }
+
+    private var isBackupRestoreInFlight = false
+
+    fun restoreFromBackup(
+        plan: StoreBackupPlan,
+        onResult: (Result<StoreBackupRestoreResult>) -> Unit
+    ) {
+        if (isBackupRestoreInFlight) return
+        isBackupRestoreInFlight = true
+        viewModelScope.launch {
+            try {
+                val result = repository.restoreStoreBackup(plan, isOnline = isOnline.value)
+                result.onSuccess {
+                    if (plan.combosToAdd.isNotEmpty() || plan.dietaryTagsToAdd.isNotEmpty()) {
+                        kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                            if (plan.combosToAdd.isNotEmpty()) {
+                                val existingIds = _combos.value.map { it.id }.toHashSet()
+                                val mergedCombos = _combos.value + plan.combosToAdd.filter { it.id !in existingIds }
+                                comboStore?.saveCombos(currentUserId, mergedCombos)
+                                _combos.value = mergedCombos
+                            }
+                            if (plan.dietaryTagsToAdd.isNotEmpty()) {
+                                val mergedDiet = LinkedHashMap(_dietaryByItemId.value)
+                                for ((itemId, diet) in plan.dietaryTagsToAdd) {
+                                    if (itemId !in mergedDiet) {
+                                        mergedDiet[itemId] = diet
+                                    }
+                                }
+                                dietaryStore?.saveDietaryMap(currentUserId, mergedDiet)
+                                _dietaryByItemId.value = mergedDiet
+                            }
+                        }
+                    }
+                }
+                onResult(result)
+            } finally {
+                isBackupRestoreInFlight = false
+            }
+        }
     }
 }

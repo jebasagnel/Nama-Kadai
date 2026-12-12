@@ -12,11 +12,13 @@ import androidx.compose.foundation.Image
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -28,6 +30,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.Share
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -60,6 +63,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -77,17 +81,20 @@ import com.example.ui.theme.FilterCoffeeMuted
 import com.example.ui.theme.Steel
 import com.example.ui.theme.SurfaceWhite
 import com.example.ui.theme.TurmericSoft
+import com.example.BuildConfig
 import com.example.util.BusinessDayUtils
+import com.example.util.ExportFileUtils
 import com.example.util.ImageEncodeResult
 import com.example.util.ImageUtils
 import com.example.util.QrCodeUtils
+import com.example.util.StoreBackupCodec
+import com.example.util.StoreBackupPlan
+import com.example.util.StoreBackupPreferences
 import com.google.firebase.Firebase
 import com.google.firebase.auth.auth
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import org.json.JSONArray
-import org.json.JSONObject
 
 @Composable
 internal fun BillingAndBusinessDaySettingsPane(
@@ -607,9 +614,109 @@ internal fun BackupSettingsPane(
     val accountEmail = remember(currentUser?.uid) { currentUser?.email.orEmpty() }
     val isCloudSyncing by viewModel.isCloudSyncing.collectAsStateWithLifecycle()
     val hasPendingWrites by viewModel.hasPendingWrites.collectAsStateWithLifecycle()
+    val combos by viewModel.combos.collectAsStateWithLifecycle()
+    val dietaryByItemId by viewModel.dietaryByItemId.collectAsStateWithLifecycle()
+    val tableManagementEnabled by viewModel.tableManagementEnabled.collectAsStateWithLifecycle()
+    val quickPayNowEnabled by viewModel.quickPayNowEnabled.collectAsStateWithLifecycle()
+    val combosEnabled by viewModel.combosEnabled.collectAsStateWithLifecycle()
+    val dietaryBadgesEnabled by viewModel.dietaryBadgesEnabled.collectAsStateWithLifecycle()
+    val billAdjustMode by viewModel.billAdjustmentMode.collectAsStateWithLifecycle()
+    val currentBizDate by viewModel.currentBusinessDate.collectAsStateWithLifecycle()
+
     var isVerifying by remember { mutableStateOf(false) }
     var isExporting by remember { mutableStateOf(false) }
+    var isParsingBackup by remember { mutableStateOf(false) }
+    var isRestoring by remember { mutableStateOf(false) }
+    var pendingRestorePlan by remember { mutableStateOf<StoreBackupPlan?>(null) }
     var statusError by remember { mutableStateOf<String?>(null) }
+
+    val buildBackupJsonSuspend: suspend () -> String = {
+        val prefs = StoreBackupPreferences(
+            tableManagementEnabled = tableManagementEnabled,
+            quickPayNowEnabled = quickPayNowEnabled,
+            combosEnabled = combosEnabled,
+            dietaryBadgesEnabled = dietaryBadgesEnabled,
+            billAdjustmentMode = billAdjustMode.name
+        )
+        withContext(Dispatchers.Default) {
+            StoreBackupCodec.encode(
+                profile = snapshot.profile,
+                categories = snapshot.categories,
+                menuItems = snapshot.items,
+                tables = snapshot.tables,
+                combos = combos,
+                dietaryByItemId = dietaryByItemId,
+                orders = snapshot.orders,
+                preferences = prefs,
+                appVersionName = BuildConfig.VERSION_NAME,
+                appVersionCode = BuildConfig.VERSION_CODE,
+                exportedBusinessDate = currentBizDate
+            )
+        }
+    }
+
+    val saveBackupLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.CreateDocument("application/json")
+    ) { uri ->
+        if (uri == null) return@rememberLauncherForActivityResult
+        isExporting = true
+        statusError = null
+        scope.launch {
+            try {
+                val json = buildBackupJsonSuspend()
+                val writeRes = withContext(Dispatchers.IO) {
+                    ExportFileUtils.writeTextToUri(context, uri, json)
+                }
+                writeRes.onSuccess { onShowMessage(strings.backupSavedMsg) }
+                writeRes.onFailure { statusError = it.localizedMessage ?: "Failed to save backup file." }
+            } catch (e: Exception) {
+                statusError = e.localizedMessage ?: "Failed to create backup."
+            } finally {
+                isExporting = false
+            }
+        }
+    }
+
+    val openBackupLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.OpenDocument()
+    ) { uri ->
+        if (uri == null) return@rememberLauncherForActivityResult
+        isParsingBackup = true
+        statusError = null
+        scope.launch {
+            try {
+                val readRes = withContext(Dispatchers.IO) {
+                    ExportFileUtils.readTextFromUri(context, uri)
+                }
+                val rawJson = readRes.getOrElse { err ->
+                    statusError = err.localizedMessage ?: "Unable to read backup file."
+                    return@launch
+                }
+                val planRes = withContext(Dispatchers.Default) {
+                    StoreBackupCodec.decode(rawJson, fallbackBusinessDate = currentBizDate).map { payload ->
+                        StoreBackupCodec.planRestore(
+                            payload = payload,
+                            existingCategories = snapshot.categories,
+                            existingItems = snapshot.items,
+                            existingTables = snapshot.tables,
+                            existingCombos = combos,
+                            existingDietaryByItemId = dietaryByItemId,
+                            existingOrders = snapshot.orders
+                        )
+                    }
+                }
+                planRes.onSuccess { plan ->
+                    pendingRestorePlan = plan
+                }.onFailure { err ->
+                    statusError = err.localizedMessage ?: "Invalid backup file."
+                }
+            } finally {
+                isParsingBackup = false
+            }
+        }
+    }
+
+    val busy = isExporting || isParsingBackup || isRestoring
 
     Column(
         modifier = Modifier
@@ -701,7 +808,7 @@ internal fun BackupSettingsPane(
         }
 
         Button(
-            enabled = !isVerifying && !isCloudSyncing,
+            enabled = !isVerifying && !isCloudSyncing && !isRestoring,
             onClick = {
                 isVerifying = true
                 statusError = null
@@ -712,116 +819,266 @@ internal fun BackupSettingsPane(
                 }
             },
             colors = ButtonDefaults.buttonColors(containerColor = BananaLeaf),
+            contentPadding = PaddingValues(horizontal = 16.dp, vertical = 12.dp),
             modifier = Modifier
                 .fillMaxWidth()
-                .height(52.dp)
+                .heightIn(min = 50.dp)
                 .testTag("verify_cloud_backup_button")
         ) {
-            Icon(AppIcons.Sync, contentDescription = null)
+            Icon(AppIcons.Sync, contentDescription = null, modifier = Modifier.size(18.dp))
             Spacer(Modifier.width(8.dp))
-            Text(strings.verifySyncButton)
+            Text(
+                text = strings.verifySyncButton,
+                style = MaterialTheme.typography.labelLarge,
+                maxLines = 1,
+                softWrap = false,
+                overflow = TextOverflow.Ellipsis
+            )
         }
 
         OutlinedButton(
-            enabled = !isExporting,
+            enabled = !busy,
             onClick = {
-                if (isExporting) return@OutlinedButton
+                statusError = null
+                val suggestedName = StoreBackupCodec.buildBackupFileName(
+                    restaurantName = snapshot.profile?.restaurantName.orEmpty(),
+                    businessDate = currentBizDate
+                )
+                saveBackupLauncher.launch(suggestedName)
+            },
+            border = BorderStroke(1.dp, BananaLeaf.copy(alpha = 0.45f)),
+            contentPadding = PaddingValues(horizontal = 16.dp, vertical = 12.dp),
+            modifier = Modifier
+                .fillMaxWidth()
+                .heightIn(min = 50.dp)
+                .testTag("save_json_backup_button")
+        ) {
+            Icon(AppIcons.ArrowDownward, contentDescription = null, tint = BananaLeaf, modifier = Modifier.size(18.dp))
+            Spacer(Modifier.width(8.dp))
+            Text(
+                text = strings.saveBackupFileButton,
+                style = MaterialTheme.typography.labelLarge,
+                color = BananaLeaf,
+                maxLines = 1,
+                softWrap = false,
+                overflow = TextOverflow.Ellipsis
+            )
+        }
+
+        OutlinedButton(
+            enabled = !busy,
+            onClick = {
+                if (busy) return@OutlinedButton
                 isExporting = true
                 statusError = null
                 scope.launch {
                     try {
-                        val backupJson = withContext(Dispatchers.Default) {
-                            buildBackupJson(snapshot)
+                        val fileName = StoreBackupCodec.buildBackupFileName(
+                            restaurantName = snapshot.profile?.restaurantName.orEmpty(),
+                            businessDate = currentBizDate
+                        )
+                        val json = buildBackupJsonSuspend()
+                        val uri = withContext(Dispatchers.IO) {
+                            ExportFileUtils.writeExportFileToCache(context, fileName, json)
                         }
-                        val sendIntent = Intent(Intent.ACTION_SEND).apply {
-                            type = "application/json"
-                            putExtra(Intent.EXTRA_SUBJECT, "${snapshot.profile?.restaurantName ?: "KadaiOrder"} Backup")
-                            putExtra(Intent.EXTRA_TEXT, backupJson)
+                        ExportFileUtils.shareExportFile(
+                            context = context,
+                            uri = uri,
+                            mimeType = "application/json",
+                            subject = "${snapshot.profile?.restaurantName?.ifBlank { "KadaiOrder" } ?: "KadaiOrder"} Backup ($currentBizDate)",
+                            chooserTitle = strings.shareBackupFileButton
+                        ).onFailure {
+                            statusError = it.localizedMessage ?: "No app available to share backup file."
                         }
-                        runCatching {
-                            context.startActivity(Intent.createChooser(sendIntent, strings.settingsBackup))
-                        }.onFailure {
-                            statusError = it.localizedMessage
-                        }
+                    } catch (e: Exception) {
+                        statusError = e.localizedMessage ?: "Failed to export backup file."
                     } finally {
                         isExporting = false
                     }
                 }
             },
+            border = BorderStroke(1.dp, Steel),
+            contentPadding = PaddingValues(horizontal = 16.dp, vertical = 12.dp),
             modifier = Modifier
                 .fillMaxWidth()
-                .height(50.dp)
+                .heightIn(min = 50.dp)
                 .testTag("export_json_backup_button")
         ) {
-            Icon(Icons.Rounded.Share, contentDescription = null, tint = BananaLeaf)
+            Icon(Icons.Rounded.Share, contentDescription = null, tint = BananaLeaf, modifier = Modifier.size(18.dp))
             Spacer(Modifier.width(8.dp))
-            Text(strings.exportStoreBackup, color = BananaLeaf)
+            Text(
+                text = strings.shareBackupFileButton,
+                style = MaterialTheme.typography.labelLarge,
+                color = BananaLeaf,
+                maxLines = 1,
+                softWrap = false,
+                overflow = TextOverflow.Ellipsis
+            )
         }
+
+        HorizontalDivider(color = Steel, modifier = Modifier.padding(vertical = 2.dp))
+
+        OutlinedButton(
+            enabled = !busy,
+            onClick = {
+                statusError = null
+                openBackupLauncher.launch(arrayOf("application/json", "text/plain", "*/*"))
+            },
+            border = BorderStroke(1.dp, Steel),
+            contentPadding = PaddingValues(horizontal = 16.dp, vertical = 12.dp),
+            modifier = Modifier
+                .fillMaxWidth()
+                .heightIn(min = 50.dp)
+                .testTag("restore_json_backup_button")
+        ) {
+            Icon(AppIcons.ArrowUpward, contentDescription = null, tint = FilterCoffee, modifier = Modifier.size(18.dp))
+            Spacer(Modifier.width(8.dp))
+            Text(
+                text = when {
+                    isParsingBackup -> strings.readingBackupLabel
+                    isRestoring -> strings.restoringBackupLabel
+                    else -> strings.restoreBackupButton
+                },
+                style = MaterialTheme.typography.labelLarge,
+                color = FilterCoffee,
+                maxLines = 1,
+                softWrap = false,
+                overflow = TextOverflow.Ellipsis
+            )
+        }
+    }
+
+    pendingRestorePlan?.let { plan ->
+        val p = plan.preview
+        AlertDialog(
+            onDismissRequest = { if (!isRestoring) pendingRestorePlan = null },
+            containerColor = SurfaceWhite,
+            title = {
+                Text(
+                    text = strings.restorePreviewTitle,
+                    style = MaterialTheme.typography.titleLarge,
+                    fontWeight = FontWeight.Bold,
+                    color = FilterCoffee
+                )
+            },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    if (p.restaurantName.isNotBlank() || p.exportedBusinessDate.isNotBlank()) {
+                        val shop = p.restaurantName.ifBlank { "KadaiOrder" }
+                        val date = if (p.exportedBusinessDate.isNotBlank()) {
+                            BusinessDayUtils.formatDisplayDate(p.exportedBusinessDate)
+                        } else {
+                            "v${p.schemaVersion}"
+                        }
+                        Text(
+                            text = strings.restorePreviewMeta.format(shop, date),
+                            style = MaterialTheme.typography.bodySmall,
+                            fontWeight = FontWeight.SemiBold,
+                            color = BananaLeaf
+                        )
+                    }
+                    RestoreCountRow("Categories", p.categoriesToAdd, p.categoriesSkipped, strings)
+                    RestoreCountRow("Items", p.itemsToAdd, p.itemsSkipped, strings)
+                    RestoreCountRow("Tables", p.tablesToAdd, p.tablesSkipped, strings)
+                    if (p.combosToAdd > 0 || p.combosSkipped > 0) {
+                        RestoreCountRow("Combos", p.combosToAdd, p.combosSkipped, strings)
+                    }
+                    if (p.dietaryTagsToAdd > 0) {
+                        RestoreCountRow("Dietary tags", p.dietaryTagsToAdd, 0, strings)
+                    }
+                    RestoreCountRow("Orders", p.ordersToAdd, p.ordersSkipped, strings)
+
+                    if (p.skippedInvalidRecords > 0) {
+                        Text(
+                            text = strings.restorePreviewInvalidSkipped.format(p.skippedInvalidRecords),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = Chilli
+                        )
+                    }
+                    HorizontalDivider(color = Steel)
+                    Text(
+                        text = if (p.totalNewRecords == 0) {
+                            strings.restorePreviewNothingNew
+                        } else {
+                            strings.restorePreviewSafeNote
+                        },
+                        style = MaterialTheme.typography.bodySmall,
+                        color = FilterCoffeeMuted
+                    )
+                }
+            },
+            dismissButton = {
+                TextButton(
+                    enabled = !isRestoring,
+                    onClick = { pendingRestorePlan = null }
+                ) {
+                    Text(
+                        text = strings.cancel,
+                        maxLines = 1,
+                        softWrap = false,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+            },
+            confirmButton = {
+                Button(
+                    enabled = p.totalNewRecords > 0 && !isRestoring,
+                    colors = ButtonDefaults.buttonColors(containerColor = BananaLeaf),
+                    contentPadding = PaddingValues(horizontal = 18.dp, vertical = 10.dp),
+                    modifier = Modifier.testTag("confirm_restore_backup_button"),
+                    onClick = {
+                        isRestoring = true
+                        statusError = null
+                        viewModel.restoreFromBackup(plan) { res ->
+                            isRestoring = false
+                            pendingRestorePlan = null
+                            res.onSuccess { restored ->
+                                onShowMessage(strings.restoreSuccessMsg.format(restored.totalRestored))
+                            }.onFailure { err ->
+                                statusError = err.localizedMessage ?: "Failed to restore backup."
+                            }
+                        }
+                    }
+                ) {
+                    Text(
+                        text = if (isRestoring) strings.restoringBackupLabel else strings.restoreConfirmButton,
+                        maxLines = 1,
+                        softWrap = false,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+            }
+        )
     }
 }
 
-private fun buildBackupJson(snapshot: RestaurantSnapshot): String {
-    val root = JSONObject()
-    snapshot.profile?.let { p ->
-        root.put(
-            "profile",
-            JSONObject()
-                .put("ownerName", p.ownerName)
-                .put("restaurantName", p.restaurantName)
-                .put("mobileNumber", p.mobileNumber)
-                .put("upiId", p.upiId)
-                .put("language", p.language)
-                .put("businessDayEndMinutes", p.businessDayEndMinutes)
+@Composable
+private fun RestoreCountRow(
+    label: String,
+    toAdd: Int,
+    skipped: Int,
+    strings: UiStrings
+) {
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Text(
+            text = label,
+            style = MaterialTheme.typography.bodyMedium,
+            color = FilterCoffee,
+            modifier = Modifier.padding(end = 8.dp)
+        )
+        Text(
+            text = if (skipped > 0) {
+                strings.restorePreviewRowNewAndSkip.format(toAdd, skipped)
+            } else {
+                strings.restorePreviewRowNewOnly.format(toAdd)
+            },
+            style = MaterialTheme.typography.labelMedium,
+            fontWeight = if (toAdd > 0) FontWeight.SemiBold else FontWeight.Normal,
+            color = if (toAdd > 0) BananaLeaf else FilterCoffeeMuted
         )
     }
-    root.put(
-        "categories",
-        JSONArray().apply {
-            snapshot.categories.forEach { c ->
-                put(JSONObject().put("id", c.id).put("name", c.name).put("sortOrder", c.sortOrder))
-            }
-        }
-    )
-    root.put(
-        "menuItems",
-        JSONArray().apply {
-            snapshot.items.forEach { i ->
-                put(
-                    JSONObject()
-                        .put("id", i.id)
-                        .put("name", i.name)
-                        .put("categoryId", i.categoryId)
-                        .put("pricePaise", i.pricePaise)
-                        .put("active", i.active)
-                )
-            }
-        }
-    )
-    root.put(
-        "tables",
-        JSONArray().apply {
-            snapshot.tables.forEach { t ->
-                put(JSONObject().put("id", t.id).put("name", t.name).put("totalSeats", t.totalSeats))
-            }
-        }
-    )
-    root.put(
-        "orders",
-        JSONArray().apply {
-            snapshot.orders.forEach { o ->
-                put(
-                    JSONObject()
-                        .put("id", o.id)
-                        .put("orderType", o.orderType)
-                        .put("status", o.status)
-                        .put("tableName", o.tableName)
-                        .put("takeawayCode", o.takeawayCode)
-                        .put("businessDate", o.businessDate)
-                        .put("paymentMethod", o.paymentMethod)
-                        .put("totalPaise", o.totalPaise)
-                )
-            }
-        }
-    )
-    return root.toString(2)
 }

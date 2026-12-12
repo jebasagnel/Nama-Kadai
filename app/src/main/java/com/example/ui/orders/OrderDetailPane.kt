@@ -168,11 +168,10 @@ fun OrderDetailPane(
                         Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = strings.back)
                     }
                     Text(
-                        text = if (isTakeaway) {
-                            order.takeawayCode.ifBlank { strings.takeawayLabel }
-                        } else {
-                            order.tableName.ifBlank { strings.dineInLabel }
-                        },
+                        text = order.displayOrderTitle(
+                            dineInFallback = strings.dineInLabel,
+                            takeawayFallback = strings.takeawayLabel
+                        ),
                         style = MaterialTheme.typography.titleLarge,
                         fontWeight = FontWeight.Bold
                     )
@@ -235,12 +234,11 @@ fun OrderDetailPane(
                         horizontalArrangement = Arrangement.SpaceBetween,
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        val headerTitle = if (isTakeaway) {
-                            order.takeawayCode.ifBlank { strings.takeawayLabel }
-                        } else {
-                            val base = order.tableName.ifBlank { strings.dineInLabel }
-                            if (tableOrderNum != null) "$base · ${strings.orderLabel.format(tableOrderNum)}" else base
-                        }
+                        val headerTitle = order.displayOrderTitle(
+                            dineInFallback = strings.dineInLabel,
+                            takeawayFallback = strings.takeawayLabel,
+                            tableOrderLabel = tableOrderNum?.let { strings.orderLabel.format(it) }
+                        )
                         Text(
                             text = headerTitle,
                             style = MaterialTheme.typography.titleLarge,
