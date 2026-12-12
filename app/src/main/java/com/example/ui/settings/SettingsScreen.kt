@@ -22,7 +22,6 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
-import androidx.compose.material.icons.rounded.Info
 import androidx.compose.material.icons.rounded.Person
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -76,6 +75,9 @@ enum class SettingsSection {
     ACCOUNT,
     SECURITY,
     MENU,
+    MENU_ITEMS_CATEGORIES,
+    MENU_PREFERENCES_DATA,
+    MENU_MANAGE_COMBOS,
     TABLES,
     PAYMENTS,
     LANGUAGE,
@@ -83,6 +85,14 @@ enum class SettingsSection {
     BACKUP,
     ABOUT,
     DELETE_ACCOUNT
+}
+
+internal fun parentSectionOf(section: SettingsSection): SettingsSection = when (section) {
+    SettingsSection.DELETE_ACCOUNT -> SettingsSection.ACCOUNT
+    SettingsSection.MENU_ITEMS_CATEGORIES,
+    SettingsSection.MENU_PREFERENCES_DATA -> SettingsSection.MENU
+    SettingsSection.MENU_MANAGE_COMBOS -> SettingsSection.MENU_PREFERENCES_DATA
+    else -> SettingsSection.LIST
 }
 
 private data class SettingsRowModel(
@@ -164,8 +174,17 @@ fun SettingsScreen(
         return
     }
 
+    val combosEnabled by viewModel.combosEnabled.collectAsStateWithLifecycle()
+    LaunchedEffect(combosEnabled, section) {
+        if (!combosEnabled && section == SettingsSection.MENU_MANAGE_COMBOS) {
+            section = SettingsSection.MENU_PREFERENCES_DATA
+        }
+    }
+
     if (section != SettingsSection.LIST) {
-        BackHandler { section = SettingsSection.LIST }
+        BackHandler {
+            section = parentSectionOf(section)
+        }
     }
 
     Surface(
@@ -183,7 +202,7 @@ fun SettingsScreen(
                     .widthIn(max = 680.dp)
                     .fillMaxSize()
             ) {
-                if (section != SettingsSection.LIST) {
+                if (section != SettingsSection.LIST && section != SettingsSection.MENU_MANAGE_COMBOS) {
                     Surface(color = SurfaceWhite, border = BorderStroke(1.dp, Steel)) {
                         Row(
                             modifier = Modifier
@@ -191,7 +210,10 @@ fun SettingsScreen(
                                 .padding(horizontal = 8.dp, vertical = 6.dp),
                             verticalAlignment = Alignment.CenterVertically
                         ) {
-                            IconButton(onClick = { section = SettingsSection.LIST }) {
+                            IconButton(
+                                onClick = { section = parentSectionOf(section) },
+                                modifier = Modifier.testTag("settings_subpage_back_button")
+                            ) {
                                 Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = strings.back)
                             }
                             Text(
@@ -218,25 +240,62 @@ fun SettingsScreen(
                         )
                     }
                     SettingsSection.ACCOUNT -> {
-                        AccountSettingsPane(snapshot, strings, viewModel, onLogOut, onShowMessage)
+                        ProfileSecurityAndAppHubPane(
+                            snapshot = snapshot,
+                            strings = strings,
+                            viewModel = viewModel,
+                            onLogOut = onLogOut,
+                            onShowMessage = onShowMessage,
+                            onOpenDeleteAccount = { section = SettingsSection.DELETE_ACCOUNT }
+                        )
                     }
                     SettingsSection.SECURITY -> {
                         SecuritySettingsPane(snapshot, strings, viewModel, onShowMessage)
                     }
                     SettingsSection.MENU -> {
-                        MenuSettingsPane(snapshot, strings, viewModel, onShowMessage)
+                        MenuCatalogHubPane(
+                            snapshot = snapshot,
+                            strings = strings,
+                            onOpenItemsAndCategories = { section = SettingsSection.MENU_ITEMS_CATEGORIES },
+                            onOpenPreferencesAndData = { section = SettingsSection.MENU_PREFERENCES_DATA }
+                        )
+                    }
+                    SettingsSection.MENU_ITEMS_CATEGORIES -> {
+                        ItemsAndCategoriesPane(snapshot, strings, viewModel, onShowMessage)
+                    }
+                    SettingsSection.MENU_PREFERENCES_DATA -> {
+                        CatalogPreferencesDataPane(
+                            snapshot = snapshot,
+                            strings = strings,
+                            viewModel = viewModel,
+                            onOpenManageCombos = { section = SettingsSection.MENU_MANAGE_COMBOS },
+                            onShowMessage = onShowMessage
+                        )
+                    }
+                    SettingsSection.MENU_MANAGE_COMBOS -> {
+                        val combos by viewModel.combos.collectAsStateWithLifecycle()
+                        ManageCombosPane(
+                            combos = combos,
+                            categories = snapshot.categories,
+                            allItems = snapshot.items,
+                            strings = strings,
+                            onBack = { section = SettingsSection.MENU_PREFERENCES_DATA },
+                            onSaveCombo = { comboId, name, pricePaise, active, photoBase64, includedItems, onDone ->
+                                viewModel.saveCombo(comboId, name, pricePaise, active, photoBase64, includedItems, onDone)
+                            },
+                            onToggleActive = { comboId, active -> viewModel.toggleComboActive(comboId, active) },
+                            onDeleteCombo = { comboId, onDone -> viewModel.deleteCombo(comboId, onDone) }
+                        )
                     }
                     SettingsSection.TABLES -> {
                         TablesSettingsPane(snapshot, strings, viewModel)
                     }
-                    SettingsSection.PAYMENTS -> {
-                        PaymentsSettingsPane(snapshot, strings, viewModel, onShowMessage)
+                    SettingsSection.PAYMENTS,
+                    SettingsSection.BUSINESS_DAY -> {
+                        BillingAndBusinessDaySettingsPane(snapshot, strings, viewModel, onShowMessage)
                     }
                     SettingsSection.LANGUAGE -> {
                         LanguageSettingsPane(snapshot, strings, viewModel)
-                    }
-                    SettingsSection.BUSINESS_DAY -> {
-                        BusinessDaySettingsPane(snapshot, strings, viewModel, onShowMessage)
                     }
                     SettingsSection.BACKUP -> {
                         val isOnline by viewModel.isOnline.collectAsStateWithLifecycle()
@@ -256,14 +315,17 @@ fun SettingsScreen(
 
 private fun sectionTitle(section: SettingsSection, strings: UiStrings): String = when (section) {
     SettingsSection.LIST -> strings.navSettings
-    SettingsSection.ACCOUNT -> strings.settingsAccount
+    SettingsSection.ACCOUNT -> strings.settingsAccountSecurityAppTitle
     SettingsSection.SECURITY -> strings.settingsSecurity
-    SettingsSection.MENU -> strings.settingsMenu
-    SettingsSection.TABLES -> strings.settingsTables
-    SettingsSection.PAYMENTS -> strings.settingsPayments
+    SettingsSection.MENU -> strings.settingsMenuCatalogTitle
+    SettingsSection.MENU_ITEMS_CATEGORIES -> strings.menuHubItemsCategoriesTitle
+    SettingsSection.MENU_PREFERENCES_DATA -> strings.menuHubPrefsDataTitle
+    SettingsSection.MENU_MANAGE_COMBOS -> strings.manageCombosTitle
+    SettingsSection.TABLES -> strings.settingsTablesOrderFlowTitle
+    SettingsSection.PAYMENTS,
+    SettingsSection.BUSINESS_DAY -> strings.settingsBillingBizDayTitle
     SettingsSection.LANGUAGE -> strings.settingsLanguage
-    SettingsSection.BUSINESS_DAY -> strings.settingsBusinessDay
-    SettingsSection.BACKUP -> strings.settingsBackup
+    SettingsSection.BACKUP -> strings.settingsDataBackupSyncTitle
     SettingsSection.ABOUT -> strings.settingsAbout
     SettingsSection.DELETE_ACCOUNT -> strings.settingsDeleteAccount
 }
@@ -318,7 +380,7 @@ private fun SettingsMenuList(
         listOf(
             SettingsRowModel(
                 section = SettingsSection.MENU,
-                title = strings.settingsMenu,
+                title = strings.settingsMenuCatalogTitle,
                 subtitle = "$activeItemsCount ${strings.itemsTab} · $categoriesCount ${strings.categoriesTab}",
                 icon = AppIcons.RestaurantMenu,
                 iconBg = BananaLeafSoft,
@@ -327,11 +389,11 @@ private fun SettingsMenuList(
             ),
             SettingsRowModel(
                 section = SettingsSection.TABLES,
-                title = strings.settingsTables,
+                title = strings.settingsTablesOrderFlowTitle,
                 subtitle = when {
                     tableManagementEnabled -> "$tablesCount ${strings.tablesCountLabel} · $totalSeats ${strings.seatsLabel}"
-                    quickPayNowEnabled -> "${strings.quickModePayNowPill} · $tablesCount ${strings.tablesCountLabel}"
-                    else -> "${strings.quickModePayLaterPill} · $tablesCount ${strings.tablesCountLabel}"
+                    quickPayNowEnabled -> strings.quickModePayNowPill
+                    else -> strings.quickModePayLaterPill
                 },
                 icon = AppIcons.TableRestaurant,
                 iconBg = TurmericSoft,
@@ -340,52 +402,16 @@ private fun SettingsMenuList(
             ),
             SettingsRowModel(
                 section = SettingsSection.PAYMENTS,
-                title = strings.settingsPayments,
-                subtitle = if (upiConfigured) strings.upiConfiguredStatus else strings.upiNotConfiguredStatus,
+                title = strings.settingsBillingBizDayTitle,
+                subtitle = "${if (upiConfigured) strings.upiConfiguredStatus else strings.upiNotConfiguredStatus} · ${strings.businessDayEndsAt}: $endTimeLabel",
                 icon = AppIcons.QrCode2,
                 iconBg = BananaLeafSoft,
                 iconTint = BananaLeaf,
                 isStoreGroup = true
             ),
             SettingsRowModel(
-                section = SettingsSection.BUSINESS_DAY,
-                title = strings.settingsBusinessDay,
-                subtitle = "${strings.businessDayEndsAt}: $endTimeLabel",
-                icon = AppIcons.Schedule,
-                iconBg = TurmericSoft,
-                iconTint = FilterCoffee,
-                isStoreGroup = true
-            ),
-            SettingsRowModel(
-                section = SettingsSection.ACCOUNT,
-                title = strings.settingsAccount,
-                subtitle = profile?.restaurantName?.ifBlank { profile.ownerName }.orEmpty(),
-                icon = Icons.Rounded.Person,
-                iconBg = BananaLeafSoft,
-                iconTint = BananaLeaf,
-                isStoreGroup = false
-            ),
-            SettingsRowModel(
-                section = SettingsSection.SECURITY,
-                title = strings.settingsSecurity,
-                subtitle = if (profile?.biometricEnabled != false) strings.useFingerprintLabel else strings.enterPasscodeLabel,
-                icon = AppIcons.Security,
-                iconBg = BananaLeafSoft,
-                iconTint = BananaLeaf,
-                isStoreGroup = false
-            ),
-            SettingsRowModel(
-                section = SettingsSection.LANGUAGE,
-                title = strings.settingsLanguage,
-                subtitle = languageLabel,
-                icon = AppIcons.Language,
-                iconBg = TurmericSoft,
-                iconTint = FilterCoffee,
-                isStoreGroup = false
-            ),
-            SettingsRowModel(
                 section = SettingsSection.BACKUP,
-                title = strings.settingsBackup,
+                title = strings.settingsDataBackupSyncTitle,
                 subtitle = if (hasPendingWrites) strings.pendingSyncStatusLabel else strings.syncedStatusLabel,
                 icon = AppIcons.CloudDone,
                 iconBg = BananaLeafSoft,
@@ -393,23 +419,13 @@ private fun SettingsMenuList(
                 isStoreGroup = false
             ),
             SettingsRowModel(
-                section = SettingsSection.ABOUT,
-                title = strings.settingsAbout,
-                subtitle = strings.privacyPolicyLabel,
-                icon = Icons.Rounded.Info,
+                section = SettingsSection.ACCOUNT,
+                title = strings.settingsAccountSecurityAppTitle,
+                subtitle = "${profile?.restaurantName?.ifBlank { profile.ownerName }.orEmpty()} · $languageLabel",
+                icon = Icons.Rounded.Person,
                 iconBg = TurmericSoft,
                 iconTint = FilterCoffee,
                 isStoreGroup = false
-            ),
-            SettingsRowModel(
-                section = SettingsSection.DELETE_ACCOUNT,
-                title = strings.settingsDeleteAccount,
-                subtitle = "",
-                icon = AppIcons.DeleteForever,
-                iconBg = ChilliSoft,
-                iconTint = Chilli,
-                isStoreGroup = false,
-                isDanger = true
             )
         )
     }

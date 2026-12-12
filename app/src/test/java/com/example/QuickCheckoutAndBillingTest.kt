@@ -9,6 +9,11 @@ import com.example.data.model.RestaurantProfile
 import com.example.data.preferences.TableManagementPrefs
 import com.example.ui.QuickCheckoutDraft
 import com.example.ui.RestaurantSnapshot
+import com.example.ui.orders.NewOrderBackAction
+import com.example.ui.orders.initialNewOrderStep
+import com.example.ui.orders.initialNewOrderType
+import com.example.ui.orders.nextStepAfterOrderTypeSelection
+import com.example.ui.orders.resolveNewOrderBackAction
 import com.example.util.BusinessDayUtils
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -174,6 +179,107 @@ class QuickCheckoutAndBillingTest {
         initial.remove("item_chai")
         assertTrue(initial.isEmpty())
         assertEquals(0L, initial.values.sumOf { it.lineTotalPaise })
+    }
+
+    @Test
+    fun `QUICK-FLOW table OFF with quick pay-now ON skips order type and table screens directly to items`() {
+        assertEquals(3, initialNewOrderStep(tableManagementEnabled = false, quickPayNowEnabled = true))
+        assertEquals(OrderType.TAKEAWAY, initialNewOrderType(tableManagementEnabled = false, quickPayNowEnabled = true))
+        assertEquals(
+            NewOrderBackAction.EXIT,
+            resolveNewOrderBackAction(step = 3, tableManagementEnabled = false, quickPayNowEnabled = true, hasCartItems = false)
+        )
+        assertEquals(
+            NewOrderBackAction.SHOW_DISCARD_DIALOG,
+            resolveNewOrderBackAction(step = 3, tableManagementEnabled = false, quickPayNowEnabled = true, hasCartItems = true)
+        )
+        assertEquals(
+            NewOrderBackAction.GO_TO_STEP_3,
+            resolveNewOrderBackAction(step = 4, tableManagementEnabled = false, quickPayNowEnabled = true, hasCartItems = true)
+        )
+    }
+
+    @Test
+    fun `QUICK-FLOW table OFF with quick pay-now OFF shows order type first and skips table picker`() {
+        assertEquals(1, initialNewOrderStep(tableManagementEnabled = false, quickPayNowEnabled = false))
+        assertNull(initialNewOrderType(tableManagementEnabled = false, quickPayNowEnabled = false))
+        // Both Dine-In and Takeaway advance straight to Step 3 (Item Selection), skipping Step 2 (Table Picker)
+        assertEquals(3, nextStepAfterOrderTypeSelection(tableManagementEnabled = false))
+        // Back stack traverses 4 -> 3 -> 1 -> EXIT (confirming discard on step 3 when cart is non-empty)
+        assertEquals(
+            NewOrderBackAction.GO_TO_STEP_3,
+            resolveNewOrderBackAction(step = 4, tableManagementEnabled = false, quickPayNowEnabled = false, hasCartItems = true)
+        )
+        assertEquals(
+            NewOrderBackAction.SHOW_DISCARD_DIALOG,
+            resolveNewOrderBackAction(step = 3, tableManagementEnabled = false, quickPayNowEnabled = false, hasCartItems = true)
+        )
+        assertEquals(
+            NewOrderBackAction.GO_TO_STEP_1,
+            resolveNewOrderBackAction(step = 3, tableManagementEnabled = false, quickPayNowEnabled = false, hasCartItems = false)
+        )
+        assertEquals(
+            NewOrderBackAction.EXIT,
+            resolveNewOrderBackAction(step = 1, tableManagementEnabled = false, quickPayNowEnabled = false, hasCartItems = false)
+        )
+    }
+
+    @Test
+    fun `QUICK-FLOW table ON preserves standard order type to table picker to items flow`() {
+        assertEquals(1, initialNewOrderStep(tableManagementEnabled = true, quickPayNowEnabled = true))
+        assertEquals(1, initialNewOrderStep(tableManagementEnabled = true, quickPayNowEnabled = false))
+        assertNull(initialNewOrderType(tableManagementEnabled = true, quickPayNowEnabled = true))
+        assertEquals(2, nextStepAfterOrderTypeSelection(tableManagementEnabled = true))
+        assertEquals(
+            NewOrderBackAction.GO_TO_STEP_3,
+            resolveNewOrderBackAction(step = 4, tableManagementEnabled = true, quickPayNowEnabled = false, hasCartItems = true)
+        )
+        assertEquals(
+            NewOrderBackAction.SHOW_DISCARD_DIALOG,
+            resolveNewOrderBackAction(step = 3, tableManagementEnabled = true, quickPayNowEnabled = false, hasCartItems = true)
+        )
+        assertEquals(
+            NewOrderBackAction.GO_TO_STEP_2,
+            resolveNewOrderBackAction(step = 3, tableManagementEnabled = true, quickPayNowEnabled = false, hasCartItems = false)
+        )
+        assertEquals(
+            NewOrderBackAction.GO_TO_STEP_1,
+            resolveNewOrderBackAction(step = 2, tableManagementEnabled = true, quickPayNowEnabled = false, hasCartItems = false)
+        )
+        assertEquals(
+            NewOrderBackAction.EXIT,
+            resolveNewOrderBackAction(step = 1, tableManagementEnabled = true, quickPayNowEnabled = false, hasCartItems = false)
+        )
+    }
+
+    @Test
+    fun `QUICK-FLOW tableless dine-in order has no table allocations and lists cleanly in active orders`() {
+        val tablelessDineIn = RestaurantOrder(
+            id = "ord_dinein_notable",
+            requestId = "ord_dinein_notable",
+            orderType = OrderType.DINE_IN.name,
+            status = OrderStatus.ORDERED.name,
+            tableId = "",
+            tableName = "",
+            peopleCount = 0L,
+            customerName = "Arun",
+            businessDate = "2026-12-11",
+            lines = listOf(OrderLine("i1", "Dosa", "c1", "Tiffin", 6000L, 2L)),
+            totalPaise = 12000L
+        )
+        assertTrue(tablelessDineIn.effectiveAllocations().isEmpty())
+        assertEquals(OrderType.DINE_IN, tablelessDineIn.typeEnum)
+        assertEquals(OrderStatus.ORDERED, tablelessDineIn.statusEnum)
+
+        val snapshot = RestaurantSnapshot(
+            profile = null,
+            categories = emptyList(),
+            items = emptyList(),
+            tables = emptyList(),
+            orders = listOf(tablelessDineIn)
+        )
+        assertEquals(1, snapshot.activeOrders.size)
+        assertEquals("ord_dinein_notable", snapshot.activeOrders.first().id)
     }
 
     private class FakeTableManagementPrefs : TableManagementPrefs {

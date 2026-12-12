@@ -83,6 +83,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import androidx.lifecycle.Lifecycle
@@ -129,6 +130,59 @@ import com.example.util.TrackGridScrollJankState
 import com.example.util.TrackScreenJankState
 import com.example.util.TrackScrollJankState
 
+internal enum class NewOrderBackAction {
+    GO_TO_STEP_1,
+    GO_TO_STEP_2,
+    GO_TO_STEP_3,
+    SHOW_DISCARD_DIALOG,
+    EXIT
+}
+
+internal fun initialNewOrderStep(
+    tableManagementEnabled: Boolean,
+    quickPayNowEnabled: Boolean
+): Int = if (!tableManagementEnabled && quickPayNowEnabled) 3 else 1
+
+internal fun initialNewOrderType(
+    tableManagementEnabled: Boolean,
+    quickPayNowEnabled: Boolean
+): OrderType? = if (!tableManagementEnabled && quickPayNowEnabled) OrderType.TAKEAWAY else null
+
+internal fun nextStepAfterOrderTypeSelection(
+    tableManagementEnabled: Boolean
+): Int = if (tableManagementEnabled) 2 else 3
+
+internal fun resolveNewOrderBackAction(
+    step: Int,
+    tableManagementEnabled: Boolean,
+    quickPayNowEnabled: Boolean,
+    hasCartItems: Boolean
+): NewOrderBackAction {
+    return if (!tableManagementEnabled) {
+        if (quickPayNowEnabled) {
+            when {
+                step == 4 -> NewOrderBackAction.GO_TO_STEP_3
+                hasCartItems -> NewOrderBackAction.SHOW_DISCARD_DIALOG
+                else -> NewOrderBackAction.EXIT
+            }
+        } else {
+            when (step) {
+                4 -> NewOrderBackAction.GO_TO_STEP_3
+                3 -> if (hasCartItems) NewOrderBackAction.SHOW_DISCARD_DIALOG else NewOrderBackAction.GO_TO_STEP_1
+                2 -> NewOrderBackAction.GO_TO_STEP_1
+                else -> NewOrderBackAction.EXIT
+            }
+        }
+    } else {
+        when (step) {
+            4 -> NewOrderBackAction.GO_TO_STEP_3
+            3 -> if (hasCartItems) NewOrderBackAction.SHOW_DISCARD_DIALOG else NewOrderBackAction.GO_TO_STEP_2
+            2 -> NewOrderBackAction.GO_TO_STEP_1
+            else -> NewOrderBackAction.EXIT
+        }
+    }
+}
+
 @OptIn(
     ExperimentalMaterial3Api::class,
     ExperimentalFoundationApi::class,
@@ -149,6 +203,7 @@ fun NewOrderScreen(
 ) {
     val scope = rememberCoroutineScope()
     val combosEnabled by viewModel.combosEnabled.collectAsStateWithLifecycle()
+    val dietaryBadgesEnabled by viewModel.dietaryBadgesEnabled.collectAsStateWithLifecycle()
     val allCombos by viewModel.combos.collectAsStateWithLifecycle()
     val currentBizDate by viewModel.currentBusinessDate.collectAsStateWithLifecycle()
     val activeItems = remember(snapshot.items) { snapshot.items.filter { it.active && !it.archived } }
@@ -161,18 +216,18 @@ fun NewOrderScreen(
     val categoryNameById = remember(visibleCategories) {
         visibleCategories.associate { it.id to it.name }
     }
-    val hasValidMenu = remember(visibleCategories, activeItems, combosEnabled, activeCombos) {
-        (visibleCategories.isNotEmpty() && activeItems.isNotEmpty()) || (combosEnabled && activeCombos.isNotEmpty())
+    val hasValidMenu = remember(activeItems, combosEnabled, activeCombos) {
+        activeItems.isNotEmpty() || (combosEnabled && activeCombos.isNotEmpty())
     }
     val chairStatesByTable = remember(snapshot.tables, snapshot.orders) {
         snapshot.tables.associate { it.id to snapshot.deriveChairStatesForTable(it) }
     }
 
-    var step by remember(tableManagementEnabled) {
-        mutableIntStateOf(if (tableManagementEnabled) 1 else 3)
+    var step by remember {
+        mutableIntStateOf(initialNewOrderStep(tableManagementEnabled, quickPayNowEnabled))
     }
-    var orderType by remember(tableManagementEnabled) {
-        mutableStateOf<OrderType?>(if (tableManagementEnabled) null else OrderType.TAKEAWAY)
+    var orderType by remember {
+        mutableStateOf(initialNewOrderType(tableManagementEnabled, quickPayNowEnabled))
     }
     var selectedTable by remember { mutableStateOf<DiningTable?>(null) }
     var selectedChairIndices by remember { mutableStateOf(emptySet<Int>()) }
@@ -248,30 +303,33 @@ fun NewOrderScreen(
             showLinkSeatsSheet = false
             tappedLinkedChair = null
             linkedSeats = emptyList()
-            orderType = OrderType.TAKEAWAY
-            if (step < 3 || (step == 4 && quickPayNowEnabled)) {
-                step = 3
+            selectedTable = null
+            if (quickPayNowEnabled) {
+                orderType = OrderType.TAKEAWAY
+                if (step < 3 || step == 4) {
+                    step = 3
+                }
+            } else {
+                when {
+                    step == 2 -> step = if (orderType != null) 3 else 1
+                    step >= 3 && orderType == null -> step = 1
+                }
             }
-        } else if (step == 3 && orderType == null) {
-            step = 1
+        } else {
+            when {
+                step >= 2 && orderType == null -> step = 1
+                step >= 3 && orderType == OrderType.DINE_IN && selectedTable == null -> step = 2
+            }
         }
     }
 
     val handleBack: () -> Unit = {
-        if (!tableManagementEnabled) {
-            when {
-                step == 4 -> step = 3
-                hasCartItems -> showDiscardDialog = true
-                else -> onExit()
-            }
-        } else if (step > 1) {
-            if (step == 3 && hasCartItems) {
-                showDiscardDialog = true
-            } else {
-                step -= 1
-            }
-        } else {
-            onExit()
+        when (resolveNewOrderBackAction(step, tableManagementEnabled, quickPayNowEnabled, hasCartItems)) {
+            NewOrderBackAction.GO_TO_STEP_1 -> step = 1
+            NewOrderBackAction.GO_TO_STEP_2 -> step = 2
+            NewOrderBackAction.GO_TO_STEP_3 -> step = 3
+            NewOrderBackAction.SHOW_DISCARD_DIALOG -> showDiscardDialog = true
+            NewOrderBackAction.EXIT -> onExit()
         }
     }
 
@@ -406,12 +464,12 @@ fun NewOrderScreen(
                                 OrderTypeCard(
                                     icon = AppIcons.Restaurant,
                                     title = strings.dineInLabel,
-                                    subtitle = strings.dineInSub,
+                                    subtitle = if (tableManagementEnabled) strings.dineInSub else strings.eatThenPayReviewSub,
                                     tint = BananaLeaf,
                                     bg = BananaLeafSoft,
                                     onClick = {
                                         orderType = OrderType.DINE_IN
-                                        step = 2
+                                        step = nextStepAfterOrderTypeSelection(tableManagementEnabled)
                                     },
                                     testTag = "order_type_dine_in"
                                 )
@@ -423,7 +481,7 @@ fun NewOrderScreen(
                                     bg = TurmericSoft,
                                     onClick = {
                                         orderType = OrderType.TAKEAWAY
-                                        step = 2
+                                        step = nextStepAfterOrderTypeSelection(tableManagementEnabled)
                                     },
                                     testTag = "order_type_takeaway"
                                 )
@@ -957,6 +1015,7 @@ fun NewOrderScreen(
                                             categoryName = categoryNameById[item.categoryId].orEmpty(),
                                             quantity = qty,
                                             addLabel = strings.addButtonLabel,
+                                            showDietaryMark = dietaryBadgesEnabled,
                                             onAdd = {
                                                 cartQuantities[item.id] = (qty + 1).coerceAtMost(99)
                                             },
@@ -1050,7 +1109,7 @@ fun NewOrderScreen(
                                         Button(
                                             onClick = {
                                                 if (tableManagementEnabled || !quickPayNowEnabled) {
-                                                    if (!tableManagementEnabled) {
+                                                    if (orderType == null) {
                                                         orderType = OrderType.TAKEAWAY
                                                     }
                                                     step = 4
@@ -1102,9 +1161,11 @@ fun NewOrderScreen(
                         val comboPhotoById = remember(allCombos) {
                             allCombos.associate { it.id to it.photoBase64 }
                         }
-                        val isDineInReview = tableManagementEnabled && orderType == OrderType.DINE_IN
+                        val isDineInReview = orderType == OrderType.DINE_IN
+                        val hasAssignedTable = tableManagementEnabled && isDineInReview
                         val orderContextTitle = remember(
                             isDineInReview,
+                            hasAssignedTable,
                             selectedTable?.name,
                             snapshot.orders,
                             currentBizDate,
@@ -1112,13 +1173,18 @@ fun NewOrderScreen(
                             strings
                         ) {
                             if (isDineInReview) {
-                                selectedTable?.name?.ifBlank { strings.dineInLabel } ?: strings.dineInLabel
+                                if (hasAssignedTable) {
+                                    selectedTable?.name?.ifBlank { strings.dineInLabel } ?: strings.dineInLabel
+                                } else {
+                                    strings.dineInLabel
+                                }
                             } else {
                                 snapshot.formatTakeawayPreview(currentBizDate, customerName)
                             }
                         }
                         val orderContextSub = remember(
                             isDineInReview,
+                            hasAssignedTable,
                             tableManagementEnabled,
                             totalGuestsWithLinked,
                             customerName,
@@ -1129,7 +1195,7 @@ fun NewOrderScreen(
                                 if (!tableManagementEnabled) {
                                     add(strings.eatThenPayReviewSub)
                                 }
-                                if (isDineInReview && totalGuestsWithLinked > 0) {
+                                if (hasAssignedTable && totalGuestsWithLinked > 0) {
                                     add(strings.peopleCountShort.format(totalGuestsWithLinked))
                                 }
                                 if (customerName.isNotBlank()) {
@@ -1169,7 +1235,7 @@ fun NewOrderScreen(
                                             ) {
                                                 Row(
                                                     modifier = Modifier.fillMaxWidth(),
-                                                    verticalAlignment = Alignment.CenterVertically,
+                                                    verticalAlignment = Alignment.Top,
                                                     horizontalArrangement = Arrangement.spacedBy(12.dp)
                                                 ) {
                                                     Box(
@@ -1188,34 +1254,47 @@ fun NewOrderScreen(
                                                     }
                                                     Column(
                                                         modifier = Modifier.weight(1f),
-                                                        verticalArrangement = Arrangement.spacedBy(2.dp)
+                                                        verticalArrangement = Arrangement.spacedBy(4.dp)
                                                     ) {
-                                                        Text(
-                                                            text = orderContextTitle,
-                                                            style = MaterialTheme.typography.titleMedium,
-                                                            fontWeight = FontWeight.Bold,
-                                                            color = FilterCoffee,
-                                                            maxLines = 1,
-                                                            overflow = TextOverflow.Ellipsis
-                                                        )
+                                                        Row(
+                                                            modifier = Modifier.fillMaxWidth(),
+                                                            verticalAlignment = Alignment.CenterVertically,
+                                                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                                        ) {
+                                                            Text(
+                                                                text = orderContextTitle,
+                                                                style = MaterialTheme.typography.titleMedium.copy(
+                                                                    lineHeight = 22.sp
+                                                                ),
+                                                                fontWeight = FontWeight.Bold,
+                                                                color = FilterCoffee,
+                                                                maxLines = 2,
+                                                                overflow = TextOverflow.Ellipsis,
+                                                                modifier = Modifier.weight(1f)
+                                                            )
+                                                            Surface(
+                                                                shape = CircleShape,
+                                                                color = BananaLeafSoft
+                                                            ) {
+                                                                Text(
+                                                                    text = strings.itemsCountShort.format(cartItemCount),
+                                                                    style = MaterialTheme.typography.labelMedium,
+                                                                    fontWeight = FontWeight.Bold,
+                                                                    color = BananaLeaf,
+                                                                    maxLines = 1,
+                                                                    softWrap = false,
+                                                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp)
+                                                                )
+                                                            }
+                                                        }
                                                         Text(
                                                             text = orderContextSub,
-                                                            style = MaterialTheme.typography.bodySmall,
+                                                            style = MaterialTheme.typography.bodySmall.copy(
+                                                                lineHeight = 19.sp
+                                                            ),
                                                             color = FilterCoffeeMuted,
-                                                            maxLines = 1,
-                                                            overflow = TextOverflow.Ellipsis
-                                                        )
-                                                    }
-                                                    Surface(
-                                                        shape = CircleShape,
-                                                        color = BananaLeafSoft
-                                                    ) {
-                                                        Text(
-                                                            text = strings.itemsCountShort.format(cartItemCount),
-                                                            style = MaterialTheme.typography.labelMedium,
-                                                            fontWeight = FontWeight.Bold,
-                                                            color = BananaLeaf,
-                                                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp)
+                                                            softWrap = true,
+                                                            modifier = Modifier.fillMaxWidth()
                                                         )
                                                     }
                                                 }
@@ -1241,12 +1320,24 @@ fun NewOrderScreen(
                                                         }
                                                     }
                                                 }
-                                                if (!tableManagementEnabled && !isDineInReview) {
+                                                if (!tableManagementEnabled) {
                                                     OutlinedTextField(
                                                         value = customerName,
                                                         onValueChange = { if (it.length <= 30) customerName = it },
-                                                        label = { Text(strings.customerNameOptional) },
-                                                        placeholder = { Text(strings.customerNameHint) },
+                                                        label = {
+                                                            Text(
+                                                                text = strings.customerNameOptional,
+                                                                maxLines = 1,
+                                                                overflow = TextOverflow.Ellipsis
+                                                            )
+                                                        },
+                                                        placeholder = {
+                                                            Text(
+                                                                text = strings.customerNameHint,
+                                                                maxLines = 1,
+                                                                overflow = TextOverflow.Ellipsis
+                                                            )
+                                                        },
                                                         singleLine = true,
                                                         modifier = Modifier
                                                             .fillMaxWidth()
@@ -1356,9 +1447,9 @@ fun NewOrderScreen(
                                     Row(
                                         modifier = Modifier
                                             .fillMaxWidth()
-                                            .padding(horizontal = 16.dp, vertical = 12.dp),
+                                            .padding(horizontal = 14.dp, vertical = 12.dp),
                                         verticalAlignment = Alignment.CenterVertically,
-                                        horizontalArrangement = Arrangement.spacedBy(12.dp)
+                                        horizontalArrangement = Arrangement.spacedBy(10.dp)
                                     ) {
                                         Column(
                                             modifier = Modifier.weight(1f),
@@ -1366,34 +1457,41 @@ fun NewOrderScreen(
                                         ) {
                                             Text(
                                                 text = "${strings.itemsCountShort.format(cartItemCount)}  |  ${BusinessDayUtils.formatRupees(cartTotalPaise)}",
-                                                style = MaterialTheme.typography.titleMedium.copy(fontFeatureSettings = "tnum"),
+                                                style = MaterialTheme.typography.titleMedium.copy(
+                                                    fontFeatureSettings = "tnum",
+                                                    lineHeight = 20.sp
+                                                ),
                                                 fontWeight = FontWeight.Bold,
                                                 color = Color.White,
-                                                maxLines = 1,
+                                                maxLines = 2,
                                                 overflow = TextOverflow.Ellipsis
                                             )
                                             Text(
                                                 text = "${strings.totalLabel} · $orderContextTitle",
-                                                style = MaterialTheme.typography.bodySmall,
-                                                color = Color.White.copy(alpha = 0.85f),
-                                                maxLines = 1,
+                                                style = MaterialTheme.typography.bodySmall.copy(
+                                                    lineHeight = 17.sp
+                                                ),
+                                                color = Color.White.copy(alpha = 0.88f),
+                                                maxLines = 2,
                                                 overflow = TextOverflow.Ellipsis
                                             )
                                         }
                                         Button(
                                             onClick = {
+                                                if (isSubmitting || cartLines.isEmpty()) return@Button
                                                 isSubmitting = true
                                                 errorMessage = null
-                                                val isDineIn = tableManagementEnabled && orderType == OrderType.DINE_IN
+                                                val isDineIn = orderType == OrderType.DINE_IN
+                                                val useTableAllocation = tableManagementEnabled && isDineIn
                                                 viewModel.placeOrder(
                                                     snapshot = snapshot,
                                                     orderType = if (isDineIn) OrderType.DINE_IN else OrderType.TAKEAWAY,
-                                                    table = if (isDineIn) selectedTable else null,
-                                                    peopleCount = if (isDineIn) peopleCount else 0,
+                                                    table = if (useTableAllocation) selectedTable else null,
+                                                    peopleCount = if (useTableAllocation) peopleCount else 0,
                                                     customerName = customerName,
                                                     lines = cartLines,
-                                                    mergedAllocations = if (isDineIn) linkedAllocations else emptyList(),
-                                                    linkedSeats = if (isDineIn) cleanLinkedSeats else emptyList(),
+                                                    mergedAllocations = if (useTableAllocation) linkedAllocations else emptyList(),
+                                                    linkedSeats = if (useTableAllocation) cleanLinkedSeats else emptyList(),
                                                     onSuccess = {
                                                         isSubmitting = false
                                                         onOrderSaved()
@@ -1416,7 +1514,7 @@ fun NewOrderScreen(
                                                 disabledContainerColor = Turmeric.copy(alpha = 0.45f),
                                                 disabledContentColor = FilterCoffee.copy(alpha = 0.55f)
                                             ),
-                                            contentPadding = PaddingValues(horizontal = 18.dp, vertical = 10.dp),
+                                            contentPadding = PaddingValues(horizontal = 14.dp, vertical = 10.dp),
                                             modifier = Modifier
                                                 .heightIn(min = 48.dp)
                                                 .testTag("confirm_order_button")
@@ -1432,7 +1530,10 @@ fun NewOrderScreen(
                                             Text(
                                                 text = strings.confirmOrder,
                                                 style = MaterialTheme.typography.labelLarge,
-                                                fontWeight = FontWeight.Bold
+                                                fontWeight = FontWeight.Bold,
+                                                maxLines = 1,
+                                                softWrap = false,
+                                                overflow = TextOverflow.Ellipsis
                                             )
                                             if (!isSubmitting) {
                                                 Spacer(Modifier.width(6.dp))
@@ -1631,7 +1732,8 @@ fun MenuListCard(
     addLabel: String,
     onAdd: () -> Unit,
     onDecrement: () -> Unit,
-    onIncrement: () -> Unit
+    onIncrement: () -> Unit,
+    showDietaryMark: Boolean = true
 ) {
     MenuCatalogRowCard(
         cardId = item.id,
@@ -1642,7 +1744,7 @@ fun MenuListCard(
         photoBase64 = item.photoBase64,
         quantity = quantity,
         addLabel = addLabel,
-        isVeg = item.isVeg,
+        isVeg = if (showDietaryMark) item.isVeg else null,
         onAdd = onAdd,
         onDecrement = onDecrement,
         onIncrement = onIncrement
@@ -1873,115 +1975,140 @@ private fun ReviewOrderItemCard(
             .heightIn(min = 92.dp)
             .testTag("review_card_${line.itemId}")
     ) {
-        Row(
+        Column(
             modifier = Modifier
                 .fillMaxWidth()
                 .padding(horizontal = 14.dp, vertical = 12.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(12.dp)
+            verticalArrangement = Arrangement.spacedBy(10.dp)
         ) {
-            ItemThumbnail(line.itemName, photoBase64, size = 56.dp)
-            Column(
-                modifier = Modifier.weight(1f),
-                verticalArrangement = Arrangement.spacedBy(3.dp)
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.Top,
+                horizontalArrangement = Arrangement.spacedBy(12.dp)
             ) {
-                Text(
-                    text = line.itemName,
-                    style = MaterialTheme.typography.titleMedium,
-                    fontWeight = FontWeight.Bold,
-                    color = FilterCoffee,
-                    maxLines = 2,
-                    overflow = TextOverflow.Ellipsis
-                )
-                if (line.comboBreakdown.isNotBlank()) {
+                ItemThumbnail(line.itemName, photoBase64, size = 52.dp)
+                Column(
+                    modifier = Modifier.weight(1f),
+                    verticalArrangement = Arrangement.spacedBy(3.dp)
+                ) {
                     Text(
-                        text = line.comboBreakdown,
-                        style = MaterialTheme.typography.bodySmall,
+                        text = line.itemName,
+                        style = MaterialTheme.typography.titleMedium.copy(
+                            lineHeight = 21.sp
+                        ),
+                        fontWeight = FontWeight.Bold,
+                        color = FilterCoffee,
+                        softWrap = true,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                    if (line.comboBreakdown.isNotBlank()) {
+                        Text(
+                            text = line.comboBreakdown,
+                            style = MaterialTheme.typography.bodySmall.copy(
+                                lineHeight = 18.sp
+                            ),
+                            color = FilterCoffeeMuted,
+                            softWrap = true,
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+                    val unitMeta = buildList {
+                        if (line.categoryName.isNotBlank()) add(line.categoryName)
+                        add("${BusinessDayUtils.formatRupees(line.unitPricePaise)} × ${line.quantity}")
+                    }.joinToString(" · ")
+                    Text(
+                        text = unitMeta,
+                        style = MaterialTheme.typography.bodySmall.copy(
+                            fontFeatureSettings = "tnum",
+                            lineHeight = 18.sp
+                        ),
                         color = FilterCoffeeMuted,
+                        softWrap = true,
                         maxLines = 2,
                         overflow = TextOverflow.Ellipsis
                     )
                 }
-                val unitMeta = buildList {
-                    if (line.categoryName.isNotBlank()) add(line.categoryName)
-                    add("${BusinessDayUtils.formatRupees(line.unitPricePaise)} × ${line.quantity}")
-                }.joinToString(" · ")
-                Text(
-                    text = unitMeta,
-                    style = MaterialTheme.typography.bodySmall.copy(fontFeatureSettings = "tnum"),
-                    color = FilterCoffeeMuted,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
-                )
+            }
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
                 Text(
                     text = BusinessDayUtils.formatRupees(line.lineTotalPaise),
                     style = MaterialTheme.typography.titleMedium.copy(fontFeatureSettings = "tnum"),
                     fontWeight = FontWeight.Bold,
-                    color = BananaLeaf
-                )
-            }
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(4.dp)
-            ) {
-                Surface(
-                    shape = CircleShape,
                     color = BananaLeaf,
-                    modifier = Modifier.heightIn(min = 48.dp)
+                    maxLines = 1,
+                    softWrap = false
+                )
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(4.dp)
                 ) {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(2.dp),
-                        modifier = Modifier.padding(horizontal = 4.dp)
+                    Surface(
+                        shape = CircleShape,
+                        color = BananaLeaf,
+                        modifier = Modifier.heightIn(min = 48.dp)
                     ) {
-                        IconButton(
-                            onClick = onDecrement,
-                            modifier = Modifier
-                                .size(44.dp)
-                                .testTag("review_${line.itemId}_dec")
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(2.dp),
+                            modifier = Modifier.padding(horizontal = 4.dp)
                         ) {
-                            Icon(
-                                imageVector = AppIcons.Remove,
-                                contentDescription = "-",
-                                tint = Color.White,
-                                modifier = Modifier.size(18.dp)
+                            IconButton(
+                                onClick = onDecrement,
+                                modifier = Modifier
+                                    .size(44.dp)
+                                    .testTag("review_${line.itemId}_dec")
+                            ) {
+                                Icon(
+                                    imageVector = AppIcons.Remove,
+                                    contentDescription = "-",
+                                    tint = Color.White,
+                                    modifier = Modifier.size(18.dp)
+                                )
+                            }
+                            Text(
+                                text = line.quantity.toString(),
+                                style = MaterialTheme.typography.titleMedium.copy(fontFeatureSettings = "tnum"),
+                                fontWeight = FontWeight.Bold,
+                                color = Color.White,
+                                textAlign = TextAlign.Center,
+                                maxLines = 1,
+                                softWrap = false,
+                                modifier = Modifier.widthIn(min = 24.dp)
                             )
-                        }
-                        Text(
-                            text = line.quantity.toString(),
-                            style = MaterialTheme.typography.titleMedium.copy(fontFeatureSettings = "tnum"),
-                            fontWeight = FontWeight.Bold,
-                            color = Color.White,
-                            textAlign = TextAlign.Center,
-                            modifier = Modifier.widthIn(min = 24.dp)
-                        )
-                        IconButton(
-                            onClick = onIncrement,
-                            enabled = line.quantity < 99,
-                            modifier = Modifier
-                                .size(44.dp)
-                                .testTag("review_${line.itemId}_inc")
-                        ) {
-                            Icon(
-                                imageVector = Icons.Rounded.Add,
-                                contentDescription = "+",
-                                tint = Color.White,
-                                modifier = Modifier.size(18.dp)
-                            )
+                            IconButton(
+                                onClick = onIncrement,
+                                enabled = line.quantity < 99,
+                                modifier = Modifier
+                                    .size(44.dp)
+                                    .testTag("review_${line.itemId}_inc")
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Rounded.Add,
+                                    contentDescription = "+",
+                                    tint = Color.White,
+                                    modifier = Modifier.size(18.dp)
+                                )
+                            }
                         }
                     }
-                }
-                IconButton(
-                    onClick = onRemove,
-                    modifier = Modifier
-                        .size(48.dp)
-                        .testTag("review_${line.itemId}_remove")
-                ) {
-                    Icon(
-                        imageVector = AppIcons.DeleteOutline,
-                        contentDescription = removeDesc,
-                        tint = Chilli
-                    )
+                    IconButton(
+                        onClick = onRemove,
+                        modifier = Modifier
+                            .size(48.dp)
+                            .testTag("review_${line.itemId}_remove")
+                    ) {
+                        Icon(
+                            imageVector = AppIcons.DeleteOutline,
+                            contentDescription = removeDesc,
+                            tint = Chilli
+                        )
+                    }
                 }
             }
         }

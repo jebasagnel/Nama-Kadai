@@ -31,8 +31,11 @@ import com.example.data.model.buildCombinedTableName
 import com.example.data.model.mergeSeatAllocations
 import com.example.data.model.parseChairIndex
 import com.example.data.model.shortTableBadge
+import com.example.data.preferences.BillAdjustmentMode
+import com.example.data.preferences.BillAdjustmentPrefs
 import com.example.data.preferences.ComboStore
 import com.example.data.preferences.CombosPrefs
+import com.example.data.preferences.DietaryDisplayPrefs
 import com.example.data.preferences.DietaryStore
 import com.example.data.preferences.TableManagementPrefs
 import com.example.data.repository.ObservedCollection
@@ -255,7 +258,9 @@ class MainViewModel(
     private val tableManagementPrefs: TableManagementPrefs? = null,
     private val combosPrefs: CombosPrefs? = null,
     private val comboStore: ComboStore? = null,
-    private val dietaryStore: DietaryStore? = null
+    private val dietaryStore: DietaryStore? = null,
+    private val dietaryDisplayPrefs: DietaryDisplayPrefs? = null,
+    private val billAdjustmentPrefs: BillAdjustmentPrefs? = null
 ) : ViewModel() {
 
     private val _sessionActive = MutableStateFlow(true)
@@ -278,6 +283,16 @@ class MainViewModel(
         combosPrefs?.isEnabled(currentUserId) ?: false
     )
     val combosEnabled: StateFlow<Boolean> = _combosEnabled.asStateFlow()
+
+    private val _dietaryBadgesEnabled = MutableStateFlow(
+        dietaryDisplayPrefs?.isEnabled(currentUserId) ?: DietaryDisplayPrefs.DEFAULT_ENABLED
+    )
+    val dietaryBadgesEnabled: StateFlow<Boolean> = _dietaryBadgesEnabled.asStateFlow()
+
+    private val _billAdjustmentMode = MutableStateFlow(
+        billAdjustmentPrefs?.getMode(currentUserId) ?: BillAdjustmentMode.AMOUNT
+    )
+    val billAdjustmentMode: StateFlow<BillAdjustmentMode> = _billAdjustmentMode.asStateFlow()
 
     private val _combos = MutableStateFlow<List<MenuCombo>>(emptyList())
     val combos: StateFlow<List<MenuCombo>> = _combos.asStateFlow()
@@ -546,6 +561,16 @@ class MainViewModel(
     fun setCombosEnabled(enabled: Boolean) {
         combosPrefs?.setEnabled(currentUserId, enabled)
         _combosEnabled.value = enabled
+    }
+
+    fun setDietaryBadgesEnabled(enabled: Boolean) {
+        dietaryDisplayPrefs?.setEnabled(currentUserId, enabled)
+        _dietaryBadgesEnabled.value = enabled
+    }
+
+    fun setBillAdjustmentMode(mode: BillAdjustmentMode) {
+        billAdjustmentPrefs?.setMode(currentUserId, mode)
+        _billAdjustmentMode.value = mode
     }
 
     fun saveCombo(
@@ -1176,6 +1201,9 @@ class MainViewModel(
         }
     }
 
+    private val inFlightPaymentOrderIds = mutableSetOf<String>()
+    private var isQuickCheckoutInFlight = false
+
     fun completePayment(
         order: RestaurantOrder,
         method: PaymentMethod,
@@ -1183,37 +1211,42 @@ class MainViewModel(
         editedTotalPaise: Long? = null,
         onResult: (Result<Unit>) -> Unit
     ) {
+        if (!inFlightPaymentOrderIds.add(order.id)) return
         viewModelScope.launch {
-            if (order.statusEnum != OrderStatus.ORDERED) {
-                onResult(Result.failure(IllegalStateException("Order is already finalized")))
-                return@launch
-            }
-            val targetTotal = editedTotalPaise?.coerceIn(1L, 99_999_999L)
-            val effectiveOrder = if (targetTotal != null && targetTotal != order.totalPaise) {
-                val preUpdate = repository.updateOrderTotalBeforePayment(
-                    orderId = order.id,
-                    lines = order.lines,
-                    updatedTotalPaise = targetTotal,
-                    isOnline = isOnline.value
-                )
-                if (preUpdate.isFailure) {
-                    onResult(preUpdate)
+            try {
+                if (order.statusEnum != OrderStatus.ORDERED) {
+                    onResult(Result.failure(IllegalStateException("Order is already finalized")))
                     return@launch
                 }
-                order.copy(totalPaise = targetTotal)
-            } else {
-                order
-            }
-            val paymentRequestId = UUID.randomUUID().toString()
-            onResult(
-                repository.completeOrderPayment(
-                    order = effectiveOrder,
-                    method = method,
-                    amountReceivedPaise = amountReceivedPaise,
-                    paymentRequestId = paymentRequestId,
-                    isOnline = isOnline.value
+                val targetTotal = editedTotalPaise?.coerceIn(0L, 99_999_999L)
+                val effectiveOrder = if (targetTotal != null && targetTotal != order.totalPaise) {
+                    val preUpdate = repository.updateOrderTotalBeforePayment(
+                        orderId = order.id,
+                        lines = order.lines,
+                        updatedTotalPaise = targetTotal,
+                        isOnline = isOnline.value
+                    )
+                    if (preUpdate.isFailure) {
+                        onResult(preUpdate)
+                        return@launch
+                    }
+                    order.copy(totalPaise = targetTotal)
+                } else {
+                    order
+                }
+                val paymentRequestId = UUID.randomUUID().toString()
+                onResult(
+                    repository.completeOrderPayment(
+                        order = effectiveOrder,
+                        method = method,
+                        amountReceivedPaise = amountReceivedPaise,
+                        paymentRequestId = paymentRequestId,
+                        isOnline = isOnline.value
+                    )
                 )
-            )
+            } finally {
+                inFlightPaymentOrderIds.remove(order.id)
+            }
         }
     }
 
@@ -1226,50 +1259,60 @@ class MainViewModel(
         amountReceivedPaise: Long,
         onResult: (Result<Unit>) -> Unit
     ) {
+        if (isQuickCheckoutInFlight) return
+        isQuickCheckoutInFlight = true
         viewModelScope.launch {
-            val boundedLines = lines.take(100)
-            if (boundedLines.isEmpty()) {
-                onResult(Result.failure(IllegalStateException("Cart is empty")))
-                return@launch
+            try {
+                val boundedLines = lines.take(100)
+                if (boundedLines.isEmpty()) {
+                    onResult(Result.failure(IllegalStateException("Cart is empty")))
+                    return@launch
+                }
+                val bizDate = BusinessDayUtils.currentBusinessDate(snapshot.profile)
+                val requestId = UUID.randomUUID().toString()
+                val takeawayNum = snapshot.nextTakeawayNumber(bizDate)
+                val baseCode = "T-%03d".format(takeawayNum)
+                val cleanCustomer = InputSanitizer.sanitizeText(customerName, 30)
+                val takeawayCode = if (cleanCustomer.isEmpty()) baseCode else "$baseCode $cleanCustomer"
+                val safeTotal = finalTotalPaise.coerceIn(0L, 99_999_999L)
+                val order = RestaurantOrder(
+                    id = requestId,
+                    requestId = requestId,
+                    orderType = OrderType.TAKEAWAY.name,
+                    status = OrderStatus.ORDERED.name,
+                    tableId = "",
+                    tableName = "",
+                    peopleCount = 0L,
+                    seatAllocations = emptyList(),
+                    linkedSeats = emptyList(),
+                    takeawayCode = takeawayCode,
+                    takeawayNumber = takeawayNum,
+                    customerName = cleanCustomer,
+                    businessDate = bizDate,
+                    lines = boundedLines,
+                    totalPaise = safeTotal
+                )
+                val createRes = repository.createOrder(
+                    order = order,
+                    isOnline = isOnline.value,
+                    allowZeroTotal = true
+                )
+                if (createRes.isFailure) {
+                    onResult(createRes)
+                    return@launch
+                }
+                val paymentRequestId = UUID.randomUUID().toString()
+                val payRes = repository.completeOrderPayment(
+                    order = order,
+                    method = method,
+                    amountReceivedPaise = amountReceivedPaise,
+                    paymentRequestId = paymentRequestId,
+                    isOnline = isOnline.value
+                )
+                onResult(payRes)
+            } finally {
+                isQuickCheckoutInFlight = false
             }
-            val bizDate = BusinessDayUtils.currentBusinessDate(snapshot.profile)
-            val requestId = UUID.randomUUID().toString()
-            val takeawayNum = snapshot.nextTakeawayNumber(bizDate)
-            val baseCode = "T-%03d".format(takeawayNum)
-            val cleanCustomer = InputSanitizer.sanitizeText(customerName, 30)
-            val takeawayCode = if (cleanCustomer.isEmpty()) baseCode else "$baseCode $cleanCustomer"
-            val safeTotal = finalTotalPaise.coerceIn(1L, 99_999_999L)
-            val order = RestaurantOrder(
-                id = requestId,
-                requestId = requestId,
-                orderType = OrderType.TAKEAWAY.name,
-                status = OrderStatus.ORDERED.name,
-                tableId = "",
-                tableName = "",
-                peopleCount = 0L,
-                seatAllocations = emptyList(),
-                linkedSeats = emptyList(),
-                takeawayCode = takeawayCode,
-                takeawayNumber = takeawayNum,
-                customerName = cleanCustomer,
-                businessDate = bizDate,
-                lines = boundedLines,
-                totalPaise = safeTotal
-            )
-            val createRes = repository.createOrder(order, isOnline = isOnline.value)
-            if (createRes.isFailure) {
-                onResult(createRes)
-                return@launch
-            }
-            val paymentRequestId = UUID.randomUUID().toString()
-            val payRes = repository.completeOrderPayment(
-                order = order,
-                method = method,
-                amountReceivedPaise = amountReceivedPaise,
-                paymentRequestId = paymentRequestId,
-                isOnline = isOnline.value
-            )
-            onResult(payRes)
         }
     }
 
@@ -1287,10 +1330,14 @@ class MainViewModel(
                     comboStore?.clearForUser(currentUserId)
                     dietaryStore?.clearForUser(currentUserId)
                     combosPrefs?.clearForUser(currentUserId)
+                    dietaryDisplayPrefs?.clearForUser(currentUserId)
+                    billAdjustmentPrefs?.clearForUser(currentUserId)
                 }
                 _combos.value = emptyList()
                 _dietaryByItemId.value = emptyMap()
                 _combosEnabled.value = false
+                _dietaryBadgesEnabled.value = DietaryDisplayPrefs.DEFAULT_ENABLED
+                _billAdjustmentMode.value = BillAdjustmentMode.AMOUNT
                 onUserLoggedOut()
             }
             onResult(res)

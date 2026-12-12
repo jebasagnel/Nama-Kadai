@@ -120,7 +120,9 @@ import com.example.data.firebase.AccountCacheManager
 import com.example.data.model.AppLanguage
 import com.example.data.preferences.FileComboStore
 import com.example.data.preferences.FileDietaryStore
+import com.example.data.preferences.SharedPrefsBillAdjustmentPrefs
 import com.example.data.preferences.SharedPrefsCombosPrefs
+import com.example.data.preferences.SharedPrefsDietaryDisplayPrefs
 import com.example.data.preferences.SharedPrefsTableManagementPrefs
 import com.example.data.repository.RestaurantRepository
 import com.example.data.repository.ReturningSecurityPrefs
@@ -429,7 +431,9 @@ fun KadaiOrderApp(
                                     tableManagementPrefs = SharedPrefsTableManagementPrefs(context.applicationContext),
                                     combosPrefs = SharedPrefsCombosPrefs(context.applicationContext),
                                     comboStore = FileComboStore(context.applicationContext),
-                                    dietaryStore = FileDietaryStore(context.applicationContext)
+                                    dietaryStore = FileDietaryStore(context.applicationContext),
+                                    dietaryDisplayPrefs = SharedPrefsDietaryDisplayPrefs(context.applicationContext),
+                                    billAdjustmentPrefs = SharedPrefsBillAdjustmentPrefs(context.applicationContext)
                                 ) as T
                             }
                         }

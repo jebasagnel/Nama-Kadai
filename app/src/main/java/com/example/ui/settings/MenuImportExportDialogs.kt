@@ -110,7 +110,8 @@ internal fun MenuImportDialog(
         cb(Result.success(Unit))
     },
     onImportConfirm: (List<ImportMenuBatchItem>) -> Unit,
-    onDismiss: () -> Unit
+    onDismiss: () -> Unit,
+    showDietarySelector: Boolean = true
 ) {
     val context = LocalContext.current
     val clipboard = LocalClipboardManager.current
@@ -500,6 +501,7 @@ internal fun MenuImportDialog(
                                 strings = strings,
                                 enabled = !isImporting && insertingRowId == null,
                                 isInsertingThisRow = insertingRowId == row.localId,
+                                showDietarySelector = showDietarySelector,
                                 onUpdate = { updated ->
                                     revalidateAndSet(
                                         stagedRows.toMutableList().apply { set(index, updated) }
@@ -615,6 +617,7 @@ private fun StagedImportRowCard(
     strings: UiStrings,
     enabled: Boolean,
     isInsertingThisRow: Boolean,
+    showDietarySelector: Boolean = true,
     onUpdate: (StagedMenuImportRow) -> Unit,
     onInsertOne: () -> Unit,
     onRemove: () -> Unit
@@ -760,14 +763,16 @@ private fun StagedImportRowCard(
                 )
             }
 
-            DietaryTypeSelector(
-                selected = row.dietaryType,
-                onSelect = { chosen -> onUpdate(row.copy(dietaryType = chosen)) },
-                strings = strings,
-                compact = true,
-                enabled = enabled,
-                testTagPrefix = "menu_import_row_dietary_$index"
-            )
+            if (showDietarySelector) {
+                DietaryTypeSelector(
+                    selected = row.dietaryType,
+                    onSelect = { chosen -> onUpdate(row.copy(dietaryType = chosen)) },
+                    strings = strings,
+                    compact = true,
+                    enabled = enabled,
+                    testTagPrefix = "menu_import_row_dietary_$index"
+                )
+            }
 
             if (row.selected && row.hasDuplicateFlag) {
                 Row(

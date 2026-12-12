@@ -1,6 +1,19 @@
 # Changelog
 
-## Unreleased / Two-Mode Quick Flow, Date Lag Recovery & Allowlist Onboarding Fix
+## Unreleased / Dietary Toggle, Smart Bill Adjustments, Consolidated Settings & Quick Analytics
+- **Veg / Non-Veg Dietary Badges Toggle (`DietaryDisplayPrefs` in `DietaryStore.kt`, `MainViewModel.kt`, `AppShell.kt`, `MenuAndTableSettingsPanes.kt`, `CommonComponents.kt`, `MenuImportExportDialogs.kt`, `NewOrderScreen.kt`, `OrderDetailPane.kt`, `GuidedSetupScreen.kt`, `AppStrings.kt`)**:
+  - Added per-UID `Veg / Non-Veg Badges` switch (`menu_dietary_badges_switch`, default `ON`) inside **Settings → Menu & Catalog** without deleting stored `DietaryStore` tags when turned OFF.
+  - Hid `DietaryTypeSelector` in Add/Edit Item and Menu Import Preview and hid `DietaryMark` icons on New Order, Add Items, Menu Settings, and Guided Setup cards when OFF; updated `searchMenuHint` from `"Search dishes"` to `"Search items"` across English, Tanglish, and Hinglish.
+- **Smart Final Payment Adjustment (`BillAdjustmentUtils.kt`, `BillAdjustmentPrefs.kt`, `PaymentScreen.kt`, `MainViewModel.kt`)**:
+  - Added compact `₹ Off` / `% Off` selector chips (`payment_adjust_mode_amount` / `payment_adjust_mode_percent`) with BigDecimal `HALF_UP` percentage math, synchronized bidirectional `Discount` & `Final bill (₹)` fields, inline `0–100%` / `> subtotal` / empty-input validation, ₹0 100%-off UPI notice (`upi_zero_bill_notice`), and per-UID last-used mode memory.
+- **Consolidated 5-Category Settings Hub (`SettingsScreen.kt`, `MenuAndTableSettingsPanes.kt`, `StoreConfigAndBackupPanes.kt`, `AccountAndSecurityPanes.kt`)**:
+  - Reorganized the 10-row Settings list into 5 domain groups: **Menu & Catalog**, **Tables & Order Flow** (highlighting Quick Order Pay-Now/Eat-Then-Pay and collapsing Dining Tables when Table Management is OFF), **Billing & Business Day** (UPI/QR + Default Bill Adjustment + Business Day cutoff), **Data, Backup & Sync**, and **Shop Profile, Security & App** (`Profile | Security | Language & App` tabs + Delete Account).
+- **Quick-Mode Sales & Analytics Cards (`SalesScreen.kt`)**:
+  - Replaced `"Guests served"` and `"Dine-in vs Takeaway"` with **`Items sold`** (`sales_kpi_items_sold`) and **`Quick Billing Summary`** (`sales_quick_summary_card`, showing `Direct & Counter Bills`, `Items / Order`, and active Quick mode pill) whenever `tableManagementEnabled == false`, leaving Dine-in analytics and `DailyAnalytics` math unchanged.
+- **Tests (`PaymentAndModesRegressionTest.kt`, `ExampleRobolectricTest.kt`)**:
+  - Added regression coverage for small/fractional percentage discounts, bidirectional final-total edits, mode switching, boundary/₹0 inputs, `BillAdjustmentPrefs`, `DietaryDisplayPrefs` `ON → OFF → ON` tag preservation, quick-mode item counts, and EN/TA/HI string invariants.
+
+## Prior / Two-Mode Quick Flow, Date Lag Recovery & Allowlist Onboarding Fix
 - **Two-Mode Quick Flow When Table Management Is OFF (`TableManagementPrefs.kt`, `MainViewModel.kt`, `MenuAndTableSettingsPanes.kt`, `SettingsScreen.kt`, `NewOrderScreen.kt`, `HomeScreen.kt`, `KadaiChromeComponents.kt`, `AppShell.kt`, `AppStrings.kt`)**:
   - Added per-UID `quickPayNowEnabled` setting (default `true`) inside **Settings → Tables & Seats** (`tables_pane_quick_pay_card` / `tables_pane_quick_pay_switch`), grouped cleanly alongside the Table Management toggle rather than top-level overview settings.
   - **Mode A (`Quick Pay-Now` ON)**: Item selection (`Place Order →`) routes directly to `PaymentScreen` (`ROUTE_PAYMENT_QUICK`) and `Done` returns cleanly to Home with zero orphaned pending bills.

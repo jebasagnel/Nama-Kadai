@@ -872,7 +872,11 @@ class RestaurantRepository(
         }
     }
 
-    suspend fun createOrder(order: RestaurantOrder, isOnline: Boolean): Result<Unit> {
+    suspend fun createOrder(
+        order: RestaurantOrder,
+        isOnline: Boolean,
+        allowZeroTotal: Boolean = false
+    ): Result<Unit> {
         var docPath = "users/unauthenticated/orders"
         return try {
             val uid = requireUserId()
@@ -933,10 +937,10 @@ class RestaurantRepository(
                 put("customerName", cleanCustomerName)
                 put("businessDate", order.businessDate)
                 val computedLinesTotal = boundedLines.sumOf { it.lineTotalPaise }
-                val finalTotalPaise = if (order.totalPaise > 0L) {
-                    order.totalPaise.coerceIn(1L, 99_999_999L)
-                } else {
-                    computedLinesTotal.coerceIn(0L, 99_999_999L)
+                val finalTotalPaise = when {
+                    allowZeroTotal -> order.totalPaise.coerceIn(0L, 99_999_999L)
+                    order.totalPaise > 0L -> order.totalPaise.coerceIn(1L, 99_999_999L)
+                    else -> computedLinesTotal.coerceIn(0L, 99_999_999L)
                 }
                 put("lines", boundedLines.map { it.toMap() })
                 put("totalPaise", finalTotalPaise)
@@ -1069,7 +1073,7 @@ class RestaurantRepository(
             ref.update(
                 mapOf(
                     "lines" to boundedLines.map { it.toMap() },
-                    "totalPaise" to updatedTotalPaise.coerceIn(1L, 99_999_999L),
+                    "totalPaise" to updatedTotalPaise.coerceIn(0L, 99_999_999L),
                     "updatedAt" to FieldValue.serverTimestamp()
                 )
             ).awaitQueuedWrite(isOnline, OperationType.UPDATE, docPath)
@@ -1090,13 +1094,17 @@ class RestaurantRepository(
         var docPath = "users/unauthenticated/orders/${order.id}"
         return try {
             val uid = requireUserId()
+            require(InputSanitizer.isValidDocumentId(order.id)) { "Invalid orderId" }
+            require(InputSanitizer.isValidDocumentId(newTable.id)) { "Invalid tableId" }
             val orderRef = ordersCol(uid).document(order.id)
             docPath = orderRef.path
-            val oldTableRef = tablesCol(uid).document(order.tableId)
+            val oldTableRef = order.tableId
+                .takeIf { InputSanitizer.isValidDocumentId(it) }
+                ?.let { tablesCol(uid).document(it) }
             val newTableRef = tablesCol(uid).document(newTable.id)
             val commitOfflineBatch = suspend {
                 val batch = db.batch()
-                if (order.tableId.isNotBlank()) {
+                if (oldTableRef != null) {
                     batch.update(
                         oldTableRef,
                         mapOf(
@@ -1132,7 +1140,7 @@ class RestaurantRepository(
                             if (totalSeats - occupiedSeats < order.peopleCount) {
                                 throw SeatConflictException()
                             }
-                            if (order.tableId.isNotBlank()) {
+                            if (oldTableRef != null) {
                                 val oldTableSnap = tx.get(oldTableRef)
                                 if (oldTableSnap.exists()) {
                                     val oldOcc = (oldTableSnap.getLong("occupiedSeats") ?: 0L)
@@ -1298,7 +1306,11 @@ class RestaurantRepository(
         var docPath = "users/unauthenticated/orders/${order.id}"
         return try {
             val uid = requireUserId()
-            if (order.typeEnum != OrderType.DINE_IN || order.statusEnum != OrderStatus.ORDERED) {
+            if (
+                order.typeEnum != OrderType.DINE_IN ||
+                order.statusEnum != OrderStatus.ORDERED ||
+                !InputSanitizer.isValidDocumentId(order.tableId)
+            ) {
                 return Result.success(Unit)
             }
             val orderRef = ordersCol(uid).document(order.id)
@@ -1451,7 +1463,11 @@ class RestaurantRepository(
                 "paidAt" to FieldValue.serverTimestamp(),
                 "updatedAt" to FieldValue.serverTimestamp()
             )
-            val allocations = if (order.typeEnum == OrderType.DINE_IN) order.effectiveAllocations() else emptyList()
+            val allocations = if (order.typeEnum == OrderType.DINE_IN) {
+                order.effectiveAllocations().filter { InputSanitizer.isValidDocumentId(it.tableId) }
+            } else {
+                emptyList()
+            }
             if (allocations.isNotEmpty()) {
                 val tableEntries = allocations.map { alloc ->
                     tablesCol(uid).document(alloc.tableId) to alloc
@@ -1532,7 +1548,11 @@ class RestaurantRepository(
                 "status" to OrderStatus.CANCELLED.name,
                 "updatedAt" to FieldValue.serverTimestamp()
             )
-            val allocations = if (order.typeEnum == OrderType.DINE_IN) order.effectiveAllocations() else emptyList()
+            val allocations = if (order.typeEnum == OrderType.DINE_IN) {
+                order.effectiveAllocations().filter { InputSanitizer.isValidDocumentId(it.tableId) }
+            } else {
+                emptyList()
+            }
             if (allocations.isNotEmpty()) {
                 val tableEntries = allocations.map { alloc ->
                     tablesCol(uid).document(alloc.tableId) to alloc

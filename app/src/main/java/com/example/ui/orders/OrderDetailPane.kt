@@ -108,6 +108,7 @@ fun OrderDetailPane(
 ) {
     val tableManagementEnabled by viewModel.tableManagementEnabled.collectAsStateWithLifecycle()
     val combosEnabled by viewModel.combosEnabled.collectAsStateWithLifecycle()
+    val dietaryBadgesEnabled by viewModel.dietaryBadgesEnabled.collectAsStateWithLifecycle()
     val allCombos by viewModel.combos.collectAsStateWithLifecycle()
     val activeCombos = remember(combosEnabled, allCombos) {
         if (combosEnabled) allCombos.filter { it.active } else emptyList()
@@ -115,8 +116,8 @@ fun OrderDetailPane(
     val isActive = order.statusEnum == OrderStatus.ORDERED
     val isCancelled = order.statusEnum == OrderStatus.CANCELLED
     val isTakeaway = order.typeEnum == OrderType.TAKEAWAY
-    val tableOrderNum = remember(snapshot.orders, order.id, isActive, isTakeaway) {
-        if (!isTakeaway && isActive) {
+    val tableOrderNum = remember(snapshot.orders, order.id, order.tableId, isActive, isTakeaway) {
+        if (!isTakeaway && isActive && order.tableId.isNotBlank()) {
             snapshot.activeOrderLabelsForTable(order.tableId)[order.id]
         } else {
             null
@@ -167,7 +168,11 @@ fun OrderDetailPane(
                         Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = strings.back)
                     }
                     Text(
-                        text = if (isTakeaway) order.takeawayCode else order.tableName,
+                        text = if (isTakeaway) {
+                            order.takeawayCode.ifBlank { strings.takeawayLabel }
+                        } else {
+                            order.tableName.ifBlank { strings.dineInLabel }
+                        },
                         style = MaterialTheme.typography.titleLarge,
                         fontWeight = FontWeight.Bold
                     )
@@ -233,7 +238,7 @@ fun OrderDetailPane(
                         val headerTitle = if (isTakeaway) {
                             order.takeawayCode.ifBlank { strings.takeawayLabel }
                         } else {
-                            val base = order.tableName
+                            val base = order.tableName.ifBlank { strings.dineInLabel }
                             if (tableOrderNum != null) "$base · ${strings.orderLabel.format(tableOrderNum)}" else base
                         }
                         Text(
@@ -389,6 +394,7 @@ fun OrderDetailPane(
                 ) {
                     tableManagementEnabled &&
                         !isTakeaway &&
+                        order.tableId.isNotBlank() &&
                         (snapshot.tables.any { it.id != order.tableId } || order.linkedSeats.isNotEmpty())
                 }
                 Row(
@@ -615,6 +621,7 @@ fun OrderDetailPane(
             snapshot = snapshot,
             combosEnabled = combosEnabled,
             activeCombos = activeCombos,
+            dietaryBadgesEnabled = dietaryBadgesEnabled,
             isSubmitting = isSubmittingAdd,
             strings = strings,
             onDismiss = { if (!isSubmittingAdd) showAddItemsDialog = false },
@@ -758,7 +765,8 @@ private fun AddItemsDialog(
     isSubmitting: Boolean,
     strings: UiStrings,
     onDismiss: () -> Unit,
-    onAddSelected: (Map<String, Int>, Map<String, Int>) -> Unit
+    onAddSelected: (Map<String, Int>, Map<String, Int>) -> Unit,
+    dietaryBadgesEnabled: Boolean = true
 ) {
     val activeItems = remember(snapshot.items) { snapshot.items.filter { it.active && !it.archived } }
     val visibleCategories = remember(snapshot.categories) {
@@ -969,7 +977,7 @@ private fun AddItemsDialog(
                                 photoBase64 = item.photoBase64,
                                 quantity = q,
                                 enabled = !isSubmitting,
-                                isVeg = item.isVeg,
+                                isVeg = if (dietaryBadgesEnabled) item.isVeg else null,
                                 onDecrement = {
                                     if (q <= 1) itemQtyMap.remove(item.id) else itemQtyMap[item.id] = q - 1
                                 },

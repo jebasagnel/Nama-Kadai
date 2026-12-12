@@ -448,6 +448,45 @@ interface UiStrings {
     val dateLagWarningMessage: String
     val daytimeCutoffImmediateNote: String
     val continueWithGoogleButton: String
+    val enableDietaryBadgesTitle: String
+    val enableDietaryBadgesOnSub: String
+    val enableDietaryBadgesOffSub: String
+    val adjustDiscountRupeesChip: String
+    val adjustDiscountPercentChip: String
+    val discountAmountLabel: String
+    val discountPercentLabel: String
+    val discountSavedSummary: String
+    val errDiscountExceedsSubtotal: String
+    val errDiscountPercentInvalid: String
+    val zeroBillUpiNotice: String
+    val settingsMenuCatalogTitle: String
+    val settingsTablesOrderFlowTitle: String
+    val settingsBillingBizDayTitle: String
+    val settingsDataBackupSyncTitle: String
+    val settingsAccountSecurityAppTitle: String
+    val settingsDefaultAdjustModeTitle: String
+    val settingsDefaultAdjustModeSub: String
+    val settingsSavedTablesHeader: String
+    val settingsTablesCollapsedHint: String
+    val settingsQuickOrderFlowHeader: String
+    val settingsLocalBackupNote: String
+    val settingsTabProfile: String
+    val settingsTabSecurity: String
+    val settingsTabLanguageApp: String
+    val itemsSoldCountLabel: String
+    val quickSalesSummaryTitle: String
+    val directBillsLabel: String
+    val avgItemsPerOrderLabel: String
+    val quickModeSalesSubtitle: String
+    val menuHubItemsCategoriesTitle: String
+    val menuHubPrefsDataTitle: String
+    val menuHubPrefsDataSub: String
+    val catalogTogglesSectionHeader: String
+    val catalogDataSectionHeader: String
+    val menuImportRowSub: String
+    val menuExportRowSub: String
+    val menuExportEmptySub: String
+    val menuItemsEmptySearchMsg: String
 }
 
 object AppStrings {
@@ -558,7 +597,7 @@ private object EnglishStrings : UiStrings {
     override val addTableInSettingsMsg = "Add a table in Settings to take dine-in orders"
     override val takeawayPreviewLabel = "Takeaway ID preview"
     override val allChip = "All"
-    override val searchMenuHint = "Search dishes"
+    override val searchMenuHint = "Search items"
     override val noMenuItemsYet = "No active menu items yet."
     override val addItemsInSettingsMsg = "Add categories and items in Settings before taking orders."
     override val reviewOrder = "Review"
@@ -894,6 +933,45 @@ private object EnglishStrings : UiStrings {
     override val dateLagWarningMessage = "Today's calendar date appears shifted by 1 day because Business Day End Time is set to %1\$s (PM/daytime). Switch back to 12:00 AM or an early-morning hour (e.g. 2:00 AM) to record today under today's date."
     override val daytimeCutoffImmediateNote = "Business day end time updated to %1\$s and applied immediately."
     override val continueWithGoogleButton = "Verify with Google"
+    override val enableDietaryBadgesTitle = "Veg / Non-Veg Badges"
+    override val enableDietaryBadgesOnSub = "Dietary selectors and green/red marks are shown across menus and orders."
+    override val enableDietaryBadgesOffSub = "Hidden for retail, supply, or non-restaurant shops. Saved tags are kept."
+    override val adjustDiscountRupeesChip = "₹ Off"
+    override val adjustDiscountPercentChip = "% Off"
+    override val discountAmountLabel = "Discount (₹)"
+    override val discountPercentLabel = "Discount (%)"
+    override val discountSavedSummary = "Discount: %1\$s (%2\$s%%)"
+    override val errDiscountExceedsSubtotal = "Discount cannot exceed item subtotal."
+    override val errDiscountPercentInvalid = "Enter a percentage between 0 and 100."
+    override val zeroBillUpiNotice = "₹0 final bill — no UPI payment needed. Confirm settlement or adjust amount."
+    override val settingsMenuCatalogTitle = "Menu & Catalog"
+    override val settingsTablesOrderFlowTitle = "Tables & Order Flow"
+    override val settingsBillingBizDayTitle = "Billing & Business Day"
+    override val settingsDataBackupSyncTitle = "Data, Backup & Sync"
+    override val settingsAccountSecurityAppTitle = "Shop Profile, Security & App"
+    override val settingsDefaultAdjustModeTitle = "Default Bill Adjustment"
+    override val settingsDefaultAdjustModeSub = "Pre-select ₹ Off or % Off when adjusting a bill total."
+    override val settingsSavedTablesHeader = "Dining Tables (%1\$d)"
+    override val settingsTablesCollapsedHint = "Table setup is collapsed while Table Management is OFF."
+    override val settingsQuickOrderFlowHeader = "Quick Order Flow"
+    override val settingsLocalBackupNote = "Dietary tags and custom combos are also saved privately on this device."
+    override val settingsTabProfile = "Profile"
+    override val settingsTabSecurity = "Security"
+    override val settingsTabLanguageApp = "Language & App"
+    override val itemsSoldCountLabel = "Items sold"
+    override val quickSalesSummaryTitle = "Quick Billing Summary"
+    override val directBillsLabel = "Direct & Counter Bills"
+    override val avgItemsPerOrderLabel = "Items / Order"
+    override val quickModeSalesSubtitle = "Table management OFF · %1\$s"
+    override val menuHubItemsCategoriesTitle = "Items & Categories"
+    override val menuHubPrefsDataTitle = "Catalog Preferences & Data"
+    override val menuHubPrefsDataSub = "Combos, Veg/Non-Veg badges, import & export"
+    override val catalogTogglesSectionHeader = "Catalog & Ordering"
+    override val catalogDataSectionHeader = "Menu Import & Export"
+    override val menuImportRowSub = "Paste AI list, CSV, or JSON to bulk-add items"
+    override val menuExportRowSub = "Share or save %1\$d items as JSON or CSV"
+    override val menuExportEmptySub = "Add at least one item to export"
+    override val menuItemsEmptySearchMsg = "No matching items found"
 }
 
 private object TanglishStrings : UiStrings {
@@ -996,7 +1074,7 @@ private object TanglishStrings : UiStrings {
     override val addTableInSettingsMsg = "டைன்-இன் ஆர்டருக்கு செட்டிங்ஸில் டேபிள் ஆட் செய்யவும்"
     override val takeawayPreviewLabel = "டேக்அவே ஐடி"
     override val allChip = "ஆல்"
-    override val searchMenuHint = "டிஷ் தேடவும்"
+    override val searchMenuHint = "ஐட்டம் தேடவும்"
     override val noMenuItemsYet = "ஆக்டிவ் மெனு ஐட்டம்ஸ் இல்லை."
     override val addItemsInSettingsMsg = "ஆர்டர் எடுக்க செட்டிங்ஸில் கேட்டகரி மற்றும் ஐட்டம் ஆட் செய்யவும்."
     override val reviewOrder = "ரிவ்யூ"
@@ -1332,6 +1410,45 @@ private object TanglishStrings : UiStrings {
     override val dateLagWarningMessage = "பிசினஸ் நாள் முடியும் நேரம் %1\$s (பகல்/இரவு) என உள்ளதால் இன்றைய தேதி 1 நாள் பின்னால் தெரிகிறது. இன்றைய தேதியில் பதிவு செய்ய 12:00 AM அல்லது அதிகாலை நேரத்திற்கு (எ.கா. 2:00 AM) மாற்றவும்."
     override val daytimeCutoffImmediateNote = "பிசினஸ் நாள் முடியும் நேரம் %1\$s என உடனடியாக மாற்றப்பட்டது."
     override val continueWithGoogleButton = "கூகுள் மூலம் உறுதிப்படுத்து"
+    override val enableDietaryBadgesTitle = "வெஜ் / நான்-வெஜ் பேட்ஜ்"
+    override val enableDietaryBadgesOnSub = "மெனு மற்றும் ஆர்டர்களில் வெஜ் / நான்-வெஜ் அடையாளம் காட்டப்படும்."
+    override val enableDietaryBadgesOffSub = "மற்ற கடைகளுக்கு மறைக்கப்பட்டுள்ளது. பழைய தகவல்கள் அழியாது."
+    override val adjustDiscountRupeesChip = "₹ தள்ளுபடி"
+    override val adjustDiscountPercentChip = "% தள்ளுபடி"
+    override val discountAmountLabel = "தள்ளுபடி (₹)"
+    override val discountPercentLabel = "தள்ளுபடி (%)"
+    override val discountSavedSummary = "தள்ளுபடி: %1\$s (%2\$s%%)"
+    override val errDiscountExceedsSubtotal = "தள்ளுபடி மொத்த தொகையை விட அதிகமாக இருக்கக்கூடாது."
+    override val errDiscountPercentInvalid = "0 முதல் 100 வரை சதவீதம் உள்ளிடவும்."
+    override val zeroBillUpiNotice = "₹0 பில் — யுபிஐ தேவையில்லை. கன்பார்ம் செய்யவும் அல்லது தொகையை மாற்றவும்."
+    override val settingsMenuCatalogTitle = "மெனு & கேட்டலாக்"
+    override val settingsTablesOrderFlowTitle = "டேபிள் & ஆர்டர் முறை"
+    override val settingsBillingBizDayTitle = "பில்லிங் & பிசினஸ் டே"
+    override val settingsDataBackupSyncTitle = "டேட்டா, பேக்கப் & சிங்க்"
+    override val settingsAccountSecurityAppTitle = "கடை விவரம், பாதுகாப்பு & ஆப்"
+    override val settingsDefaultAdjustModeTitle = "இயல்பு பில் தள்ளுபடி முறை"
+    override val settingsDefaultAdjustModeSub = "பில் மாற்றும்போது ₹ அல்லது % முதலில் தேர்வு ஆகும்."
+    override val settingsSavedTablesHeader = "டைனிங் டேபிள் (%1\$d)"
+    override val settingsTablesCollapsedHint = "டேபிள் மேனேஜ்மென்ட் ஆஃப் ஆகும்போது டேபிள் பட்டியல் சுருக்கப்படும்."
+    override val settingsQuickOrderFlowHeader = "குவிக் ஆர்டர் முறை"
+    override val settingsLocalBackupNote = "உணவு வகை & காம்போ விவரங்கள் போனிலும் பாதுகாக்கப்படும்."
+    override val settingsTabProfile = "கடை விவரம்"
+    override val settingsTabSecurity = "பாதுகாப்பு"
+    override val settingsTabLanguageApp = "மொழி & ஆப்"
+    override val itemsSoldCountLabel = "விற்ற ஐட்டம்ஸ்"
+    override val quickSalesSummaryTitle = "குவிக் பில்லிங் சுருக்கம்"
+    override val directBillsLabel = "நேரடி & கவுண்டர் பில்"
+    override val avgItemsPerOrderLabel = "ஐட்டம் / பில்"
+    override val quickModeSalesSubtitle = "டேபிள் மேனேஜ்மென்ட் ஆஃப் · %1\$s"
+    override val menuHubItemsCategoriesTitle = "ஐட்டம்ஸ் & கேட்டகரி"
+    override val menuHubPrefsDataTitle = "கேட்டலாக் விருப்பம் & டேட்டா"
+    override val menuHubPrefsDataSub = "காம்போ, வெஜ் பேட்ஜ், இம்போர்ட் & எக்ஸ்போர்ட்"
+    override val catalogTogglesSectionHeader = "கேட்டலாக் & ஆர்டர்"
+    override val catalogDataSectionHeader = "மெனு இம்போர்ட் & எக்ஸ்போர்ட்"
+    override val menuImportRowSub = "லிஸ்ட், CSV அல்லது JSON மூலம் ஐட்டம்ஸ் சேர்க்கவும்"
+    override val menuExportRowSub = "%1\$d ஐட்டம்ஸை JSON அல்லது CSV ஆக சேமி / பகிர்"
+    override val menuExportEmptySub = "எக்ஸ்போர்ட் செய்ய குறைந்தது 1 ஐட்டம் சேர்க்கவும்"
+    override val menuItemsEmptySearchMsg = "பொருந்தும் ஐட்டம் இல்லை"
 }
 
 private object HinglishStrings : UiStrings {
@@ -1434,7 +1551,7 @@ private object HinglishStrings : UiStrings {
     override val addTableInSettingsMsg = "डाइन-इन ऑर्डर के लिए सेटिंग्स में टेबल जोड़ें"
     override val takeawayPreviewLabel = "टेकअवे आईडी प्रीव्यू"
     override val allChip = "ऑल"
-    override val searchMenuHint = "डिश सर्च करें"
+    override val searchMenuHint = "आइटम सर्च करें"
     override val noMenuItemsYet = "अभी कोई एक्टिव आइटम नहीं है।"
     override val addItemsInSettingsMsg = "ऑर्डर लेने से पहले सेटिंग्स में कैटेगरी और आइटम जोड़ें।"
     override val reviewOrder = "रिव्यू"
@@ -1770,4 +1887,43 @@ private object HinglishStrings : UiStrings {
     override val dateLagWarningMessage = "बिज़नेस डे खत्म होने का समय %1\$s (दिन/रात) सेट होने के कारण आज की तारीख 1 दिन पीछे दिख रही है। आज की तारीख में रिकॉर्ड करने के लिए 12:00 AM या सुबह जल्दी का समय (जैसे 2:00 AM) चुनें।"
     override val daytimeCutoffImmediateNote = "बिज़नेस डे समय %1\$s पर तुरंत अपडेट हो गया है।"
     override val continueWithGoogleButton = "गूगल से सत्यापित करें"
+    override val enableDietaryBadgesTitle = "वेज / नॉन-वेज बैज"
+    override val enableDietaryBadgesOnSub = "मेनू और ऑर्डर्स में वेज / नॉन-वेज निशान दिखते हैं।"
+    override val enableDietaryBadgesOffSub = "रिटेल या गैर-फूड शॉप्स के लिए छुपाया गया। सेव डेटा सुरक्षित है।"
+    override val adjustDiscountRupeesChip = "₹ छूट"
+    override val adjustDiscountPercentChip = "% छूट"
+    override val discountAmountLabel = "छूट राशि (₹)"
+    override val discountPercentLabel = "छूट (%)"
+    override val discountSavedSummary = "छूट: %1\$s (%2\$s%%)"
+    override val errDiscountExceedsSubtotal = "छूट आइटम्स के कुल योग से अधिक नहीं हो सकती।"
+    override val errDiscountPercentInvalid = "0 से 100 के बीच प्रतिशत दर्ज करें।"
+    override val zeroBillUpiNotice = "₹0 अंतिम बिल — यूपीआई की आवश्यकता नहीं। पेमेंट कन्फर्म करें या राशि बदलें।"
+    override val settingsMenuCatalogTitle = "मेनू और कैटलॉग"
+    override val settingsTablesOrderFlowTitle = "टेबल और ऑर्डर फ़्लो"
+    override val settingsBillingBizDayTitle = "बिलिंग और बिज़नेस डे"
+    override val settingsDataBackupSyncTitle = "डेटा, बैकअप और सिंक"
+    override val settingsAccountSecurityAppTitle = "शॉप प्रोफ़ाइल, सुरक्षा और ऐप"
+    override val settingsDefaultAdjustModeTitle = "डिफ़ॉल्ट बिल छूट मोड"
+    override val settingsDefaultAdjustModeSub = "बिल बदलते समय पहले ₹ या % छूट चुनें।"
+    override val settingsSavedTablesHeader = "डाइनिंग टेबल्स (%1\$d)"
+    override val settingsTablesCollapsedHint = "टेबल मैनेजमेंट बंद होने पर टेबल लिस्ट छुपी रहती है।"
+    override val settingsQuickOrderFlowHeader = "क्विक ऑर्डर फ़्लो"
+    override val settingsLocalBackupNote = "डायटरी टैग और कॉम्बो इस डिवाइस पर भी सुरक्षित रहते हैं।"
+    override val settingsTabProfile = "प्रोफ़ाइल"
+    override val settingsTabSecurity = "सुरक्षा"
+    override val settingsTabLanguageApp = "लैंग्वेज और ऐप"
+    override val itemsSoldCountLabel = "बिके आइटम्स"
+    override val quickSalesSummaryTitle = "क्विक बिलिंग सारांश"
+    override val directBillsLabel = "डायरेक्ट व काउंटर बिल"
+    override val avgItemsPerOrderLabel = "आइटम / ऑर्डर"
+    override val quickModeSalesSubtitle = "टेबल मैनेजमेंट बंद · %1\$s"
+    override val menuHubItemsCategoriesTitle = "आइटम्स और कैटेगरी"
+    override val menuHubPrefsDataTitle = "कैटलॉग सेटिंग्स और डेटा"
+    override val menuHubPrefsDataSub = "कॉम्बो, वेज बैज, इम्पोर्ट और एक्सपोर्ट"
+    override val catalogTogglesSectionHeader = "कैटलॉग और ऑर्डर"
+    override val catalogDataSectionHeader = "मेनू इम्पोर्ट और एक्सपोर्ट"
+    override val menuImportRowSub = "लिस्ट, CSV या JSON से आइटम्स एक साथ जोड़ें"
+    override val menuExportRowSub = "%1\$d आइटम्स को JSON या CSV में सेव या शेयर करें"
+    override val menuExportEmptySub = "एक्सपोर्ट के लिए कम से कम 1 आइटम जोड़ें"
+    override val menuItemsEmptySearchMsg = "कोई मिलता आइटम नहीं मिला"
 }

@@ -63,6 +63,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.data.model.AppLanguage
 import com.example.i18n.AppStrings
 import com.example.security.PinSecurity
@@ -100,6 +101,7 @@ fun GuidedSetupScreen(
         mutableStateOf(profile?.appLanguage ?: initialLanguage)
     }
     val strings = AppStrings.get(selectedLanguage)
+    val dietaryBadgesEnabled by viewModel.dietaryBadgesEnabled.collectAsStateWithLifecycle()
 
     var ownerName by remember(profile?.ownerName) {
         mutableStateOf(profile?.ownerName?.ifBlank { defaultOwnerName } ?: defaultOwnerName)
@@ -571,11 +573,13 @@ fun GuidedSetupScreen(
                                                 verticalAlignment = Alignment.Top,
                                                 horizontalArrangement = Arrangement.spacedBy(6.dp)
                                             ) {
-                                                DietaryMark(
-                                                    isVeg = item.isVeg,
-                                                    size = 14.dp,
-                                                    modifier = Modifier.padding(top = 3.dp)
-                                                )
+                                                if (dietaryBadgesEnabled) {
+                                                    DietaryMark(
+                                                        isVeg = item.isVeg,
+                                                        size = 14.dp,
+                                                        modifier = Modifier.padding(top = 3.dp)
+                                                    )
+                                                }
                                                 Text(
                                                     text = item.name,
                                                     style = MaterialTheme.typography.titleMedium,
@@ -852,6 +856,7 @@ fun GuidedSetupScreen(
             categories = snapshot.categories,
             allItems = snapshot.items,
             strings = strings,
+            showDietarySelector = dietaryBadgesEnabled,
             onAddInlineCategory = { name, onCreated ->
                 viewModel.addCategory(name, snapshot.categories.size.toLong()) { res ->
                     res.onSuccess { onCreated(it) }

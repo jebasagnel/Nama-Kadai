@@ -31,6 +31,8 @@ import androidx.compose.material.icons.rounded.Share
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -57,10 +59,12 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.data.model.AppLanguage
+import com.example.data.preferences.BillAdjustmentMode
 import com.example.i18n.UiStrings
 import com.example.ui.MainViewModel
 import com.example.ui.RestaurantSnapshot
@@ -85,9 +89,137 @@ import kotlinx.coroutines.withContext
 import org.json.JSONArray
 import org.json.JSONObject
 
-@OptIn(ExperimentalFoundationApi::class)
+@Composable
+internal fun BillingAndBusinessDaySettingsPane(
+    snapshot: RestaurantSnapshot,
+    strings: UiStrings,
+    viewModel: MainViewModel,
+    onShowMessage: (String) -> Unit
+) {
+    val billAdjustMode by viewModel.billAdjustmentMode.collectAsStateWithLifecycle()
+
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .verticalScroll(rememberScrollState())
+            .padding(16.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(16.dp)
+    ) {
+        PaymentsSettingsContent(
+            snapshot = snapshot,
+            strings = strings,
+            viewModel = viewModel,
+            onShowMessage = onShowMessage
+        )
+
+        HorizontalDivider(color = Steel)
+
+        Surface(
+            shape = MaterialTheme.shapes.medium,
+            color = SurfaceWhite,
+            border = BorderStroke(1.dp, Steel),
+            modifier = Modifier
+                .fillMaxWidth()
+                .testTag("settings_default_adjust_mode_card")
+        ) {
+            Column(
+                modifier = Modifier.padding(16.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                Text(
+                    text = strings.settingsDefaultAdjustModeTitle,
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.Bold,
+                    color = FilterCoffee
+                )
+                Text(
+                    text = strings.settingsDefaultAdjustModeSub,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = FilterCoffeeMuted
+                )
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    FilterChip(
+                        selected = billAdjustMode == BillAdjustmentMode.AMOUNT,
+                        onClick = { viewModel.setBillAdjustmentMode(BillAdjustmentMode.AMOUNT) },
+                        label = {
+                            Text(
+                                text = strings.adjustDiscountRupeesChip,
+                                textAlign = TextAlign.Center,
+                                modifier = Modifier.fillMaxWidth()
+                            )
+                        },
+                        colors = FilterChipDefaults.filterChipColors(
+                            selectedContainerColor = BananaLeafSoft,
+                            selectedLabelColor = BananaLeaf
+                        ),
+                        modifier = Modifier
+                            .weight(1f)
+                            .testTag("settings_default_adjust_amount")
+                    )
+                    FilterChip(
+                        selected = billAdjustMode == BillAdjustmentMode.PERCENT,
+                        onClick = { viewModel.setBillAdjustmentMode(BillAdjustmentMode.PERCENT) },
+                        label = {
+                            Text(
+                                text = strings.adjustDiscountPercentChip,
+                                textAlign = TextAlign.Center,
+                                modifier = Modifier.fillMaxWidth()
+                            )
+                        },
+                        colors = FilterChipDefaults.filterChipColors(
+                            selectedContainerColor = BananaLeafSoft,
+                            selectedLabelColor = BananaLeaf
+                        ),
+                        modifier = Modifier
+                            .weight(1f)
+                            .testTag("settings_default_adjust_percent")
+                    )
+                }
+            }
+        }
+
+        HorizontalDivider(color = Steel)
+
+        BusinessDaySettingsContent(
+            snapshot = snapshot,
+            strings = strings,
+            viewModel = viewModel,
+            onShowMessage = onShowMessage
+        )
+    }
+}
+
 @Composable
 internal fun PaymentsSettingsPane(
+    snapshot: RestaurantSnapshot,
+    strings: UiStrings,
+    viewModel: MainViewModel,
+    onShowMessage: (String) -> Unit
+) {
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .verticalScroll(rememberScrollState())
+            .padding(16.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(16.dp)
+    ) {
+        PaymentsSettingsContent(
+            snapshot = snapshot,
+            strings = strings,
+            viewModel = viewModel,
+            onShowMessage = onShowMessage
+        )
+    }
+}
+
+@OptIn(ExperimentalFoundationApi::class)
+@Composable
+private fun PaymentsSettingsContent(
     snapshot: RestaurantSnapshot,
     strings: UiStrings,
     viewModel: MainViewModel,
@@ -134,10 +266,7 @@ internal fun PaymentsSettingsPane(
     }
 
     Column(
-        modifier = Modifier
-            .fillMaxSize()
-            .verticalScroll(rememberScrollState())
-            .padding(16.dp),
+        modifier = Modifier.fillMaxWidth(),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(16.dp)
     ) {
@@ -291,9 +420,32 @@ private fun LanguageOptionCard(
     }
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 internal fun BusinessDaySettingsPane(
+    snapshot: RestaurantSnapshot,
+    strings: UiStrings,
+    viewModel: MainViewModel,
+    onShowMessage: (String) -> Unit
+) {
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .verticalScroll(rememberScrollState())
+            .padding(16.dp),
+        verticalArrangement = Arrangement.spacedBy(14.dp)
+    ) {
+        BusinessDaySettingsContent(
+            snapshot = snapshot,
+            strings = strings,
+            viewModel = viewModel,
+            onShowMessage = onShowMessage
+        )
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun BusinessDaySettingsContent(
     snapshot: RestaurantSnapshot,
     strings: UiStrings,
     viewModel: MainViewModel,
@@ -303,9 +455,7 @@ internal fun BusinessDaySettingsPane(
     var showPicker by remember { mutableStateOf(false) }
 
     Column(
-        modifier = Modifier
-            .fillMaxSize()
-            .padding(16.dp),
+        modifier = Modifier.fillMaxWidth(),
         verticalArrangement = Arrangement.spacedBy(14.dp)
     ) {
         Text(strings.bizDayNextDayNote, style = MaterialTheme.typography.bodyLarge, color = FilterCoffeeMuted)
@@ -536,6 +686,11 @@ internal fun BackupSettingsPane(
                         snapshot.orders.size
                     ),
                     style = MaterialTheme.typography.bodyMedium,
+                    color = FilterCoffeeMuted
+                )
+                Text(
+                    text = strings.settingsLocalBackupNote,
+                    style = MaterialTheme.typography.bodySmall,
                     color = FilterCoffeeMuted
                 )
             }

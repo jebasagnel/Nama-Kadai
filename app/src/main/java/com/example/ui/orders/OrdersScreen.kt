@@ -97,7 +97,7 @@ fun OrdersScreen(
         }
     }
 
-    val ordersForTab = remember(snapshot.orders, snapshot.profile, selectedTab, searchQuery, completedDate, tableManagementEnabled) {
+    val ordersForTab = remember(snapshot.orders, snapshot.profile, selectedTab, searchQuery, completedDate, tableManagementEnabled, strings.dineInLabel) {
         val base = when (selectedTab) {
             0 -> snapshot.activeOrders
             1 -> snapshot.completedOrders.filter {
@@ -112,6 +112,7 @@ fun OrdersScreen(
             ord.tableName.contains(q, ignoreCase = true) ||
                 ord.takeawayCode.contains(q, ignoreCase = true) ||
                 ord.customerName.contains(q, ignoreCase = true) ||
+                (ord.typeEnum == OrderType.DINE_IN && ord.tableName.isBlank() && strings.dineInLabel.contains(q, ignoreCase = true)) ||
                 (tableManagementEnabled && ord.linkedSeats.any { it.tableName.contains(q, ignoreCase = true) })
         }
     }

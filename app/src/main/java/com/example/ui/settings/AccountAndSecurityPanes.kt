@@ -26,12 +26,14 @@ import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -45,12 +47,15 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.example.data.model.AppLanguage
 import com.example.i18n.UiStrings
 import com.example.security.PinAttemptLimiter
 import com.example.security.PinSecurity
 import com.example.ui.MainViewModel
 import com.example.ui.RestaurantSnapshot
+import com.example.ui.components.KadaiSegmentedTabs
 import com.example.ui.components.PasscodeTextField
+import com.example.ui.components.SegmentedTabOption
 import com.example.ui.theme.AppIcons
 import com.example.ui.theme.BananaLeaf
 import com.example.ui.theme.BananaLeafSoft
@@ -65,6 +70,133 @@ import com.google.firebase.Firebase
 import com.google.firebase.auth.auth
 import kotlinx.coroutines.launch
 
+@Composable
+internal fun ProfileSecurityAndAppHubPane(
+    snapshot: RestaurantSnapshot,
+    strings: UiStrings,
+    viewModel: MainViewModel,
+    onLogOut: () -> Unit,
+    onShowMessage: (String) -> Unit,
+    onOpenDeleteAccount: () -> Unit
+) {
+    var selectedTab by remember { mutableIntStateOf(0) }
+    val tabs = remember(strings) {
+        listOf(
+            SegmentedTabOption(strings.settingsTabProfile, "settings_hub_tab_profile"),
+            SegmentedTabOption(strings.settingsTabSecurity, "settings_hub_tab_security"),
+            SegmentedTabOption(strings.settingsTabLanguageApp, "settings_hub_tab_language_app")
+        )
+    }
+
+    Column(modifier = Modifier.fillMaxSize()) {
+        KadaiSegmentedTabs(
+            options = tabs,
+            selectedIndex = selectedTab,
+            onSelect = { selectedTab = it },
+            modifier = Modifier.padding(start = 16.dp, top = 12.dp, end = 16.dp)
+        )
+        when (selectedTab) {
+            0 -> AccountSettingsPane(
+                snapshot = snapshot,
+                strings = strings,
+                viewModel = viewModel,
+                onLogOut = onLogOut,
+                onShowMessage = onShowMessage,
+                onOpenDeleteAccount = onOpenDeleteAccount
+            )
+            1 -> SecuritySettingsPane(
+                snapshot = snapshot,
+                strings = strings,
+                viewModel = viewModel,
+                onShowMessage = onShowMessage
+            )
+            else -> Column(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .verticalScroll(rememberScrollState())
+                    .padding(16.dp),
+                verticalArrangement = Arrangement.spacedBy(16.dp)
+            ) {
+                Text(
+                    text = strings.settingsLanguage,
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.Bold,
+                    color = FilterCoffee
+                )
+                val currentLang = snapshot.profile?.appLanguage ?: AppLanguage.ENGLISH
+                LanguageOptionRow("English", "New order · Take payment", currentLang == AppLanguage.ENGLISH) {
+                    viewModel.saveLanguage(snapshot.profile, AppLanguage.ENGLISH)
+                }
+                LanguageOptionRow("தங்கிலீஷ்", "நியூ ஆர்டர் · டேக் பேமெண்ட்", currentLang == AppLanguage.TANGLISH) {
+                    viewModel.saveLanguage(snapshot.profile, AppLanguage.TANGLISH)
+                }
+                LanguageOptionRow("हिंग्लिश", "न्यू ऑर्डर · टेक पेमेंट", currentLang == AppLanguage.HINGLISH) {
+                    viewModel.saveLanguage(snapshot.profile, AppLanguage.HINGLISH)
+                }
+                HorizontalDivider(color = Steel)
+                Text(
+                    text = strings.settingsAbout,
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.Bold,
+                    color = FilterCoffee
+                )
+                Surface(
+                    shape = MaterialTheme.shapes.large,
+                    color = SurfaceWhite,
+                    border = BorderStroke(1.dp, Steel),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Text(strings.appVersionLabel, style = MaterialTheme.typography.bodyMedium, color = FilterCoffeeMuted)
+                        Text("1.0", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                        HorizontalDivider(color = Steel)
+                        Text(strings.privacyPolicyLabel, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                        Text(strings.privacyPolicyText, style = MaterialTheme.typography.bodyMedium, color = FilterCoffeeMuted)
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun LanguageOptionRow(
+    title: String,
+    subtitle: String,
+    selected: Boolean,
+    onClick: () -> Unit
+) {
+    Surface(
+        shape = MaterialTheme.shapes.medium,
+        color = if (selected) BananaLeafSoft else SurfaceWhite,
+        border = BorderStroke(if (selected) 2.dp else 1.dp, if (selected) BananaLeaf else Steel),
+        onClick = onClick,
+        modifier = Modifier.fillMaxWidth()
+    ) {
+        Row(
+            modifier = Modifier.padding(16.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween
+        ) {
+            Column {
+                Text(title, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
+                Text(subtitle, style = MaterialTheme.typography.bodyMedium, color = FilterCoffeeMuted)
+            }
+            if (selected) {
+                Box(
+                    contentAlignment = Alignment.Center,
+                    modifier = Modifier
+                        .size(24.dp)
+                        .clip(RoundedCornerShape(12.dp))
+                        .background(BananaLeaf)
+                ) {
+                    Text("✓", color = SurfaceWhite, style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold)
+                }
+            }
+        }
+    }
+}
+
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
 internal fun AccountSettingsPane(
@@ -72,7 +204,8 @@ internal fun AccountSettingsPane(
     strings: UiStrings,
     viewModel: MainViewModel,
     onLogOut: () -> Unit,
-    onShowMessage: (String) -> Unit
+    onShowMessage: (String) -> Unit,
+    onOpenDeleteAccount: (() -> Unit)? = null
 ) {
     val profile = snapshot.profile
     val scope = rememberCoroutineScope()
@@ -202,6 +335,22 @@ internal fun AccountSettingsPane(
             Icon(AppIcons.Logout, contentDescription = null)
             Spacer(Modifier.width(8.dp))
             Text(strings.navLogOut)
+        }
+
+        if (onOpenDeleteAccount != null) {
+            OutlinedButton(
+                onClick = onOpenDeleteAccount,
+                colors = ButtonDefaults.outlinedButtonColors(contentColor = Chilli),
+                border = BorderStroke(1.dp, Chilli.copy(alpha = 0.45f)),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(48.dp)
+                    .testTag("settings_open_delete_account_button")
+            ) {
+                Icon(AppIcons.DeleteForever, contentDescription = null, modifier = Modifier.size(18.dp))
+                Spacer(Modifier.width(8.dp))
+                Text(strings.settingsDeleteAccount)
+            }
         }
     }
 }

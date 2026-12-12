@@ -175,9 +175,70 @@ class ExampleRobolectricTest {
             assertTrue(strings.dateLagWarningMessage.contains("%1\$s"))
             assertTrue(strings.daytimeCutoffImmediateNote.contains("%1\$s"))
             assertFalse(strings.continueWithGoogleButton.isBlank())
+            assertFalse(strings.enableDietaryBadgesTitle.isBlank())
+            assertFalse(strings.enableDietaryBadgesOnSub.isBlank())
+            assertFalse(strings.enableDietaryBadgesOffSub.isBlank())
+            assertFalse(strings.adjustDiscountRupeesChip.isBlank())
+            assertFalse(strings.adjustDiscountPercentChip.isBlank())
+            assertFalse(strings.discountAmountLabel.isBlank())
+            assertFalse(strings.discountPercentLabel.isBlank())
+            assertTrue(strings.discountSavedSummary.contains("%1\$s"))
+            assertTrue(strings.discountSavedSummary.contains("%2\$s"))
+            assertFalse(strings.errDiscountExceedsSubtotal.isBlank())
+            assertFalse(strings.errDiscountPercentInvalid.isBlank())
+            assertFalse(strings.zeroBillUpiNotice.isBlank())
+            assertFalse(strings.settingsMenuCatalogTitle.isBlank())
+            assertFalse(strings.settingsTablesOrderFlowTitle.isBlank())
+            assertFalse(strings.settingsBillingBizDayTitle.isBlank())
+            assertFalse(strings.settingsDataBackupSyncTitle.isBlank())
+            assertFalse(strings.settingsAccountSecurityAppTitle.isBlank())
+            assertFalse(strings.settingsDefaultAdjustModeTitle.isBlank())
+            assertFalse(strings.settingsDefaultAdjustModeSub.isBlank())
+            assertTrue(strings.settingsSavedTablesHeader.contains("%1\$d"))
+            assertFalse(strings.settingsTablesCollapsedHint.isBlank())
+            assertFalse(strings.settingsQuickOrderFlowHeader.isBlank())
+            assertFalse(strings.settingsLocalBackupNote.isBlank())
+            assertFalse(strings.settingsTabProfile.isBlank())
+            assertFalse(strings.settingsTabSecurity.isBlank())
+            assertFalse(strings.settingsTabLanguageApp.isBlank())
+            assertFalse(strings.itemsSoldCountLabel.isBlank())
+            assertFalse(strings.quickSalesSummaryTitle.isBlank())
+            assertFalse(strings.directBillsLabel.isBlank())
+            assertFalse(strings.avgItemsPerOrderLabel.isBlank())
+            assertTrue(strings.quickModeSalesSubtitle.contains("%1\$s"))
             assertFalse(strings.paymentReceived.isBlank())
             assertFalse(strings.verifySyncButton.isBlank())
             assertFalse(strings.deleteAccountButton.isBlank())
+            assertFalse(strings.menuHubItemsCategoriesTitle.isBlank())
+            assertFalse(strings.menuHubPrefsDataTitle.isBlank())
+            assertFalse(strings.menuHubPrefsDataSub.isBlank())
+            assertFalse(strings.catalogTogglesSectionHeader.isBlank())
+            assertFalse(strings.catalogDataSectionHeader.isBlank())
+            assertFalse(strings.menuImportRowSub.isBlank())
+            assertTrue(strings.menuExportRowSub.contains("%1\$d"))
+            assertFalse(strings.menuExportEmptySub.isBlank())
+            assertFalse(strings.menuItemsEmptySearchMsg.isBlank())
         }
+        assertEquals("Search items", AppStrings.get(AppLanguage.ENGLISH).searchMenuHint)
+    }
+
+    @Test
+    fun `menu catalog sub-pages navigate back cleanly to hub and list`() {
+        assertEquals(
+            com.example.ui.settings.SettingsSection.MENU,
+            com.example.ui.settings.parentSectionOf(com.example.ui.settings.SettingsSection.MENU_ITEMS_CATEGORIES)
+        )
+        assertEquals(
+            com.example.ui.settings.SettingsSection.MENU,
+            com.example.ui.settings.parentSectionOf(com.example.ui.settings.SettingsSection.MENU_PREFERENCES_DATA)
+        )
+        assertEquals(
+            com.example.ui.settings.SettingsSection.MENU_PREFERENCES_DATA,
+            com.example.ui.settings.parentSectionOf(com.example.ui.settings.SettingsSection.MENU_MANAGE_COMBOS)
+        )
+        assertEquals(
+            com.example.ui.settings.SettingsSection.LIST,
+            com.example.ui.settings.parentSectionOf(com.example.ui.settings.SettingsSection.MENU)
+        )
     }
 }

@@ -105,3 +105,45 @@ class FileDietaryStore(
         return File(baseDir, "kadai_dietary_$safeUid.json")
     }
 }
+
+interface DietaryDisplayPrefs {
+    fun isEnabled(uid: String): Boolean
+    fun setEnabled(uid: String, enabled: Boolean)
+    fun clearForUser(uid: String) {}
+
+    companion object {
+        const val DEFAULT_ENABLED = true
+    }
+}
+
+class SharedPrefsDietaryDisplayPrefs(
+    context: Context
+) : DietaryDisplayPrefs {
+
+    private val prefs = context.applicationContext.getSharedPreferences(
+        PREFS_NAME,
+        Context.MODE_PRIVATE
+    )
+
+    override fun isEnabled(uid: String): Boolean {
+        if (uid.isBlank()) return DEFAULT_ENABLED
+        return prefs.getBoolean(keyFor(uid), DEFAULT_ENABLED)
+    }
+
+    override fun setEnabled(uid: String, enabled: Boolean) {
+        if (uid.isBlank()) return
+        prefs.edit().putBoolean(keyFor(uid), enabled).apply()
+    }
+
+    override fun clearForUser(uid: String) {
+        if (uid.isBlank()) return
+        prefs.edit().remove(keyFor(uid)).apply()
+    }
+
+    private fun keyFor(uid: String): String = "dietary_badges_enabled_$uid"
+
+    companion object {
+        const val PREFS_NAME = "kadai_dietary_prefs"
+        const val DEFAULT_ENABLED = DietaryDisplayPrefs.DEFAULT_ENABLED
+    }
+}

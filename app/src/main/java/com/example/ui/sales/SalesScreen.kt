@@ -85,6 +85,7 @@ import com.example.util.TrackScreenJankState
 import com.example.util.TrackScrollJankState
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import java.util.Locale
 import kotlin.math.roundToInt
 
 @Composable
@@ -95,6 +96,8 @@ fun SalesScreen(
 ) {
     val context = LocalContext.current
     val todayBizDate by viewModel.currentBusinessDate.collectAsStateWithLifecycle()
+    val tableManagementEnabled by viewModel.tableManagementEnabled.collectAsStateWithLifecycle()
+    val quickPayNowEnabled by viewModel.quickPayNowEnabled.collectAsStateWithLifecycle()
     val yesterdayBizDate = remember(todayBizDate) { BusinessDayUtils.previousBusinessDate(todayBizDate) }
 
     var trackedTodayBizDate by remember { mutableStateOf(todayBizDate) }
@@ -422,6 +425,16 @@ fun SalesScreen(
                 val ordersDeltaDisplay = formatIntDelta(ordersDelta, analytics.previousOrdersCompleted, deltaSuffix)
                 val guestsDeltaDisplay = formatIntDelta(guestsDelta, analytics.previousGuestsServed, deltaSuffix)
                 val avgDeltaDisplay = formatRupeeDelta(avgDelta, analytics.previousAverageBillPaise, deltaSuffix)
+                val totalItemsSoldCount = remember(analytics.itemSales) {
+                    analytics.itemSales.sumOf { it.quantity }
+                }
+                val avgItemsPerOrderText = remember(totalItemsSoldCount, analytics.ordersCompleted) {
+                    if (analytics.ordersCompleted > 0) {
+                        String.format(Locale.US, "%.1f", totalItemsSoldCount.toDouble() / analytics.ordersCompleted)
+                    } else {
+                        "0"
+                    }
+                }
                 val visibilityDesc = if (hideTotalSales) strings.showSalesDesc else strings.hideSalesDesc
 
                 if (isWide) {
@@ -453,15 +466,28 @@ fun SalesScreen(
                                 .weight(1f)
                                 .fillMaxHeight()
                         )
-                        SalesKpiCard(
-                            label = strings.guestsServedLabel,
-                            value = analytics.guestsServed.toString(),
-                            deltaText = guestsDeltaDisplay,
-                            isPositive = guestsDelta >= 0,
-                            modifier = Modifier
-                                .weight(1f)
-                                .fillMaxHeight()
-                        )
+                        if (tableManagementEnabled) {
+                            SalesKpiCard(
+                                label = strings.guestsServedLabel,
+                                value = analytics.guestsServed.toString(),
+                                deltaText = guestsDeltaDisplay,
+                                isPositive = guestsDelta >= 0,
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .fillMaxHeight()
+                            )
+                        } else {
+                            SalesKpiCard(
+                                label = strings.itemsSoldCountLabel,
+                                value = totalItemsSoldCount.toString(),
+                                deltaText = null,
+                                isPositive = true,
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .fillMaxHeight()
+                                    .testTag("sales_kpi_items_sold")
+                            )
+                        }
                         SalesKpiCard(
                             label = strings.averageBillLabel,
                             value = BusinessDayUtils.formatRupees(analytics.averageBillPaise),
@@ -509,15 +535,28 @@ fun SalesScreen(
                                 .fillMaxWidth()
                                 .height(IntrinsicSize.Max)
                         ) {
-                            SalesKpiCard(
-                                label = strings.guestsServedLabel,
-                                value = analytics.guestsServed.toString(),
-                                deltaText = guestsDeltaDisplay,
-                                isPositive = guestsDelta >= 0,
-                                modifier = Modifier
-                                    .weight(1f)
-                                    .fillMaxHeight()
-                            )
+                            if (tableManagementEnabled) {
+                                SalesKpiCard(
+                                    label = strings.guestsServedLabel,
+                                    value = analytics.guestsServed.toString(),
+                                    deltaText = guestsDeltaDisplay,
+                                    isPositive = guestsDelta >= 0,
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .fillMaxHeight()
+                                )
+                            } else {
+                                SalesKpiCard(
+                                    label = strings.itemsSoldCountLabel,
+                                    value = totalItemsSoldCount.toString(),
+                                    deltaText = null,
+                                    isPositive = true,
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .fillMaxHeight()
+                                        .testTag("sales_kpi_items_sold")
+                                )
+                            }
                             SalesKpiCard(
                                 label = strings.averageBillLabel,
                                 value = BusinessDayUtils.formatRupees(analytics.averageBillPaise),
@@ -533,6 +572,16 @@ fun SalesScreen(
             }
 
             item(key = "sales_split_cards", contentType = "split_cards") {
+                val totalItemsSoldCount = remember(analytics.itemSales) {
+                    analytics.itemSales.sumOf { it.quantity }
+                }
+                val avgItemsPerOrderText = remember(totalItemsSoldCount, analytics.ordersCompleted) {
+                    if (analytics.ordersCompleted > 0) {
+                        String.format(Locale.US, "%.1f", totalItemsSoldCount.toDouble() / analytics.ordersCompleted)
+                    } else {
+                        "0"
+                    }
+                }
                 Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                     SplitCard(
                         title = strings.paymentSplitTitle,
@@ -543,15 +592,30 @@ fun SalesScreen(
                         rightAmount = BusinessDayUtils.formatRupees(analytics.upiSalesPaise),
                         rightCount = analytics.upiOrdersCount
                     )
-                    SplitCard(
-                        title = strings.typeSplitTitle,
-                        leftLabel = strings.dineInLabel,
-                        leftAmount = BusinessDayUtils.formatRupees(analytics.dineInSalesPaise),
-                        leftCount = analytics.dineInOrdersCount,
-                        rightLabel = strings.takeawayLabel,
-                        rightAmount = BusinessDayUtils.formatRupees(analytics.takeawaySalesPaise),
-                        rightCount = analytics.takeawayOrdersCount
-                    )
+                    if (tableManagementEnabled) {
+                        SplitCard(
+                            title = strings.typeSplitTitle,
+                            leftLabel = strings.dineInLabel,
+                            leftAmount = BusinessDayUtils.formatRupees(analytics.dineInSalesPaise),
+                            leftCount = analytics.dineInOrdersCount,
+                            rightLabel = strings.takeawayLabel,
+                            rightAmount = BusinessDayUtils.formatRupees(analytics.takeawaySalesPaise),
+                            rightCount = analytics.takeawayOrdersCount
+                        )
+                    } else {
+                        QuickBillingSummaryCard(
+                            title = strings.quickSalesSummaryTitle,
+                            modeSubtitle = strings.quickModeSalesSubtitle.format(
+                                if (quickPayNowEnabled) strings.quickModePayNowPill else strings.quickModePayLaterPill
+                            ),
+                            leftLabel = strings.directBillsLabel,
+                            leftValue = totalSalesDisplay,
+                            leftCount = analytics.ordersCompleted,
+                            rightLabel = strings.avgItemsPerOrderLabel,
+                            rightValue = avgItemsPerOrderText,
+                            rightSub = "$totalItemsSoldCount ${strings.itemsTab}"
+                        )
+                    }
                 }
             }
 
@@ -824,6 +888,79 @@ private fun SplitCard(
                             fontWeight = FontWeight.Bold,
                             color = FilterCoffee
                         )
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun QuickBillingSummaryCard(
+    title: String,
+    modeSubtitle: String,
+    leftLabel: String,
+    leftValue: String,
+    leftCount: Int,
+    rightLabel: String,
+    rightValue: String,
+    rightSub: String
+) {
+    Surface(
+        shape = MaterialTheme.shapes.large,
+        color = SurfaceWhite,
+        border = BorderStroke(1.dp, Steel),
+        modifier = Modifier
+            .fillMaxWidth()
+            .testTag("sales_quick_summary_card")
+    ) {
+        Column(
+            modifier = Modifier.padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            Text(title, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
+            Surface(
+                shape = CircleShape,
+                color = TurmericSoft
+            ) {
+                Text(
+                    text = modeSubtitle,
+                    style = MaterialTheme.typography.labelMedium,
+                    fontWeight = FontWeight.SemiBold,
+                    color = FilterCoffee,
+                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
+                )
+            }
+            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                Surface(
+                    shape = RoundedCornerShape(12.dp),
+                    color = BananaLeafSoft,
+                    modifier = Modifier.weight(1f)
+                ) {
+                    Column(modifier = Modifier.padding(12.dp)) {
+                        Text("$leftLabel ($leftCount)", style = MaterialTheme.typography.bodyMedium, color = FilterCoffeeMuted)
+                        Text(
+                            leftValue,
+                            style = MaterialTheme.typography.titleLarge.copy(fontFeatureSettings = "tnum"),
+                            fontWeight = FontWeight.Bold,
+                            color = BananaLeaf
+                        )
+                    }
+                }
+                Surface(
+                    shape = RoundedCornerShape(12.dp),
+                    color = BananaLeafSoft.copy(alpha = 0.5f),
+                    modifier = Modifier.weight(1f)
+                ) {
+                    Column(modifier = Modifier.padding(12.dp)) {
+                        Text(rightLabel, style = MaterialTheme.typography.bodyMedium, color = FilterCoffeeMuted)
+                        Text(
+                            rightValue,
+                            style = MaterialTheme.typography.titleLarge.copy(fontFeatureSettings = "tnum"),
+                            fontWeight = FontWeight.Bold,
+                            color = FilterCoffee
+                        )
+                        Text(rightSub, style = MaterialTheme.typography.labelSmall, color = FilterCoffeeMuted)
                     }
                 }
             }

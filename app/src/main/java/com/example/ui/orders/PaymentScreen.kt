@@ -89,6 +89,10 @@ import com.example.ui.theme.FilterCoffeeMuted
 import com.example.ui.theme.KolamWhite
 import com.example.ui.theme.Steel
 import com.example.ui.theme.SurfaceWhite
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.example.data.preferences.BillAdjustmentMode
+import com.example.util.BillAdjustmentCalculator
+import com.example.util.BillAdjustmentError
 import com.example.util.BusinessDayUtils
 import com.example.util.ImageEncodeResult
 import com.example.util.ImageUtils
@@ -115,17 +119,17 @@ fun PaymentScreen(
     var errorMsg by remember { mutableStateOf<String?>(null) }
     var paymentDone by remember { mutableStateOf(false) }
 
+    val savedAdjustMode by viewModel.billAdjustmentMode.collectAsStateWithLifecycle()
     val originalTotalPaise = order.totalPaise
     var isEditingBillAmount by remember(order.id) { mutableStateOf(false) }
-    var billAmountText by remember(order.id, originalTotalPaise) {
-        mutableStateOf(BusinessDayUtils.formatPaiseForInput(originalTotalPaise))
+    var adjustState by remember(order.id, originalTotalPaise) {
+        mutableStateOf(BillAdjustmentCalculator.initialState(originalTotalPaise, savedAdjustMode))
     }
     var completedAmountPaise by remember(order.id) { mutableLongStateOf(originalTotalPaise) }
 
-    val parsedEditedBillPaise = BusinessDayUtils.parseEditableBillRupeesToPaise(billAmountText)
-    val isBillAmountValid = parsedEditedBillPaise != null && parsedEditedBillPaise > 0L
-    val effectiveTotalPaise = parsedEditedBillPaise ?: 0L
-    val isBillAdjusted = isBillAmountValid && effectiveTotalPaise != originalTotalPaise
+    val isBillAmountValid = adjustState.isValid
+    val effectiveTotalPaise = adjustState.effectiveTotalPaise
+    val isBillAdjusted = adjustState.isAdjusted
 
     val savedUpiId = snapshot.profile?.upiId.orEmpty().trim()
     var quickUpiInput by remember(savedUpiId) { mutableStateOf(savedUpiId) }
@@ -159,7 +163,7 @@ fun PaymentScreen(
     val receivedPaise = if (amountReceivedText.isBlank()) {
         effectiveTotalPaise
     } else {
-        BusinessDayUtils.parseEditableBillRupeesToPaise(amountReceivedText) ?: -1L
+        BillAdjustmentCalculator.parseNonNegativeRupeesToPaise(amountReceivedText) ?: -1L
     }
     val cashValid = isBillAmountValid && (selectedMethod != PaymentMethod.CASH || receivedPaise >= effectiveTotalPaise)
     val canConfirmPayment = isBillAmountValid && cashValid && !isSaving
@@ -289,8 +293,8 @@ fun PaymentScreen(
                         ) {
                             val orderTitle = when {
                                 isQuickCheckout -> order.customerName.ifBlank { strings.quickCheckoutLabel }
-                                order.typeEnum == OrderType.TAKEAWAY -> order.takeawayCode
-                                else -> order.tableName
+                                order.typeEnum == OrderType.TAKEAWAY -> order.takeawayCode.ifBlank { strings.takeawayLabel }
+                                else -> order.tableName.ifBlank { strings.dineInLabel }
                             }
                             Row(
                                 verticalAlignment = Alignment.CenterVertically,
@@ -340,6 +344,25 @@ fun PaymentScreen(
                                 )
                             }
 
+                            if (isBillAdjusted && adjustState.discountPaise > 0L) {
+                                Surface(
+                                    shape = RoundedCornerShape(8.dp),
+                                    color = BananaLeafSoft,
+                                    modifier = Modifier.testTag("payment_discount_summary")
+                                ) {
+                                    Text(
+                                        text = strings.discountSavedSummary.format(
+                                            BusinessDayUtils.formatRupees(adjustState.discountPaise),
+                                            adjustState.discountPercentDisplay
+                                        ),
+                                        style = MaterialTheme.typography.labelMedium.copy(fontFeatureSettings = "tnum"),
+                                        fontWeight = FontWeight.SemiBold,
+                                        color = BananaLeaf,
+                                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
+                                    )
+                                }
+                            }
+
                             Row(
                                 horizontalArrangement = Arrangement.spacedBy(8.dp),
                                 verticalAlignment = Alignment.CenterVertically
@@ -364,7 +387,10 @@ fun PaymentScreen(
                                 if (isBillAdjusted || !isBillAmountValid) {
                                     TextButton(
                                         onClick = {
-                                            billAmountText = BusinessDayUtils.formatPaiseForInput(originalTotalPaise)
+                                            adjustState = BillAdjustmentCalculator.initialState(
+                                                originalTotalPaise,
+                                                adjustState.mode
+                                            )
                                         },
                                         modifier = Modifier.testTag("payment_reset_amount_button")
                                     ) {
@@ -374,24 +400,145 @@ fun PaymentScreen(
                             }
 
                             if (isEditingBillAmount) {
-                                OutlinedTextField(
-                                    value = billAmountText,
-                                    onValueChange = { input ->
-                                        if (input.length <= 10 && input.all { it.isDigit() || it == '.' }) {
-                                            billAmountText = input
-                                        }
-                                    },
-                                    label = { Text(strings.finalBillAmountLabel) },
-                                    singleLine = true,
-                                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
-                                    isError = !isBillAmountValid,
-                                    supportingText = if (!isBillAmountValid) {
-                                        { Text(strings.errBillAmountInvalid, color = Chilli) }
-                                    } else null,
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .testTag("payment_bill_amount_input")
-                                )
+                                Column(
+                                    verticalArrangement = Arrangement.spacedBy(10.dp),
+                                    modifier = Modifier.fillMaxWidth()
+                                ) {
+                                    Row(
+                                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                        modifier = Modifier.fillMaxWidth()
+                                    ) {
+                                        FilterChip(
+                                            selected = adjustState.mode == BillAdjustmentMode.AMOUNT,
+                                            onClick = {
+                                                adjustState = BillAdjustmentCalculator.onModeChanged(
+                                                    adjustState,
+                                                    BillAdjustmentMode.AMOUNT
+                                                )
+                                                viewModel.setBillAdjustmentMode(BillAdjustmentMode.AMOUNT)
+                                            },
+                                            label = {
+                                                Text(
+                                                    text = strings.adjustDiscountRupeesChip,
+                                                    textAlign = TextAlign.Center,
+                                                    modifier = Modifier.fillMaxWidth()
+                                                )
+                                            },
+                                            colors = FilterChipDefaults.filterChipColors(
+                                                selectedContainerColor = BananaLeafSoft,
+                                                selectedLabelColor = BananaLeaf
+                                            ),
+                                            modifier = Modifier
+                                                .weight(1f)
+                                                .testTag("payment_adjust_mode_amount")
+                                        )
+                                        FilterChip(
+                                            selected = adjustState.mode == BillAdjustmentMode.PERCENT,
+                                            onClick = {
+                                                adjustState = BillAdjustmentCalculator.onModeChanged(
+                                                    adjustState,
+                                                    BillAdjustmentMode.PERCENT
+                                                )
+                                                viewModel.setBillAdjustmentMode(BillAdjustmentMode.PERCENT)
+                                            },
+                                            label = {
+                                                Text(
+                                                    text = strings.adjustDiscountPercentChip,
+                                                    textAlign = TextAlign.Center,
+                                                    modifier = Modifier.fillMaxWidth()
+                                                )
+                                            },
+                                            colors = FilterChipDefaults.filterChipColors(
+                                                selectedContainerColor = BananaLeafSoft,
+                                                selectedLabelColor = BananaLeaf
+                                            ),
+                                            modifier = Modifier
+                                                .weight(1f)
+                                                .testTag("payment_adjust_mode_percent")
+                                        )
+                                    }
+
+                                    Row(
+                                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                                        modifier = Modifier.fillMaxWidth()
+                                    ) {
+                                        val discountFieldError = adjustState.error == BillAdjustmentError.INVALID_PERCENT ||
+                                            adjustState.error == BillAdjustmentError.INVALID_DISCOUNT_AMOUNT ||
+                                            adjustState.error == BillAdjustmentError.DISCOUNT_EXCEEDS_SUBTOTAL
+                                        OutlinedTextField(
+                                            value = adjustState.discountInput,
+                                            onValueChange = { input ->
+                                                adjustState = BillAdjustmentCalculator.onDiscountInputChanged(
+                                                    subtotalPaise = originalTotalPaise,
+                                                    mode = adjustState.mode,
+                                                    rawInput = input
+                                                )
+                                            },
+                                            label = {
+                                                Text(
+                                                    text = if (adjustState.mode == BillAdjustmentMode.PERCENT) {
+                                                        strings.discountPercentLabel
+                                                    } else {
+                                                        strings.discountAmountLabel
+                                                    },
+                                                    maxLines = 1,
+                                                    overflow = TextOverflow.Ellipsis
+                                                )
+                                            },
+                                            suffix = {
+                                                Text(if (adjustState.mode == BillAdjustmentMode.PERCENT) "%" else "₹")
+                                            },
+                                            singleLine = true,
+                                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                                            isError = discountFieldError,
+                                            modifier = Modifier
+                                                .weight(1f)
+                                                .testTag("payment_discount_input")
+                                        )
+                                        OutlinedTextField(
+                                            value = adjustState.finalBillInput,
+                                            onValueChange = { input ->
+                                                adjustState = BillAdjustmentCalculator.onFinalBillInputChanged(
+                                                    subtotalPaise = originalTotalPaise,
+                                                    mode = adjustState.mode,
+                                                    rawInput = input
+                                                )
+                                            },
+                                            label = {
+                                                Text(
+                                                    text = strings.finalBillAmountLabel,
+                                                    maxLines = 1,
+                                                    overflow = TextOverflow.Ellipsis
+                                                )
+                                            },
+                                            prefix = { Text("₹") },
+                                            singleLine = true,
+                                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                                            isError = adjustState.error == BillAdjustmentError.INVALID_FINAL_AMOUNT,
+                                            modifier = Modifier
+                                                .weight(1f)
+                                                .testTag("payment_bill_amount_input")
+                                        )
+                                    }
+
+                                    val errorLabel = when (adjustState.error) {
+                                        BillAdjustmentError.INVALID_PERCENT -> strings.errDiscountPercentInvalid
+                                        BillAdjustmentError.DISCOUNT_EXCEEDS_SUBTOTAL -> strings.errDiscountExceedsSubtotal
+                                        BillAdjustmentError.INVALID_DISCOUNT_AMOUNT,
+                                        BillAdjustmentError.INVALID_FINAL_AMOUNT -> strings.errBillAmountInvalid
+                                        null -> null
+                                    }
+                                    if (errorLabel != null) {
+                                        Text(
+                                            text = errorLabel,
+                                            color = Chilli,
+                                            style = MaterialTheme.typography.bodySmall,
+                                            modifier = Modifier
+                                                .fillMaxWidth()
+                                                .testTag("payment_adjust_error")
+                                        )
+                                    }
+                                }
                             }
                         }
                     }
@@ -482,8 +629,8 @@ fun PaymentScreen(
                     } else {
                         val orderTitle = when {
                             isQuickCheckout -> order.customerName.ifBlank { strings.quickCheckoutLabel }
-                            order.typeEnum == OrderType.TAKEAWAY -> order.takeawayCode
-                            else -> order.tableName
+                            order.typeEnum == OrderType.TAKEAWAY -> order.takeawayCode.ifBlank { strings.takeawayLabel }
+                            else -> order.tableName.ifBlank { strings.dineInLabel }
                         }
                         val merchantName = snapshot.profile?.restaurantName.orEmpty()
                         val hasValidDynamicUpi = remember(savedUpiId) { QrCodeUtils.isValidUpiId(savedUpiId) }
@@ -615,6 +762,20 @@ fun PaymentScreen(
                                     ) {
                                         Text(if (uploadedQrBitmap == null) strings.uploadQrButton else strings.replaceQrButton)
                                     }
+                                } else if (isBillAmountValid && effectiveTotalPaise == 0L) {
+                                    Icon(
+                                        imageVector = Icons.Rounded.CheckCircle,
+                                        contentDescription = null,
+                                        tint = BananaLeaf,
+                                        modifier = Modifier.size(44.dp)
+                                    )
+                                    Text(
+                                        text = strings.zeroBillUpiNotice,
+                                        style = MaterialTheme.typography.bodyMedium,
+                                        color = BananaLeaf,
+                                        textAlign = TextAlign.Center,
+                                        modifier = Modifier.testTag("upi_zero_bill_notice")
+                                    )
                                 } else if (!isBillAmountValid && hasValidDynamicUpi && !isEditingUpi) {
                                     Icon(
                                         imageVector = AppIcons.QrCode2,
@@ -729,7 +890,7 @@ fun PaymentScreen(
 
                     Button(
                         onClick = {
-                            if (!isBillAmountValid) return@Button
+                            if (isSaving || paymentDone || !isBillAmountValid) return@Button
                             val finalBill = effectiveTotalPaise
                             val finalReceived = if (selectedMethod == PaymentMethod.CASH) receivedPaise else finalBill
                             completedAmountPaise = finalBill

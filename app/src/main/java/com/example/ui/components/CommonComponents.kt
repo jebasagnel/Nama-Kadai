@@ -1607,6 +1607,9 @@ fun OrderSummaryCard(
                     overflow = TextOverflow.Ellipsis
                 )
                 val metaParts = buildList {
+                    if (!tableManagementEnabled || order.tableId.isBlank()) {
+                        add(if (isTakeaway) strings.takeawayLabel else strings.dineInLabel)
+                    }
                     if (tableManagementEnabled && !isTakeaway && order.peopleCount > 0) {
                         add(strings.peopleCountShort.format(order.peopleCount.toInt()))
                     }
@@ -1812,7 +1815,8 @@ fun ItemEditorDialog(
     onAddInlineCategory: (name: String, onCreated: (String) -> Unit) -> Unit,
     onDismiss: () -> Unit,
     onSave: (name: String, pricePaise: Long, categoryId: String, active: Boolean, photoBase64: String, dietaryType: DietaryType) -> Unit,
-    onDelete: (() -> Unit)? = null
+    onDelete: (() -> Unit)? = null,
+    showDietarySelector: Boolean = true
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
@@ -2103,18 +2107,20 @@ fun ItemEditorDialog(
                     }
                 }
 
-                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    Text(
-                        text = strings.dietaryTypeLabel,
-                        style = MaterialTheme.typography.labelLarge,
-                        color = FilterCoffeeMuted
-                    )
-                    DietaryTypeSelector(
-                        selected = formState.dietaryType,
-                        onSelect = { formState = formState.copy(dietaryType = it) },
-                        strings = strings,
-                        testTagPrefix = "item_editor_dietary"
-                    )
+                if (showDietarySelector) {
+                    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        Text(
+                            text = strings.dietaryTypeLabel,
+                            style = MaterialTheme.typography.labelLarge,
+                            color = FilterCoffeeMuted
+                        )
+                        DietaryTypeSelector(
+                            selected = formState.dietaryType,
+                            onSelect = { formState = formState.copy(dietaryType = it) },
+                            strings = strings,
+                            testTagPrefix = "item_editor_dietary"
+                        )
+                    }
                 }
 
                 Row(
