@@ -518,6 +518,68 @@ interface UiStrings {
     val menuExportRowSub: String
     val menuExportEmptySub: String
     val menuItemsEmptySearchMsg: String
+    val appUpdateCardTitle: String
+    val appUpdateAvailableTitle: String
+    val appUpdateAvailableSub: String
+    val installUpdateButton: String
+    val checkForUpdatesButton: String
+    val checkingForUpdatesLabel: String
+    val appUpToDateMsg: String
+    val appUpdateDownloadingMsg: String
+    val appUpdateDownloadingUnknownMsg: String
+    val appUpdatePermissionTitle: String
+    val appUpdatePermissionMsg: String
+    val allowInstallPermissionButton: String
+    val updateSourceNotConfiguredMsg: String
+    val appUpdateWhatsNewTitle: String
+    val appUpdateReadyInstallerMsg: String
+    val appUpdateBadgeLabel: String
+    val dismissLabel: String
+    val smartAlertsSectionTitle: String
+    val smartAlertsToggleTitle: String
+    val smartAlertsToggleOnSub: String
+    val smartAlertsToggleOffSub: String
+    val openingTimeLabel: String
+    val closingTimeLabel: String
+    val smartAlertsSavedMsg: String
+    val notifPermissionNeededMsg: String
+    val allowNotificationsButton: String
+    val notifPreOpenTitle: String
+    val notifPreOpenBodyFull: String
+    val notifPreOpenBodyItems: String
+    val notifPreOpenBodyFallback: String
+    val notifOpeningTitle: String
+    val notifOpeningBody: String
+    val notifShiftPulseTitle: String
+    val notifPulseStatsOrdersAndTokens: String
+    val notifPulseStatsOrdersAndOpen: String
+    val notifPulseStatsOrdersOnly: String
+    val notifPulseStatsOpenOnly: String
+    val notifPulseStatsZeroFallback: String
+    val notifPulseTipCombos: String
+    val notifPulseTipQuickBill: String
+    val notifPulseTipSettleOpen: String
+    val notifPulseTipStockCheck: String
+    val notifUnsettledGuardTitle: String
+    val notifUnsettledGuardBodyWithTokens: String
+    val notifUnsettledGuardBody: String
+    val notifPreCloseTitle: String
+    val notifPreCloseBodyOpenWithTokens: String
+    val notifPreCloseBodyOpen: String
+    val notifPreCloseBodyClear: String
+    val notifDayEndTitle: String
+    val notifDayEndBodyWithOrders: String
+    val notifDayEndBodyFallback: String
+    val updateNowButton: String
+    val remindMeLaterButton: String
+    val updateGraceBannerSub: String
+    val updateMandatoryTitle: String
+    val updateReadyMandatoryBody: String
+    val updateDownloadingMandatoryBody: String
+    val updateDataSafeNote: String
+    val retryDownloadButton: String
+    val notifUpdateReminderTitle: String
+    val notifUpdateReminderBody: String
 }
 
 object AppStrings {
@@ -1034,6 +1096,68 @@ private object EnglishStrings : UiStrings {
     override val menuExportRowSub = "Share or save %1\$d items as JSON or CSV"
     override val menuExportEmptySub = "Add at least one item to export"
     override val menuItemsEmptySearchMsg = "No matching items found"
+    override val appUpdateCardTitle = "App Updates"
+    override val appUpdateAvailableTitle = "Update available: v%1\$s"
+    override val appUpdateAvailableSub = "New release ready to install · Keeps all store data"
+    override val installUpdateButton = "Install Update"
+    override val checkForUpdatesButton = "Check for Updates"
+    override val checkingForUpdatesLabel = "Checking…"
+    override val appUpToDateMsg = "You're up to date (%1\$s)"
+    override val appUpdateDownloadingMsg = "Downloading update… %1\$d%%"
+    override val appUpdateDownloadingUnknownMsg = "Downloading update…"
+    override val appUpdatePermissionTitle = "Allow app installs"
+    override val appUpdatePermissionMsg = "Allow KadaiOrder to install app updates in Android Settings, then return here to install."
+    override val allowInstallPermissionButton = "Allow & Continue"
+    override val updateSourceNotConfiguredMsg = "In-app updates are not configured for this build."
+    override val appUpdateWhatsNewTitle = "What's new"
+    override val appUpdateReadyInstallerMsg = "Update downloaded. Opening Android installer…"
+    override val appUpdateBadgeLabel = "Update v%1\$s available"
+    override val dismissLabel = "Dismiss"
+    override val smartAlertsSectionTitle = "Business Hours & Smart Alerts"
+    override val smartAlertsToggleTitle = "Smart Shift Alerts"
+    override val smartAlertsToggleOnSub = "Opening prep, 2-hour pulse, open bill guard & day-end wrap"
+    override val smartAlertsToggleOffSub = "Turn ON for shop-specific shift & unsettled order reminders"
+    override val openingTimeLabel = "Opening Time"
+    override val closingTimeLabel = "Closing Time"
+    override val smartAlertsSavedMsg = "Business hours & smart alerts updated"
+    override val notifPermissionNeededMsg = "Allow notifications in Android Settings to show lock-screen & shift alerts."
+    override val allowNotificationsButton = "Allow Notifications"
+    override val notifPreOpenTitle = "%1\$s opens at %2\$s"
+    override val notifPreOpenBodyFull = "1 hour to open: %1\$d menu items & %2\$d combos ready. Check cash float & counter prep!"
+    override val notifPreOpenBodyItems = "1 hour to open: %1\$d menu items ready. Check item stock, UPI QR & cash float!"
+    override val notifPreOpenBodyFallback = "1 hour to open: Review menu availability, UPI QR & opening cash drawer."
+    override val notifOpeningTitle = "%1\$s is open for service!"
+    override val notifOpeningBody = "Shift hours %1\$s – %2\$s started. Tap to take your first order cleanly."
+    override val notifShiftPulseTitle = "%1\$s · Shift Pulse"
+    override val notifPulseStatsOrdersAndTokens = "Today: %1\$d orders · %2\$d open (%3\$s)."
+    override val notifPulseStatsOrdersAndOpen = "Today: %1\$d orders · %2\$d open bills waiting settlement."
+    override val notifPulseStatsOrdersOnly = "Today: %1\$d orders recorded so far, all bills settled."
+    override val notifPulseStatsOpenOnly = "%1\$d active open bill still waiting at counter."
+    override val notifPulseStatsZeroFallback = "Counter is synced and ready for the next rush."
+    override val notifPulseTipCombos = "Tip: Suggest combos to lift average bill value."
+    override val notifPulseTipQuickBill = "Tip: Keep top sellers stocked for fast counter billing."
+    override val notifPulseTipSettleOpen = "Tip: Tap open Eat-Then-Pay cards when tables finish."
+    override val notifPulseTipStockCheck = "Tip: Toggle out-of-stock dishes off so staff never mis-order."
+    override val notifUnsettledGuardTitle = "%1\$d open bill(s) awaiting payment"
+    override val notifUnsettledGuardBodyWithTokens = "%1\$s: %2\$d unpaid order(s) (%3\$s). Tap to review and settle before customers leave."
+    override val notifUnsettledGuardBody = "%1\$s: %2\$d open Dine-In / Eat-Then-Pay order(s) still unpaid. Tap to settle."
+    override val notifPreCloseTitle = "%1\$s closes in 30 mins (%2\$s)"
+    override val notifPreCloseBodyOpenWithTokens = "Settle %1\$d open order(s) (%2\$s) before closing counter."
+    override val notifPreCloseBodyOpen = "Reminder: %1\$d open order(s) still unpaid before closing."
+    override val notifPreCloseBodyClear = "All bills clear across %1\$d orders today! Prep final counter tally."
+    override val notifDayEndTitle = "%1\$s · Day-End Wrap-Up"
+    override val notifDayEndBodyWithOrders = "Great shift (%1\$d orders)! Share today's WhatsApp sales summary & save a store backup."
+    override val notifDayEndBodyFallback = "Closing time reached. Review today's Sales tab & save a quick store backup before heading out."
+    override val updateNowButton = "Update Now"
+    override val remindMeLaterButton = "Remind Me Later"
+    override val updateGraceBannerSub = "Auto-installs in %1\$d day(s) · Tap to update"
+    override val updateMandatoryTitle = "Update Ready to Install (v%1\$s)"
+    override val updateReadyMandatoryBody = "This update has been waiting for 6+ days. Install v%1\$s now so your POS stays up to date."
+    override val updateDownloadingMandatoryBody = "Downloading required update v%1\$s (%2\$s)..."
+    override val updateDataSafeNote = "All your shop data, orders, tables, backups, and login session stay 100% safe."
+    override val retryDownloadButton = "Retry Download"
+    override val notifUpdateReminderTitle = "%1\$s update v%2\$s available"
+    override val notifUpdateReminderBody = "%1\$d day(s) left before auto-install. Tap to update KadaiOrder without losing any shop data."
 }
 
 private object TanglishStrings : UiStrings {
@@ -1542,6 +1666,68 @@ private object TanglishStrings : UiStrings {
     override val menuExportRowSub = "%1\$d ஐட்டம்ஸை JSON அல்லது CSV ஆக சேமி / பகிர்"
     override val menuExportEmptySub = "எக்ஸ்போர்ட் செய்ய குறைந்தது 1 ஐட்டம் சேர்க்கவும்"
     override val menuItemsEmptySearchMsg = "பொருந்தும் ஐட்டம் இல்லை"
+    override val appUpdateCardTitle = "ஆப் அப்டேட்ஸ்"
+    override val appUpdateAvailableTitle = "புதிய அப்டேட்: v%1\$s"
+    override val appUpdateAvailableSub = "இன்ஸ்டால் செய்ய தயார் · பழைய டேட்டா பாதுகாக்கப்படும்"
+    override val installUpdateButton = "அப்டேட் இன்ஸ்டால்"
+    override val checkForUpdatesButton = "அப்டேட் செக் செய்"
+    override val checkingForUpdatesLabel = "சரிபார்க்கிறது…"
+    override val appUpToDateMsg = "சமீபத்திய வெர்ஷன் உள்ளது (%1\$s)"
+    override val appUpdateDownloadingMsg = "டவுன்லோட் ஆகிறது… %1\$d%%"
+    override val appUpdateDownloadingUnknownMsg = "டவுன்லோட் ஆகிறது…"
+    override val appUpdatePermissionTitle = "ஆப் இன்ஸ்டால் அனுமதி"
+    override val appUpdatePermissionMsg = "ஆண்ட்ராய்டு செட்டிங்ஸில் KadaiOrder-க்கு ஆப் அப்டேட் இன்ஸ்டால் அனுமதி அளித்து திரும்பவும்."
+    override val allowInstallPermissionButton = "அனுமதி & தொடர்"
+    override val updateSourceNotConfiguredMsg = "இந்த பில்டில் ஆப் அப்டேட் அமைக்கப்படவில்லை."
+    override val appUpdateWhatsNewTitle = "புதிய மாற்றங்கள்"
+    override val appUpdateReadyInstallerMsg = "அப்டேட் டவுன்லோட் ஆனது. இன்ஸ்டாலர் திறக்கிறது…"
+    override val appUpdateBadgeLabel = "அப்டேட் v%1\$s உள்ளது"
+    override val dismissLabel = "மறை"
+    override val smartAlertsSectionTitle = "கடை நேரம் & ஸ்மார்ட் அலர்ட்ஸ்"
+    override val smartAlertsToggleTitle = "ஸ்மார்ட் ஷிப்ட் அலர்ட்ஸ்"
+    override val smartAlertsToggleOnSub = "திறப்பு, 2-மணிநேர நிலவரம், திறந்த பில் & நாள் முடிவு நினைவூட்டல்"
+    override val smartAlertsToggleOffSub = "கடைக்கான ஷிப்ட் & பில் நினைவூட்டல்களுக்கு ஆன் செய்யவும்"
+    override val openingTimeLabel = "திறக்கும் நேரம்"
+    override val closingTimeLabel = "மூடும் நேரம்"
+    override val smartAlertsSavedMsg = "கடை நேரம் & அலர்ட்ஸ் சேமிக்கப்பட்டது"
+    override val notifPermissionNeededMsg = "லாக்-ஸ்கிரீன் அலர்ட்ஸ் பெற நோட்டிபிகேஷன் அனுமதி அளிக்கவும்."
+    override val allowNotificationsButton = "அனுமதி அளி"
+    override val notifPreOpenTitle = "%1\$s %2\$s மணிக்கு திறக்கிறது"
+    override val notifPreOpenBodyFull = "திறக்க 1 மணி நேரம் உள்ளது: %1\$d ஐட்டம்ஸ் & %2\$d காம்போஸ் தயார். கேஷ் & கவுண்டர் சரிபார்க்கவும்!"
+    override val notifPreOpenBodyItems = "திறக்க 1 மணி நேரம் உள்ளது: %1\$d மெனு ஐட்டம்ஸ் தயார். ஸ்டாக் & கேஷ் சரிபார்க்கவும்!"
+    override val notifPreOpenBodyFallback = "திறக்க 1 மணி நேரம் உள்ளது: மெனு, யுபிஐ QR & கேஷ் பாக்ஸ் சரிபார்க்கவும்."
+    override val notifOpeningTitle = "%1\$s சேவைக்கு தயார்!"
+    override val notifOpeningBody = "இன்றைய ஷிப்ட் (%1\$s – %2\$s) தொடங்கியது. முதல் ஆர்டரை எடுக்க தட்டவும்."
+    override val notifShiftPulseTitle = "%1\$s · ஷிப்ட் நிலவரம்"
+    override val notifPulseStatsOrdersAndTokens = "இன்று: %1\$d ஆர்டர் · %2\$d பில் நிலுவை (%3\$s)."
+    override val notifPulseStatsOrdersAndOpen = "இன்று: %1\$d ஆர்டர் · %2\$d பில் இன்னும் செட்டில் ஆகவில்லை."
+    override val notifPulseStatsOrdersOnly = "இன்று: இதுவரை %1\$d ஆர்டர், அனைத்து பில்லும் முடிந்தது."
+    override val notifPulseStatsOpenOnly = "கவுண்டரில் %1\$d ஆக்டிவ் பில் இன்னும் நிலுவையில் உள்ளது."
+    override val notifPulseStatsZeroFallback = "கவுண்டர் தயாராக உள்ளது. அடுத்த ஆர்டருக்கு ரெடி!"
+    override val notifPulseTipCombos = "டிப்: ஆவரேஜ் பில் உயர காம்போக்களை பரிந்துரையுங்கள்."
+    override val notifPulseTipQuickBill = "டிப்: வேகமான பில்லிங்கிற்கு முக்கிய ஐட்டம்ஸ் தயாராக வைக்கவும்."
+    override val notifPulseTipSettleOpen = "டிப்: டேபிள் முடிந்தவுடன் திறந்த பில்களை செட்டில் செய்யவும்."
+    override val notifPulseTipStockCheck = "டிப்: தீர்ந்த ஐட்டங்களை ஆஃப் செய்தால் தவறான ஆர்டர் தவிர்க்கலாம்."
+    override val notifUnsettledGuardTitle = "%1\$d திறந்த பில் பேமெண்ட் நிலுவையில்"
+    override val notifUnsettledGuardBodyWithTokens = "%1\$s: %2\$d பில் (%3\$s) பேமெண்ட் பாக்கி. கஸ்டமர் செல்லும் முன் செட்டில் செய்யவும்."
+    override val notifUnsettledGuardBody = "%1\$s: %2\$d டைன்-இன் / பில் இன்னும் செட்டில் ஆகவில்லை. பார்க்க தட்டவும்."
+    override val notifPreCloseTitle = "%1\$s மூட 30 நிமிடம் (%2\$s)"
+    override val notifPreCloseBodyOpenWithTokens = "கடை மூடும் முன் %1\$d திறந்த பில் (%2\$s) செட்டில் செய்யவும்."
+    override val notifPreCloseBodyOpen = "நினைவூட்டல்: கடை மூடும் முன் %1\$d பில் இன்னும் பாக்கி."
+    override val notifPreCloseBodyClear = "இன்றைய %1\$d ஆர்டரின் அனைத்து பில்லும் முடிந்தது! இறுதி கணக்கு தயார் செய்யவும்."
+    override val notifDayEndTitle = "%1\$s · நாள் முடிவு"
+    override val notifDayEndBodyWithOrders = "சிறப்பான நாள் (%1\$d ஆர்டர்)! இன்றைய வாட்ஸ்அப் சேல்ஸ் சுருக்கம் பகிர்ந்து பேக்கப் சேமிக்கவும்."
+    override val notifDayEndBodyFallback = "மூடும் நேரம் வந்தது. சேல்ஸ் டேப் பார்த்து ஸ்டோர் பேக்கப் சேமிக்கவும்."
+    override val updateNowButton = "இப்போது அப்டேட்"
+    override val remindMeLaterButton = "பிறகு நினைவூட்டு"
+    override val updateGraceBannerSub = "%1\$d நாளில் ஆட்டோ-இன்ஸ்டால் · அப்டேட் செய்ய தட்டவும்"
+    override val updateMandatoryTitle = "அப்டேட் இன்ஸ்டால் தயார் (v%1\$s)"
+    override val updateReadyMandatoryBody = "இந்த அப்டேட் 6+ நாட்களாக உள்ளது. உங்கள் பிஓஎஸ் சிறப்பாக இயங்க v%1\$s இப்போது இன்ஸ்டால் செய்யவும்."
+    override val updateDownloadingMandatoryBody = "அவசியமான அப்டேட் v%1\$s பதிவிறக்குகிறது (%2\$s)..."
+    override val updateDataSafeNote = "உங்கள் கடை டேட்டா, ஆர்டர், பேக்கப் மற்றும் லாகின் 100% பாதுகாப்பாக இருக்கும்."
+    override val retryDownloadButton = "மீண்டும் பதிவிறக்கு"
+    override val notifUpdateReminderTitle = "%1\$s புதிய அப்டேட் v%2\$s தயார்"
+    override val notifUpdateReminderBody = "ஆட்டோ-இன்ஸ்டாலுக்கு இன்னும் %1\$d நாள் உள்ளது. டேட்டா இழப்பின்றி அப்டேட் செய்ய தட்டவும்."
 }
 
 private object HinglishStrings : UiStrings {
@@ -2050,4 +2236,66 @@ private object HinglishStrings : UiStrings {
     override val menuExportRowSub = "%1\$d आइटम्स को JSON या CSV में सेव या शेयर करें"
     override val menuExportEmptySub = "एक्सपोर्ट के लिए कम से कम 1 आइटम जोड़ें"
     override val menuItemsEmptySearchMsg = "कोई मिलता आइटम नहीं मिला"
+    override val appUpdateCardTitle = "ऐप अपडेट्स"
+    override val appUpdateAvailableTitle = "नया अपडेट उपलब्ध: v%1\$s"
+    override val appUpdateAvailableSub = "इंस्टॉल के लिए तैयार · आपका डेटा सुरक्षित रहेगा"
+    override val installUpdateButton = "अपडेट इंस्टॉल करें"
+    override val checkForUpdatesButton = "अपडेट चेक करें"
+    override val checkingForUpdatesLabel = "चेक हो रहा है…"
+    override val appUpToDateMsg = "आप लेटेस्ट वर्ज़न पर हैं (%1\$s)"
+    override val appUpdateDownloadingMsg = "अपडेट डाउनलोड हो रहा है… %1\$d%%"
+    override val appUpdateDownloadingUnknownMsg = "अपडेट डाउनलोड हो रहा है…"
+    override val appUpdatePermissionTitle = "ऐप इंस्टॉल अनुमति दें"
+    override val appUpdatePermissionMsg = "एंड्रॉइड सेटिंग्स में KadaiOrder को ऐप अपडेट इंस्टॉल करने की अनुमति दें, फिर यहाँ लौटें।"
+    override val allowInstallPermissionButton = "अनुमति दें"
+    override val updateSourceNotConfiguredMsg = "इस बिल्ड के लिए इन-ऐप अपडेट कॉन्फ़िगर नहीं है।"
+    override val appUpdateWhatsNewTitle = "नया क्या है"
+    override val appUpdateReadyInstallerMsg = "अपडेट डाउनलोड हो गया। इंस्टॉलर खुल रहा है…"
+    override val appUpdateBadgeLabel = "अपडेट v%1\$s उपलब्ध"
+    override val dismissLabel = "बंद करें"
+    override val smartAlertsSectionTitle = "बिज़नेस घंटे और स्मार्ट अलर्ट्स"
+    override val smartAlertsToggleTitle = "स्मार्ट शिफ़्ट अलर्ट्स"
+    override val smartAlertsToggleOnSub = "ओपनिंग, हर 2 घंटे अपडेट, बकाया बिल और डे-एंड रिमाइंडर"
+    override val smartAlertsToggleOffSub = "शॉप शिफ़्ट और पेंडिंग बिल अलर्ट के लिए चालू करें"
+    override val openingTimeLabel = "खुलने का समय"
+    override val closingTimeLabel = "बंद होने का समय"
+    override val smartAlertsSavedMsg = "बिज़नेस घंटे और अलर्ट्स अपडेट हो गए"
+    override val notifPermissionNeededMsg = "लॉक-स्क्रीन अलर्ट्स पाने के लिए नोटिफ़िकेशन अनुमति दें।"
+    override val allowNotificationsButton = "अनुमति दें"
+    override val notifPreOpenTitle = "%1\$s %2\$s बजे खुल रहा है"
+    override val notifPreOpenBodyFull = "खुलने में 1 घंटा बाकी: %1\$d आइटम्स और %2\$d कॉम्बो तैयार। कैश व काउंटर चेक करें!"
+    override val notifPreOpenBodyItems = "खुलने में 1 घंटा बाकी: %1\$d मेनू आइटम तैयार। स्टॉक, यूपीआई QR और कैश चेक करें!"
+    override val notifPreOpenBodyFallback = "खुलने में 1 घंटा बाकी: मेनू, यूपीआई QR और कैश ड्रॉअर चेक करें।"
+    override val notifOpeningTitle = "%1\$s ऑर्डर्स के लिए खुल गया है!"
+    override val notifOpeningBody = "आज की शिफ़्ट (%1\$s – %2\$s) शुरू हो गई है। पहला ऑर्डर लेने के लिए टैप करें।"
+    override val notifShiftPulseTitle = "%1\$s · शिफ़्ट पल्स"
+    override val notifPulseStatsOrdersAndTokens = "आज: %1\$d ऑर्डर · %2\$d ओपन बिल (%3\$s)."
+    override val notifPulseStatsOrdersAndOpen = "आज: %1\$d ऑर्डर · %2\$d ओपन बिल पेमेंट बाकी हैं।"
+    override val notifPulseStatsOrdersOnly = "आज: अब तक %1\$d ऑर्डर दर्ज हुए, सभी बिल सेटल हैं।"
+    override val notifPulseStatsOpenOnly = "%1\$d एक्टिव ओपन बिल अभी काउंटर पर पेंडिंग है।"
+    override val notifPulseStatsZeroFallback = "काउंटर सिंक और तैयार है—अगले रश के लिए रेडी!"
+    override val notifPulseTipCombos = "टिप: औसत बिल बढ़ाने के लिए कॉम्बो सुझाएं।"
+    override val notifPulseTipQuickBill = "टिप: तेज़ बिलिंग के लिए पॉपुलर आइटम्स स्टॉक में रखें।"
+    override val notifPulseTipSettleOpen = "टिप: खाना खत्म होते ही ओपन ईट-देन-पे कार्ड सेटल करें।"
+    override val notifPulseTipStockCheck = "टिप: खत्म आइटम ऑफ कर दें ताकि गलत ऑर्डर न लगे।"
+    override val notifUnsettledGuardTitle = "%1\$d ओपन बिल पेमेंट बाकी है"
+    override val notifUnsettledGuardBodyWithTokens = "%1\$s: %2\$d बकाया ऑर्डर (%3\$s)। ग्राहक के जाने से पहले बिल सेटल करें।"
+    override val notifUnsettledGuardBody = "%1\$s: %2\$d ओपन ऑर्डर अभी अनपेड हैं। सेटल करने के लिए टैप करें।"
+    override val notifPreCloseTitle = "%1\$s बंद होने में 30 मिनट (%2\$s)"
+    override val notifPreCloseBodyOpenWithTokens = "बंद करने से पहले %1\$d ओपन ऑर्डर (%2\$s) सेटल कर लें।"
+    override val notifPreCloseBodyOpen = "रिमाइंडर: बंद होने से पहले %1\$d ओपन बिल अभी बाकी हैं।"
+    override val notifPreCloseBodyClear = "आज के %1\$d ऑर्डर के सभी बिल सेटल हैं! क्लोज़िंग टैली तैयार करें।"
+    override val notifDayEndTitle = "%1\$s · डे-एंड रैप-अप"
+    override val notifDayEndBodyWithOrders = "शानदार शिफ़्ट (%1\$d ऑर्डर)! आज की व्हाट्सऐप सेल्स समरी शेयर करें और बैकअप सेव करें।"
+    override val notifDayEndBodyFallback = "बंद होने का समय हो गया। सेल्स टैब चेक करें और जाने से पहले स्टोर बैकअप सेव करें।"
+    override val updateNowButton = "अभी अपडेट करें"
+    override val remindMeLaterButton = "बाद में याद दिलाएं"
+    override val updateGraceBannerSub = "%1\$d दिन में ऑटो-इंस्टॉल · अपडेट करने के लिए टैप करें"
+    override val updateMandatoryTitle = "अपडेट इंस्टॉल के लिए तैयार (v%1\$s)"
+    override val updateReadyMandatoryBody = "यह अपडेट 6+ दिनों से लंबित है। पीओएस को सुचारू रखने के लिए v%1\$s अभी इंस्टॉल करें।"
+    override val updateDownloadingMandatoryBody = "जरूरी अपडेट v%1\$s डाउनलोड हो रहा है (%2\$s)..."
+    override val updateDataSafeNote = "आपका सारा शॉप डेटा, ऑर्डर्स, बैकअप और लॉगिन सेशन 100% सुरक्षित रहेगा।"
+    override val retryDownloadButton = "फिर से डाउनलोड करें"
+    override val notifUpdateReminderTitle = "%1\$s अपडेट v%2\$s उपलब्ध है"
+    override val notifUpdateReminderBody = "ऑटो-इंस्टॉल में %1\$d दिन बाकी हैं। बिना डेटा खोए अपडेट करने के लिए टैप करें।"
 }

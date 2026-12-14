@@ -53,11 +53,14 @@ import com.example.data.model.AppLanguage
 import com.example.i18n.UiStrings
 import com.example.ui.MainViewModel
 import com.example.ui.RestaurantSnapshot
+import com.example.ui.components.AppUpdatesSettingsCard
 import com.example.ui.components.KadaiSegmentedTabs
 import com.example.ui.components.SegmentedTabOption
+import com.example.ui.components.SmartAlertsSettingsCard
 import com.example.ui.theme.AppIcons
 import com.example.ui.theme.BananaLeaf
 import com.example.ui.theme.BananaLeafSoft
+import com.example.util.AppUpdateUiState
 import com.example.ui.theme.Chilli
 import com.example.ui.theme.ChilliSoft
 import com.example.ui.theme.FilterCoffee
@@ -230,12 +233,22 @@ fun SettingsScreen(
                         val hasPendingWrites by viewModel.hasPendingWrites.collectAsStateWithLifecycle()
                         val tableManagementEnabled by viewModel.tableManagementEnabled.collectAsStateWithLifecycle()
                         val quickPayNowEnabled by viewModel.quickPayNowEnabled.collectAsStateWithLifecycle()
+                        val appUpdateState by viewModel.appUpdateState.collectAsStateWithLifecycle()
+                        val availableUpdateVersion = when (val s = appUpdateState) {
+                            is AppUpdateUiState.UpdateAvailable -> s.release.latestVersionName
+                            is AppUpdateUiState.Downloading -> s.release.latestVersionName
+                            is AppUpdateUiState.ReadyToInstall -> s.release.latestVersionName
+                            else -> null
+                        }
                         SettingsMenuList(
                             snapshot = snapshot,
+                            viewModel = viewModel,
                             hasPendingWrites = hasPendingWrites,
                             tableManagementEnabled = tableManagementEnabled,
                             quickPayNowEnabled = quickPayNowEnabled,
+                            availableUpdateVersion = availableUpdateVersion,
                             strings = strings,
+                            onShowMessage = onShowMessage,
                             onSelect = { section = it }
                         )
                     }
@@ -302,7 +315,7 @@ fun SettingsScreen(
                         BackupSettingsPane(snapshot, isOnline, strings, viewModel, onShowMessage)
                     }
                     SettingsSection.ABOUT -> {
-                        AboutSettingsPane(strings)
+                        AboutSettingsPane(strings, viewModel)
                     }
                     SettingsSection.DELETE_ACCOUNT -> {
                         DeleteAccountPane(snapshot, strings, viewModel, onLogOut)
@@ -333,10 +346,13 @@ private fun sectionTitle(section: SettingsSection, strings: UiStrings): String =
 @Composable
 private fun SettingsMenuList(
     snapshot: RestaurantSnapshot,
+    viewModel: MainViewModel,
     hasPendingWrites: Boolean,
     tableManagementEnabled: Boolean,
     quickPayNowEnabled: Boolean,
+    availableUpdateVersion: String?,
     strings: UiStrings,
+    onShowMessage: (String) -> Unit,
     onSelect: (SettingsSection) -> Unit
 ) {
     var filterIndex by remember { mutableIntStateOf(0) }
@@ -368,6 +384,7 @@ private fun SettingsMenuList(
         hasPendingWrites,
         tableManagementEnabled,
         quickPayNowEnabled,
+        availableUpdateVersion,
         strings,
         activeItemsCount,
         categoriesCount,
@@ -421,7 +438,11 @@ private fun SettingsMenuList(
             SettingsRowModel(
                 section = SettingsSection.ACCOUNT,
                 title = strings.settingsAccountSecurityAppTitle,
-                subtitle = "${profile?.restaurantName?.ifBlank { profile.ownerName }.orEmpty()} · $languageLabel",
+                subtitle = if (!availableUpdateVersion.isNullOrBlank()) {
+                    "${profile?.restaurantName?.ifBlank { profile.ownerName }.orEmpty()} · ${strings.appUpdateBadgeLabel.format(availableUpdateVersion)}"
+                } else {
+                    "${profile?.restaurantName?.ifBlank { profile.ownerName }.orEmpty()} · $languageLabel"
+                },
                 icon = Icons.Rounded.Person,
                 iconBg = TurmericSoft,
                 iconTint = FilterCoffee,
@@ -469,6 +490,14 @@ private fun SettingsMenuList(
             ) { row ->
                 SettingsRowCard(row = row, onSelect = onSelect)
             }
+
+            item(key = "settings_smart_alerts_card", contentType = "smart_alerts_card") {
+                SmartAlertsSettingsCard(
+                    viewModel = viewModel,
+                    strings = strings,
+                    onShowMessage = onShowMessage
+                )
+            }
         }
 
         if (filterIndex != 1) {
@@ -490,6 +519,13 @@ private fun SettingsMenuList(
                 contentType = { "settings_menu_row" }
             ) { row ->
                 SettingsRowCard(row = row, onSelect = onSelect)
+            }
+
+            item(key = "settings_app_updates_card", contentType = "app_updates_card") {
+                AppUpdatesSettingsCard(
+                    viewModel = viewModel,
+                    strings = strings
+                )
             }
         }
     }

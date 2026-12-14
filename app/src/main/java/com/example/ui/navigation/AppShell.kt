@@ -120,12 +120,16 @@ import com.example.data.firebase.AccountCacheManager
 import com.example.data.model.AppLanguage
 import com.example.data.preferences.FileComboStore
 import com.example.data.preferences.FileDietaryStore
+import com.example.data.preferences.SharedPrefsAppUpdatePrefs
 import com.example.data.preferences.SharedPrefsBillAdjustmentPrefs
 import com.example.data.preferences.SharedPrefsCombosPrefs
 import com.example.data.preferences.SharedPrefsDietaryDisplayPrefs
+import com.example.data.preferences.SharedPrefsSmartAlertPrefs
 import com.example.data.preferences.SharedPrefsTableManagementPrefs
 import com.example.data.repository.RestaurantRepository
 import com.example.data.repository.ReturningSecurityPrefs
+import com.example.notifications.SmartShiftAlarmScheduler
+import com.example.notifications.SmartShiftNotificationHelper
 import com.example.util.ImageUtils
 import com.example.i18n.AppStrings
 import com.example.i18n.UiStrings
@@ -139,8 +143,10 @@ import com.example.ui.RestaurantSnapshot
 import com.example.ui.auth.AuthScreen
 import com.example.ui.auth.ReturningAuthAccount
 import com.example.ui.auth.signOut
+import com.example.ui.components.AppUpdateBannerHost
 import com.example.ui.components.ErrorStateView
 import com.example.ui.components.FloatingPillBottomBar
+import com.example.ui.components.MandatoryUpdateBlockingHost
 import com.example.ui.components.OfflineBanner
 import com.example.ui.components.PasscodeTextField
 import com.example.ui.components.SkeletonLoadingCards
@@ -162,6 +168,8 @@ import com.example.ui.theme.Steel
 import com.example.ui.theme.SurfaceWhite
 import com.example.ui.theme.Turmeric
 import com.example.ui.theme.TurmericSoft
+import com.example.util.AppUpdateInstaller
+import com.example.util.AppUpdateRepository
 import com.example.util.ConnectivityObserver
 import com.example.util.TrackScreenJankState
 import com.google.firebase.Firebase
@@ -232,7 +240,9 @@ private fun NavController.popToShellSafely(): Boolean {
 
 @Composable
 fun KadaiOrderApp(
-    sessionGateViewModel: SessionGateViewModel = viewModel()
+    sessionGateViewModel: SessionGateViewModel = viewModel(),
+    deepLinkTab: String? = null,
+    onConsumeDeepLinkTab: () -> Unit = {}
 ) {
     val context = LocalContext.current
     val rootView = LocalView.current
@@ -424,16 +434,43 @@ fun KadaiOrderApp(
                         object : ViewModelProvider.Factory {
                             @Suppress("UNCHECKED_CAST")
                             override fun <T : ViewModel> create(modelClass: Class<T>): T {
+                                val appCtx = context.applicationContext
+                                val updatePrefs = SharedPrefsAppUpdatePrefs(appCtx)
                                 return MainViewModel(
-                                    repository = RestaurantRepository(context.applicationContext),
+                                    repository = RestaurantRepository(appCtx),
                                     connectivityObserver = connectivityObserver,
                                     currentUserId = user.uid,
-                                    tableManagementPrefs = SharedPrefsTableManagementPrefs(context.applicationContext),
-                                    combosPrefs = SharedPrefsCombosPrefs(context.applicationContext),
-                                    comboStore = FileComboStore(context.applicationContext),
-                                    dietaryStore = FileDietaryStore(context.applicationContext),
-                                    dietaryDisplayPrefs = SharedPrefsDietaryDisplayPrefs(context.applicationContext),
-                                    billAdjustmentPrefs = SharedPrefsBillAdjustmentPrefs(context.applicationContext)
+                                    tableManagementPrefs = SharedPrefsTableManagementPrefs(appCtx),
+                                    combosPrefs = SharedPrefsCombosPrefs(appCtx),
+                                    comboStore = FileComboStore(appCtx),
+                                    dietaryStore = FileDietaryStore(appCtx),
+                                    dietaryDisplayPrefs = SharedPrefsDietaryDisplayPrefs(appCtx),
+                                    billAdjustmentPrefs = SharedPrefsBillAdjustmentPrefs(appCtx),
+                                    appUpdateRepository = AppUpdateRepository(
+                                        context = appCtx,
+                                        updatePrefs = updatePrefs
+                                    ),
+                                    smartAlertPrefs = SharedPrefsSmartAlertPrefs(appCtx),
+                                    onScheduleSmartAlerts = {
+                                        SmartShiftAlarmScheduler.rescheduleAll(appCtx, user.uid)
+                                    },
+                                    onCancelSmartAlerts = {
+                                        SmartShiftAlarmScheduler.cancelAll(appCtx)
+                                    },
+                                    appUpdatePrefs = updatePrefs,
+                                    onShowUpdateReminderNotification = { title, body ->
+                                        SmartShiftNotificationHelper.showAppUpdateReminderNotification(
+                                            context = appCtx,
+                                            title = title,
+                                            body = body
+                                        )
+                                    },
+                                    onCanRequestPackageInstalls = {
+                                        AppUpdateInstaller.canRequestPackageInstalls(appCtx)
+                                    },
+                                    onLaunchUpdateInstaller = { apkFile ->
+                                        AppUpdateInstaller.launchPackageInstaller(appCtx, apkFile)
+                                    }
                                 ) as T
                             }
                         }
@@ -450,6 +487,7 @@ fun KadaiOrderApp(
                     }
 
                     LaunchedEffect(user.uid, viewModel) {
+                        SmartShiftNotificationHelper.ensureChannels(context.applicationContext)
                         viewModel.onSessionStarted()
                     }
 
@@ -565,6 +603,8 @@ fun KadaiOrderApp(
                                         snapshot = snapshot,
                                         strings = strings,
                                         viewModel = viewModel,
+                                        deepLinkTab = deepLinkTab,
+                                        onConsumeDeepLinkTab = onConsumeDeepLinkTab,
                                         onLogOut = performLogout
                                     )
                                 }
@@ -915,6 +955,8 @@ private fun AuthenticatedNavRoot(
     snapshot: RestaurantSnapshot,
     strings: UiStrings,
     viewModel: MainViewModel,
+    deepLinkTab: String? = null,
+    onConsumeDeepLinkTab: () -> Unit = {},
     onLogOut: () -> Unit
 ) {
     val navController = rememberNavController()
@@ -941,6 +983,17 @@ private fun AuthenticatedNavRoot(
     var currentTab by rememberSaveable { mutableStateOf(TopTab.HOME) }
     var ordersCompletedTab by rememberSaveable { mutableStateOf(false) }
     var selectedOrderId by rememberSaveable { mutableStateOf<String?>(null) }
+
+    LaunchedEffect(deepLinkTab) {
+        if (!deepLinkTab.isNullOrBlank()) {
+            val target = TopTab.entries.firstOrNull { it.name == deepLinkTab } ?: TopTab.HOME
+            selectedOrderId = null
+            ordersCompletedTab = false
+            currentTab = target
+            navController.popToShellSafely()
+            onConsumeDeepLinkTab()
+        }
+    }
 
     val navigateTab: (TopTab) -> Unit = { next ->
         currentTab = next
@@ -1180,6 +1233,8 @@ private fun AuthenticatedNavRoot(
             }
         }
     }
+
+    MandatoryUpdateBlockingHost(viewModel = viewModel, strings = strings)
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -1296,6 +1351,7 @@ private fun AdaptiveMainShell(
                         .padding(innerPadding)
                 ) {
                     OfflineBannerHost(viewModel.isOnline, strings.offlineBanner)
+                    AppUpdateBannerHost(viewModel = viewModel, strings = strings)
 
                     Box(
                         modifier = Modifier

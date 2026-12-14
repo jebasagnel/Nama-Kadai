@@ -16,8 +16,8 @@ android {
     applicationId = "com.aistudio.kadaiorder.rkmpxq"
     minSdk = 24
     targetSdk = 36
-    versionCode = 3
-    versionName = "1.2.0"
+    versionCode = 4
+    versionName = "1.2.1"
 
     testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
   }
@@ -72,11 +72,17 @@ android {
 }
 
 // Configure the Secrets Gradle Plugin to use .env and .env.example files
-// to match the convention used in Web projects.
+// to match the convention used in Web projects, and ensure Gradle invalidates
+// configuration cache whenever `.env` or release env vars are created/updated.
+providers.fileContents(rootProject.layout.projectDirectory.file(".env")).asText.orNull
+providers.environmentVariable("RELEASE_REPO_OWNER").orNull
+providers.environmentVariable("RELEASE_REPO_NAME").orNull
+providers.environmentVariable("RELEASE_READ_TOKEN").orNull
 secrets {
   propertiesFileName = ".env"
   defaultPropertiesFileName = ".env.example"
   ignoreList.add("FIREBASE_APPCHECK_DEBUG_TOKEN")
+  ignoreList.add("RELEASE_PUBLISH_TOKEN")
 }
 
 googleServices { missingGoogleServicesStrategy = MissingGoogleServicesStrategy.WARN }

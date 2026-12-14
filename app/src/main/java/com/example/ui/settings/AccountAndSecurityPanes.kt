@@ -54,6 +54,7 @@ import com.example.security.PinAttemptLimiter
 import com.example.security.PinSecurity
 import com.example.ui.MainViewModel
 import com.example.ui.RestaurantSnapshot
+import com.example.ui.components.AppUpdatesSettingsCard
 import com.example.ui.components.KadaiSegmentedTabs
 import com.example.ui.components.PasscodeTextField
 import com.example.ui.components.SegmentedTabOption
@@ -135,6 +136,7 @@ internal fun ProfileSecurityAndAppHubPane(
                     viewModel.saveLanguage(snapshot.profile, AppLanguage.HINGLISH)
                 }
                 HorizontalDivider(color = Steel)
+                AppUpdatesSettingsCard(viewModel = viewModel, strings = strings)
                 Text(
                     text = strings.settingsAbout,
                     style = MaterialTheme.typography.titleMedium,
@@ -496,7 +498,8 @@ internal fun SecuritySettingsPane(
 
 @Composable
 internal fun AboutSettingsPane(
-    strings: UiStrings
+    strings: UiStrings,
+    viewModel: MainViewModel
 ) {
     Column(
         modifier = Modifier
@@ -505,6 +508,7 @@ internal fun AboutSettingsPane(
             .padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(14.dp)
     ) {
+        AppUpdatesSettingsCard(viewModel = viewModel, strings = strings)
         Surface(
             shape = MaterialTheme.shapes.large,
             color = SurfaceWhite,

@@ -72,6 +72,7 @@ import com.example.data.preferences.BillAdjustmentMode
 import com.example.i18n.UiStrings
 import com.example.ui.MainViewModel
 import com.example.ui.RestaurantSnapshot
+import com.example.ui.components.SmartAlertsSettingsCard
 import com.example.ui.theme.AppIcons
 import com.example.ui.theme.BananaLeaf
 import com.example.ui.theme.BananaLeafSoft
@@ -195,6 +196,14 @@ internal fun BillingAndBusinessDaySettingsPane(
             snapshot = snapshot,
             strings = strings,
             viewModel = viewModel,
+            onShowMessage = onShowMessage
+        )
+
+        HorizontalDivider(color = Steel)
+
+        SmartAlertsSettingsCard(
+            viewModel = viewModel,
+            strings = strings,
             onShowMessage = onShowMessage
         )
     }

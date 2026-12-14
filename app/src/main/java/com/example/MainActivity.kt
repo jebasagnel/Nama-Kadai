@@ -1,19 +1,25 @@
 package com.example
 
+import android.content.Intent
 import android.os.Build
 import android.os.Bundle
 import android.util.Log
 import android.view.Display
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.fragment.app.FragmentActivity
 import androidx.metrics.performance.JankStats
 import androidx.metrics.performance.PerformanceMetricsState
+import com.example.notifications.SmartShiftNotificationHelper
 import com.example.ui.navigation.KadaiOrderApp
 
 class MainActivity : FragmentActivity() {
 
     private var jankStats: JankStats? = null
+    private var pendingDeepLinkTab by mutableStateOf<String?>(null)
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -22,10 +28,23 @@ class MainActivity : FragmentActivity() {
             window.decorView.defaultFocusHighlightEnabled = false
         }
         configureMaxRefreshRate()
+        pendingDeepLinkTab = intent?.getStringExtra(SmartShiftNotificationHelper.EXTRA_DEEP_LINK_TAB)
         setContent {
-            KadaiOrderApp()
+            KadaiOrderApp(
+                deepLinkTab = pendingDeepLinkTab,
+                onConsumeDeepLinkTab = { pendingDeepLinkTab = null }
+            )
         }
         setupJankStats()
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        val tabExtra = intent.getStringExtra(SmartShiftNotificationHelper.EXTRA_DEEP_LINK_TAB)
+        if (!tabExtra.isNullOrBlank()) {
+            pendingDeepLinkTab = tabExtra
+        }
     }
 
     override fun onResume() {

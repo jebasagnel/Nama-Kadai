@@ -31,26 +31,40 @@ import com.example.data.model.buildCombinedTableName
 import com.example.data.model.mergeSeatAllocations
 import com.example.data.model.parseChairIndex
 import com.example.data.model.shortTableBadge
+import com.example.data.preferences.AppUpdatePrefs
+import com.example.data.preferences.AppUpdateTrackingState
 import com.example.data.preferences.BillAdjustmentMode
 import com.example.data.preferences.BillAdjustmentPrefs
 import com.example.data.preferences.ComboStore
 import com.example.data.preferences.CombosPrefs
 import com.example.data.preferences.DietaryDisplayPrefs
 import com.example.data.preferences.DietaryStore
+import com.example.data.preferences.SmartAlertConfig
+import com.example.data.preferences.SmartAlertPrefs
+import com.example.data.preferences.SmartAlertShopMetrics
 import com.example.data.preferences.TableManagementPrefs
 import com.example.data.repository.ObservedCollection
 import com.example.data.repository.ObservedProfile
 import com.example.data.repository.RestaurantRepository
 import com.example.data.repository.SeatConflictException
+import com.example.i18n.AppStrings
 import com.example.util.StoreBackupPlan
 import com.example.util.StoreBackupRestoreResult
 import com.example.security.AppSettingsSessionManager
 import com.example.security.InputSanitizer
 import com.example.security.PinSecurity
 import com.example.security.SettingsSessionManager
+import com.example.BuildConfig
+import com.example.util.AppUpdateEscalationPolicy
+import com.example.util.AppUpdateInstaller
+import com.example.util.AppUpdateRepository
+import com.example.util.AppUpdateUiState
 import com.example.util.BusinessDayUtils
 import com.example.util.ConnectivityObserver
 import com.example.util.ImportMenuBatchItem
+import com.example.util.ReleaseManifest
+import com.example.util.UpdateCheckOutcome
+import com.example.util.UpdateUrgencyStage
 import com.google.firebase.Firebase
 import com.google.firebase.Timestamp
 import com.google.firebase.auth.auth
@@ -276,7 +290,15 @@ class MainViewModel(
     private val comboStore: ComboStore? = null,
     private val dietaryStore: DietaryStore? = null,
     private val dietaryDisplayPrefs: DietaryDisplayPrefs? = null,
-    private val billAdjustmentPrefs: BillAdjustmentPrefs? = null
+    private val billAdjustmentPrefs: BillAdjustmentPrefs? = null,
+    private val appUpdateRepository: AppUpdateRepository? = null,
+    private val smartAlertPrefs: SmartAlertPrefs? = null,
+    private val onScheduleSmartAlerts: (() -> Unit)? = null,
+    private val onCancelSmartAlerts: (() -> Unit)? = null,
+    private val appUpdatePrefs: AppUpdatePrefs? = null,
+    private val onShowUpdateReminderNotification: ((title: String, body: String) -> Unit)? = null,
+    private val onCanRequestPackageInstalls: (() -> Boolean)? = null,
+    private val onLaunchUpdateInstaller: ((java.io.File) -> Result<Unit>)? = null
 ) : ViewModel() {
 
     private val _sessionActive = MutableStateFlow(true)
@@ -310,6 +332,11 @@ class MainViewModel(
     )
     val billAdjustmentMode: StateFlow<BillAdjustmentMode> = _billAdjustmentMode.asStateFlow()
 
+    private val _smartAlertConfig = MutableStateFlow(
+        smartAlertPrefs?.getConfig(currentUserId) ?: SmartAlertConfig()
+    )
+    val smartAlertConfig: StateFlow<SmartAlertConfig> = _smartAlertConfig.asStateFlow()
+
     private val _combos = MutableStateFlow<List<MenuCombo>>(emptyList())
     val combos: StateFlow<List<MenuCombo>> = _combos.asStateFlow()
 
@@ -337,8 +364,22 @@ class MainViewModel(
     private val _seatConflictOrder = MutableStateFlow<RestaurantOrder?>(null)
     val seatConflictOrder: StateFlow<RestaurantOrder?> = _seatConflictOrder.asStateFlow()
 
+    private val _appUpdateState = MutableStateFlow<AppUpdateUiState>(AppUpdateUiState.Idle)
+    val appUpdateState: StateFlow<AppUpdateUiState> = _appUpdateState.asStateFlow()
+
+    private val _isUpdateBannerDismissed = MutableStateFlow(false)
+    val isUpdateBannerDismissed: StateFlow<Boolean> = _isUpdateBannerDismissed.asStateFlow()
+
+    private val _showGraceUpdateDialog = MutableStateFlow(false)
+    val showGraceUpdateDialog: StateFlow<Boolean> = _showGraceUpdateDialog.asStateFlow()
+
     private var activeSyncJob: Job? = null
+    private var activeUpdateJob: Job? = null
+    private var hasAutoCheckedUpdateThisSession = false
+    private var hasDismissedGraceDialogThisSession = false
+    private var hasAutoLaunchedMandatoryInstallerThisSession = false
     private var lastObservedOnline: Boolean? = null
+    private var lastScheduledMetricsSignature: String = ""
 
     val backgroundSyncErrors: SharedFlow<String> = repository.backgroundSyncErrors
 
@@ -461,7 +502,20 @@ class MainViewModel(
             }
         }
         viewModelScope.launch {
-            uiState.collect { state ->
+            combine(
+                uiState,
+                _combos,
+                _localLanguageOverride,
+                _smartAlertConfig
+            ) { state, comboList, langOverride, alertConfig ->
+                if (state is AppUiState.Success) {
+                    syncSmartAlertMetrics(
+                        snapshot = state.data,
+                        combosList = comboList,
+                        languageOverride = langOverride,
+                        alertConfig = alertConfig
+                    )
+                }
                 if (state is AppUiState.Success) {
                     if (!isOnline.value && (_hasPendingWrites.value || _isProfileFromCache.value)) {
                         syncPolicy.markDirty()
@@ -469,7 +523,7 @@ class MainViewModel(
                 } else if (state is AppUiState.Error) {
                     syncPolicy.markDirty()
                 }
-            }
+            }.collect {}
         }
     }
 
@@ -491,11 +545,17 @@ class MainViewModel(
     fun onSessionStarted() {
         refreshBusinessDateClock()
         refreshSettingsAuthState()
+        smartAlertPrefs?.setActiveUid(currentUserId)
+        onScheduleSmartAlerts?.invoke()
         if (!_sessionActive.value) {
             _sessionActive.value = true
             _retryTrigger.value += 1
         }
         triggerSyncAndAuthRefresh(SyncTrigger.APP_OPEN)
+        if (!hasAutoCheckedUpdateThisSession) {
+            hasAutoCheckedUpdateThisSession = true
+            checkForAppUpdate(silent = true)
+        }
     }
 
     fun onAppForegrounded() {
@@ -542,6 +602,9 @@ class MainViewModel(
         _sessionActive.value = false
         activeSyncJob?.cancel()
         activeSyncJob = null
+        activeUpdateJob?.cancel()
+        activeUpdateJob = null
+        hasAutoCheckedUpdateThisSession = false
         syncPolicy.reset()
         _isCloudSyncing.value = false
         _hasPendingWrites.value = false
@@ -552,11 +615,16 @@ class MainViewModel(
         _localLanguageOverride.value = null
         _seatConflictOrder.value = null
         _quickCheckoutDraft.value = null
+        _appUpdateState.value = AppUpdateUiState.Idle
+        _isUpdateBannerDismissed.value = false
+        smartAlertPrefs?.setActiveUid("")
+        onCancelSmartAlerts?.invoke()
     }
 
     override fun onCleared() {
         _sessionActive.value = false
         activeSyncJob?.cancel()
+        activeUpdateJob?.cancel()
         syncPolicy.reset()
         settingsSessionManager.invalidate()
         _quickCheckoutDraft.value = null
@@ -1534,6 +1602,362 @@ class MainViewModel(
                 onResult(result)
             } finally {
                 isBackupRestoreInFlight = false
+            }
+        }
+    }
+
+    fun checkForAppUpdate(silent: Boolean = false) {
+        val repo = appUpdateRepository ?: run {
+            if (!silent) {
+                _appUpdateState.value = AppUpdateUiState.Unconfigured
+            }
+            return
+        }
+        val current = _appUpdateState.value
+        if (current is AppUpdateUiState.Downloading || current is AppUpdateUiState.ReadyToInstall) {
+            return
+        }
+        if (silent && !isOnline.value) {
+            return
+        }
+        activeUpdateJob?.cancel()
+        if (!silent) {
+            _appUpdateState.value = AppUpdateUiState.Checking
+        }
+        activeUpdateJob = viewModelScope.launch {
+            try {
+                when (val outcome = repo.checkLatestRelease()) {
+                    UpdateCheckOutcome.Unconfigured -> {
+                        if (!silent) {
+                            _appUpdateState.value = AppUpdateUiState.Unconfigured
+                        }
+                    }
+                    is UpdateCheckOutcome.UpToDate -> {
+                        appUpdatePrefs?.clearTrackingState()
+                        _showGraceUpdateDialog.value = false
+                        if (!silent) {
+                            _appUpdateState.value = AppUpdateUiState.UpToDate(
+                                installedVersionName = outcome.installedVersionName,
+                                installedVersionCode = outcome.installedVersionCode
+                            )
+                        }
+                    }
+                    is UpdateCheckOutcome.Available -> {
+                        handleAvailableUpdate(
+                            repo = repo,
+                            release = outcome.release,
+                            nowMillis = System.currentTimeMillis()
+                        )
+                    }
+                    is UpdateCheckOutcome.Failed -> {
+                        if (!silent) {
+                            _appUpdateState.value = AppUpdateUiState.Error(
+                                message = outcome.message,
+                                isMandatory = isCurrentUpdateMandatory()
+                            )
+                        }
+                    }
+                }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                if (!silent) {
+                    _appUpdateState.value = AppUpdateUiState.Error(
+                        message = e.localizedMessage ?: "Unable to check for updates.",
+                        isMandatory = isCurrentUpdateMandatory()
+                    )
+                }
+            }
+        }
+    }
+
+    private suspend fun handleAvailableUpdate(
+        repo: AppUpdateRepository,
+        release: ReleaseManifest,
+        nowMillis: Long
+    ) {
+        val prior = appUpdatePrefs?.getTrackingState() ?: AppUpdateTrackingState()
+        val eval = AppUpdateEscalationPolicy.evaluate(
+            installedVersionCode = BuildConfig.VERSION_CODE,
+            remoteVersionCode = release.latestVersionCode,
+            remoteVersionName = release.latestVersionName,
+            priorTracking = prior,
+            nowMillis = nowMillis
+        )
+        appUpdatePrefs?.saveTrackingState(eval.updatedTracking)
+
+        val cachedFile = withContext(Dispatchers.IO) {
+            repo.findAlreadyDownloadedApk(release)
+        }
+        val isMandatory = eval.stage == UpdateUrgencyStage.MANDATORY_INSTALL
+        _isUpdateBannerDismissed.value = false
+
+        if (!isMandatory) {
+            _appUpdateState.value = AppUpdateUiState.UpdateAvailable(
+                release = release,
+                downloadedApkPath = cachedFile?.absolutePath,
+                isMandatory = false,
+                daysRemainingInGrace = eval.daysRemainingInGrace
+            )
+            if (eval.shouldShowGracePrompt && !hasDismissedGraceDialogThisSession) {
+                _showGraceUpdateDialog.value = true
+            }
+            if (eval.shouldSendDailyReminder) {
+                val activeLanguage = _localLanguageOverride.value
+                    ?: (uiState.value as? AppUiState.Success)?.data?.profile?.appLanguage
+                    ?: AppLanguage.ENGLISH
+                val strings = AppStrings.get(activeLanguage)
+                val title = strings.notifUpdateReminderTitle.format(strings.appTitle, release.latestVersionName)
+                val body = strings.notifUpdateReminderBody.format(eval.daysRemainingInGrace)
+                onShowUpdateReminderNotification?.invoke(title, body)
+                appUpdatePrefs?.saveTrackingState(
+                    eval.updatedTracking.copy(lastReminderNotifiedAtMs = nowMillis)
+                )
+            }
+            return
+        }
+
+        // Day 6+: auto-prepare / auto-download and immediately prompt installer
+        _showGraceUpdateDialog.value = false
+        if (cachedFile != null) {
+            val canInstall = onCanRequestPackageInstalls?.invoke() ?: true
+            _appUpdateState.value = AppUpdateUiState.ReadyToInstall(
+                release = release,
+                apkFilePath = cachedFile.absolutePath,
+                needsInstallPermission = !canInstall,
+                isMandatory = true
+            )
+            if (canInstall && !hasAutoLaunchedMandatoryInstallerThisSession) {
+                hasAutoLaunchedMandatoryInstallerThisSession = true
+                onLaunchUpdateInstaller?.invoke(cachedFile)
+            }
+        } else {
+            _appUpdateState.value = AppUpdateUiState.UpdateAvailable(
+                release = release,
+                downloadedApkPath = null,
+                isMandatory = true,
+                daysRemainingInGrace = 0
+            )
+            if (isOnline.value) {
+                launchDownloadFlow(
+                    repo = repo,
+                    release = release,
+                    isMandatory = true,
+                    canInstallCheck = { onCanRequestPackageInstalls?.invoke() ?: true },
+                    installerLauncher = { file ->
+                        hasAutoLaunchedMandatoryInstallerThisSession = true
+                        onLaunchUpdateInstaller?.invoke(file) ?: Result.success(Unit)
+                    }
+                )
+            }
+        }
+    }
+
+    private fun isCurrentUpdateMandatory(): Boolean = when (val s = _appUpdateState.value) {
+        is AppUpdateUiState.UpdateAvailable -> s.isMandatory
+        is AppUpdateUiState.Downloading -> s.isMandatory
+        is AppUpdateUiState.ReadyToInstall -> s.isMandatory
+        is AppUpdateUiState.Error -> s.isMandatory
+        else -> false
+    }
+
+    fun dismissUpdateBanner() {
+        _isUpdateBannerDismissed.value = true
+    }
+
+    fun dismissGraceUpdateDialog() {
+        _showGraceUpdateDialog.value = false
+        hasDismissedGraceDialogThisSession = true
+        val prefs = appUpdatePrefs ?: return
+        val existing = prefs.getTrackingState()
+        if (existing.targetVersionCode > BuildConfig.VERSION_CODE) {
+            prefs.saveTrackingState(existing.copy(lastSnoozedAtMs = System.currentTimeMillis()))
+        }
+    }
+
+    fun startUpdateDownloadAndInstall(
+        context: android.content.Context,
+        release: ReleaseManifest
+    ) {
+        val repo = appUpdateRepository ?: return
+        val current = _appUpdateState.value
+        if (current is AppUpdateUiState.Downloading && current.release.latestVersionCode == release.latestVersionCode) {
+            return
+        }
+        val mandatory = isCurrentUpdateMandatory()
+        _showGraceUpdateDialog.value = false
+        activeUpdateJob?.cancel()
+        activeUpdateJob = launchDownloadFlow(
+            repo = repo,
+            release = release,
+            isMandatory = mandatory,
+            canInstallCheck = { AppUpdateInstaller.canRequestPackageInstalls(context) },
+            installerLauncher = { file -> AppUpdateInstaller.launchPackageInstaller(context, file) }
+        )
+    }
+
+    private fun launchDownloadFlow(
+        repo: AppUpdateRepository,
+        release: ReleaseManifest,
+        isMandatory: Boolean,
+        canInstallCheck: () -> Boolean,
+        installerLauncher: (java.io.File) -> Result<Unit>
+    ): Job {
+        _appUpdateState.value = AppUpdateUiState.Downloading(
+            release = release,
+            progressPercent = 0,
+            bytesDownloaded = 0L,
+            totalBytes = release.apkSizeBytes,
+            isMandatory = isMandatory
+        )
+        return viewModelScope.launch {
+            try {
+                val downloadResult = repo.downloadApk(release) { pct, bytes, total ->
+                    _appUpdateState.value = AppUpdateUiState.Downloading(
+                        release = release,
+                        progressPercent = pct,
+                        bytesDownloaded = bytes,
+                        totalBytes = total,
+                        isMandatory = isMandatory
+                    )
+                }
+                downloadResult.onSuccess { apkFile ->
+                    val canInstall = canInstallCheck()
+                    _appUpdateState.value = AppUpdateUiState.ReadyToInstall(
+                        release = release,
+                        apkFilePath = apkFile.absolutePath,
+                        needsInstallPermission = !canInstall,
+                        isMandatory = isMandatory
+                    )
+                    if (canInstall) {
+                        installerLauncher(apkFile).onFailure { err ->
+                            _appUpdateState.value = AppUpdateUiState.Error(
+                                message = err.localizedMessage ?: "Unable to launch package installer.",
+                                release = release,
+                                isMandatory = isMandatory
+                            )
+                        }
+                    }
+                }.onFailure { err ->
+                    _appUpdateState.value = AppUpdateUiState.Error(
+                        message = err.localizedMessage ?: "Update download failed.",
+                        release = release,
+                        isMandatory = isMandatory
+                    )
+                }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                _appUpdateState.value = AppUpdateUiState.Error(
+                    message = e.localizedMessage ?: "Update download failed.",
+                    release = release,
+                    isMandatory = isMandatory
+                )
+            }
+        }
+    }
+
+    fun requestInstallPermissionAndResume(context: android.content.Context) {
+        val state = _appUpdateState.value as? AppUpdateUiState.ReadyToInstall ?: return
+        if (AppUpdateInstaller.canRequestPackageInstalls(context)) {
+            _appUpdateState.value = state.copy(needsInstallPermission = false)
+            AppUpdateInstaller.launchPackageInstaller(context, java.io.File(state.apkFilePath)).onFailure { err ->
+                _appUpdateState.value = AppUpdateUiState.Error(
+                    message = err.localizedMessage ?: "Unable to launch package installer.",
+                    release = state.release,
+                    isMandatory = state.isMandatory
+                )
+            }
+        } else {
+            AppUpdateInstaller.openUnknownAppSourcesSettings(context).onFailure { err ->
+                _appUpdateState.value = AppUpdateUiState.Error(
+                    message = err.localizedMessage ?: "Open Android Settings to allow app installs.",
+                    release = state.release,
+                    isMandatory = state.isMandatory
+                )
+            }
+        }
+    }
+
+    fun refreshPendingInstallPermission(context: android.content.Context) {
+        val state = _appUpdateState.value as? AppUpdateUiState.ReadyToInstall ?: return
+        if (!state.needsInstallPermission) return
+        if (AppUpdateInstaller.canRequestPackageInstalls(context)) {
+            _appUpdateState.value = state.copy(needsInstallPermission = false)
+            AppUpdateInstaller.launchPackageInstaller(context, java.io.File(state.apkFilePath)).onFailure { err ->
+                _appUpdateState.value = AppUpdateUiState.Error(
+                    message = err.localizedMessage ?: "Unable to launch package installer.",
+                    release = state.release,
+                    isMandatory = state.isMandatory
+                )
+            }
+        }
+    }
+
+    fun updateSmartAlertConfig(
+        enabled: Boolean = _smartAlertConfig.value.enabled,
+        openingMinutes: Int = _smartAlertConfig.value.openingMinutes,
+        closingMinutes: Int = _smartAlertConfig.value.closingMinutes
+    ) {
+        val next = SmartAlertConfig(
+            enabled = enabled,
+            openingMinutes = openingMinutes.coerceIn(0, 1439),
+            closingMinutes = closingMinutes.coerceIn(0, 1439)
+        )
+        _smartAlertConfig.value = next
+        smartAlertPrefs?.setConfig(currentUserId, next)
+        if (next.enabled) {
+            smartAlertPrefs?.setActiveUid(currentUserId)
+            onScheduleSmartAlerts?.invoke()
+        } else {
+            onCancelSmartAlerts?.invoke()
+        }
+    }
+
+    private fun syncSmartAlertMetrics(
+        snapshot: RestaurantSnapshot,
+        combosList: List<MenuCombo>,
+        languageOverride: AppLanguage?,
+        alertConfig: SmartAlertConfig
+    ) {
+        val prefs = smartAlertPrefs ?: return
+        val profile = snapshot.profile ?: return
+        val nowMs = System.currentTimeMillis()
+        val bizDate = BusinessDayUtils.currentBusinessDate(profile, nowMs)
+        val cutoffMins = BusinessDayUtils.effectiveBusinessDayEndMinutes(profile, nowMs)
+        val todayOrders = snapshot.orders.filter {
+            it.statusEnum != OrderStatus.CANCELLED &&
+                BusinessDayUtils.effectiveOrderBusinessDate(it, profile) == bizDate
+        }
+        val activeOpenBills = snapshot.activeOrders
+        val tokensSummary = activeOpenBills
+            .take(3)
+            .joinToString(", ") { order -> order.displayOrderTitle("Dine-In", "Takeaway") }
+            .take(120)
+
+        val metrics = SmartAlertShopMetrics(
+            shopName = profile.restaurantName.trim(),
+            ownerName = profile.ownerName.trim(),
+            language = languageOverride ?: profile.appLanguage,
+            businessDate = bizDate,
+            businessDayEndMinutes = cutoffMins,
+            todayOrdersCount = todayOrders.size,
+            openBillsCount = activeOpenBills.size,
+            activeTokensSummary = tokensSummary,
+            menuItemsCount = snapshot.items.count { !it.archived && it.active },
+            activeCombosCount = combosList.count { it.active },
+            updatedAtMs = nowMs
+        )
+        prefs.saveMetrics(currentUserId, metrics)
+
+        val sig = "${alertConfig.enabled}|${alertConfig.openingMinutes}|${alertConfig.closingMinutes}|" +
+            "${metrics.language.name}|$bizDate|${activeOpenBills.size}"
+        if (sig != lastScheduledMetricsSignature) {
+            lastScheduledMetricsSignature = sig
+            if (alertConfig.enabled) {
+                onScheduleSmartAlerts?.invoke()
+            } else {
+                onCancelSmartAlerts?.invoke()
             }
         }
     }
