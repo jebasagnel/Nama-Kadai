@@ -580,6 +580,16 @@ interface UiStrings {
     val retryDownloadButton: String
     val notifUpdateReminderTitle: String
     val notifUpdateReminderBody: String
+    val unfinishedOrderTitle: String
+    val unfinishedOrderSub: String
+    val resumeOrderButton: String
+    val discardDraftButton: String
+    val updateQueuedNotice: String
+    val splitLabel: String
+    val splitUpiAmountLabel: String
+    val splitCashBadgeFormat: String
+    val splitEnterUpiHint: String
+    val paidViaSplit: String
 }
 
 object AppStrings {
@@ -1158,6 +1168,16 @@ private object EnglishStrings : UiStrings {
     override val retryDownloadButton = "Retry Download"
     override val notifUpdateReminderTitle = "%1\$s update v%2\$s available"
     override val notifUpdateReminderBody = "%1\$d day(s) left before auto-install. Tap to update KadaiOrder without losing any shop data."
+    override val unfinishedOrderTitle = "Unfinished draft order"
+    override val unfinishedOrderSub = "%1\$s · %2\$d item(s) saved safely"
+    override val resumeOrderButton = "Resume Order"
+    override val discardDraftButton = "Discard"
+    override val updateQueuedNotice = "Update ready — will prompt once this bill finishes"
+    override val splitLabel = "Split"
+    override val splitUpiAmountLabel = "UPI Amount (₹)"
+    override val splitCashBadgeFormat = "Cash: %1\$s"
+    override val splitEnterUpiHint = "Enter UPI amount above for QR"
+    override val paidViaSplit = "Split Payment"
 }
 
 private object TanglishStrings : UiStrings {
@@ -1728,6 +1748,16 @@ private object TanglishStrings : UiStrings {
     override val retryDownloadButton = "மீண்டும் பதிவிறக்கு"
     override val notifUpdateReminderTitle = "%1\$s புதிய அப்டேட் v%2\$s தயார்"
     override val notifUpdateReminderBody = "ஆட்டோ-இன்ஸ்டாலுக்கு இன்னும் %1\$d நாள் உள்ளது. டேட்டா இழப்பின்றி அப்டேட் செய்ய தட்டவும்."
+    override val unfinishedOrderTitle = "முடிக்காத ஆர்டர் டிராஃப்ட்"
+    override val unfinishedOrderSub = "%1\$s · %2\$d ஐட்டம் பாதுகாப்பாக சேமிக்கப்பட்டது"
+    override val resumeOrderButton = "தொடரவும்"
+    override val discardDraftButton = "நீக்கு"
+    override val updateQueuedNotice = "அப்டேட் தயார் — இந்த பில் முடிந்ததும் காட்டும்"
+    override val splitLabel = "ஸ்ப்ளிட்"
+    override val splitUpiAmountLabel = "யுபிஐ தொகை (₹)"
+    override val splitCashBadgeFormat = "கேஷ்: %1\$s"
+    override val splitEnterUpiHint = "QR காட்ட யுபிஐ தொகை உள்ளிடவும்"
+    override val paidViaSplit = "ஸ்ப்ளிட் பேமெண்ட்"
 }
 
 private object HinglishStrings : UiStrings {
@@ -2298,4 +2328,14 @@ private object HinglishStrings : UiStrings {
     override val retryDownloadButton = "फिर से डाउनलोड करें"
     override val notifUpdateReminderTitle = "%1\$s अपडेट v%2\$s उपलब्ध है"
     override val notifUpdateReminderBody = "ऑटो-इंस्टॉल में %1\$d दिन बाकी हैं। बिना डेटा खोए अपडेट करने के लिए टैप करें।"
+    override val unfinishedOrderTitle = "अधूरा ड्राफ्ट ऑर्डर"
+    override val unfinishedOrderSub = "%1\$s · %2\$d आइटम सुरक्षित सेव हैं"
+    override val resumeOrderButton = "जारी रखें"
+    override val discardDraftButton = "हटाएं"
+    override val updateQueuedNotice = "अपडेट तैयार है — इस बिल के बाद प्रॉम्प्ट आएगा"
+    override val splitLabel = "स्प्लिट"
+    override val splitUpiAmountLabel = "UPI राशि (₹)"
+    override val splitCashBadgeFormat = "कैश: %1\$s"
+    override val splitEnterUpiHint = "QR के लिए ऊपर UPI राशि दर्ज करें"
+    override val paidViaSplit = "स्प्लिट पेमेंट"
 }

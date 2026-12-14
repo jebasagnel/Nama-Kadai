@@ -90,6 +90,7 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.example.data.local.OngoingOrderDraft
 import com.example.data.model.COMBOS_CATEGORY_ID
 import com.example.data.model.ChairOccupancyStatus
 import com.example.data.model.ChairState
@@ -248,6 +249,11 @@ fun NewOrderScreen(
     var errorMessage by remember { mutableStateOf<String?>(null) }
     var conflictOrder by remember { mutableStateOf<RestaurantOrder?>(null) }
 
+    val ongoingDraft by viewModel.ongoingOrderDraft.collectAsStateWithLifecycle()
+    val isDraftLoaded by viewModel.isDraftLoaded.collectAsStateWithLifecycle()
+    var hasHydratedDraft by remember { mutableStateOf(false) }
+    var hasCompletedOrDiscarded by remember { mutableStateOf(false) }
+
     val lifecycleOwner = LocalLifecycleOwner.current
     DisposableEffect(lifecycleOwner) {
         val observer = LifecycleEventObserver { _, event ->
@@ -321,6 +327,132 @@ fun NewOrderScreen(
                 step >= 3 && orderType == OrderType.DINE_IN && selectedTable == null -> step = 2
             }
         }
+    }
+
+    LaunchedEffect(isDraftLoaded) {
+        if (!isDraftLoaded || hasHydratedDraft) return@LaunchedEffect
+        hasHydratedDraft = true
+        val draft = ongoingDraft ?: return@LaunchedEffect
+        if (!draft.hasMeaningfulContent(tableManagementEnabled, quickPayNowEnabled)) return@LaunchedEffect
+
+        customerName = draft.customerName
+        val validItemIds = snapshot.items.asSequence()
+            .filter { it.active && !it.archived }
+            .map { it.id }
+            .toHashSet()
+        cartQuantities.clear()
+        draft.itemQuantities.forEach { (id, qty) ->
+            if (qty > 0 && id in validItemIds) {
+                cartQuantities[id] = qty.coerceIn(1, 99)
+            }
+        }
+        val validComboIds = activeCombos.asSequence().map { it.id }.toHashSet()
+        cartComboQuantities.clear()
+        draft.comboQuantities.forEach { (id, qty) ->
+            if (qty > 0 && id in validComboIds) {
+                cartComboQuantities[id] = qty.coerceIn(1, 99)
+            }
+        }
+        val hasRestoredItems = cartQuantities.values.any { it > 0 } || cartComboQuantities.values.any { it > 0 }
+
+        if (!tableManagementEnabled) {
+            selectedTable = null
+            selectedChairIndices = emptySet()
+            peopleCount = 1
+            linkedSeats = emptyList()
+            if (quickPayNowEnabled) {
+                orderType = OrderType.TAKEAWAY
+                step = if (draft.step == 4 && hasRestoredItems) 4 else 3
+            } else {
+                val restoredType = draft.orderType
+                orderType = restoredType
+                step = when {
+                    restoredType == null -> 1
+                    draft.step == 4 && hasRestoredItems -> 4
+                    draft.step >= 3 -> 3
+                    else -> 1
+                }
+            }
+        } else {
+            val restoredType = draft.orderType
+            orderType = restoredType
+            val matchedTable = if (restoredType == OrderType.DINE_IN && draft.selectedTableId.isNotBlank()) {
+                snapshot.tables.firstOrNull { it.id == draft.selectedTableId }
+            } else {
+                null
+            }
+            selectedTable = matchedTable
+            if (restoredType == OrderType.DINE_IN && matchedTable != null) {
+                val tableChairStates = chairStatesByTable[matchedTable.id].orEmpty()
+                val freeIndices = tableChairStates
+                    .filter { it.status == ChairOccupancyStatus.FREE }
+                    .map { it.chairIndex }
+                    .toSet()
+                val freeCapacity = snapshot.freeSeatsForTable(matchedTable)
+                val restoredChairs = draft.selectedChairIndices.filter { it in freeIndices }.toSet()
+                selectedChairIndices = if (restoredChairs.isNotEmpty()) {
+                    restoredChairs
+                } else {
+                    freeIndices.take(draft.peopleCount.coerceIn(1, freeCapacity.coerceAtLeast(1))).toSet()
+                }
+                peopleCount = if (selectedChairIndices.isNotEmpty()) {
+                    selectedChairIndices.size
+                } else {
+                    draft.peopleCount.coerceIn(1, freeCapacity.coerceAtLeast(1))
+                }
+                linkedSeats = draft.linkedSeats.filter { seat ->
+                    if (seat.tableId == matchedTable.id) return@filter false
+                    val match = chairStatesByTable[seat.tableId].orEmpty().firstOrNull { it.chairId == seat.chairId }
+                    match != null && match.status == ChairOccupancyStatus.FREE
+                }
+            } else {
+                selectedChairIndices = emptySet()
+                peopleCount = 1
+                linkedSeats = emptyList()
+            }
+            step = when {
+                restoredType == null -> 1
+                restoredType == OrderType.DINE_IN && matchedTable == null -> 2
+                draft.step == 4 && hasRestoredItems -> 4
+                draft.step >= 3 -> 3
+                restoredType == OrderType.TAKEAWAY && draft.step >= 2 -> draft.step.coerceIn(2, 3)
+                else -> draft.step.coerceIn(1, 3)
+            }
+        }
+    }
+
+    val itemDraftSnapshot = cartQuantities.toMap()
+    val comboDraftSnapshot = cartComboQuantities.toMap()
+    LaunchedEffect(
+        isDraftLoaded,
+        hasHydratedDraft,
+        hasCompletedOrDiscarded,
+        step,
+        orderType,
+        selectedTable?.id,
+        selectedChairIndices,
+        peopleCount,
+        cleanLinkedSeats,
+        customerName,
+        itemDraftSnapshot,
+        comboDraftSnapshot
+    ) {
+        if (!isDraftLoaded || !hasHydratedDraft || hasCompletedOrDiscarded) return@LaunchedEffect
+        viewModel.saveOngoingOrderDraft(
+            OngoingOrderDraft(
+                uid = "",
+                step = step,
+                orderType = orderType,
+                selectedTableId = selectedTable?.id.orEmpty(),
+                selectedTableName = selectedTable?.name.orEmpty(),
+                selectedChairIndices = selectedChairIndices,
+                peopleCount = peopleCount,
+                linkedSeats = cleanLinkedSeats,
+                customerName = customerName,
+                itemQuantities = itemDraftSnapshot,
+                comboQuantities = comboDraftSnapshot
+            )
+        )
     }
 
     val handleBack: () -> Unit = {
@@ -1503,6 +1635,7 @@ fun NewOrderScreen(
                                                     mergedAllocations = if (useTableAllocation) linkedAllocations else emptyList(),
                                                     linkedSeats = if (useTableAllocation) cleanLinkedSeats else emptyList(),
                                                     onSuccess = {
+                                                        hasCompletedOrDiscarded = true
                                                         isSubmitting = false
                                                         onOrderSaved()
                                                     },
@@ -1620,7 +1753,15 @@ fun NewOrderScreen(
             confirmButton = {
                 Button(
                     onClick = {
+                        hasCompletedOrDiscarded = true
                         showDiscardDialog = false
+                        cartQuantities.clear()
+                        cartComboQuantities.clear()
+                        customerName = ""
+                        selectedTable = null
+                        selectedChairIndices = emptySet()
+                        linkedSeats = emptyList()
+                        viewModel.clearOngoingOrderDraft()
                         onExit()
                     },
                     colors = ButtonDefaults.buttonColors(containerColor = Chilli)
@@ -1656,6 +1797,7 @@ fun NewOrderScreen(
                                         pendingOrder = pending,
                                         newTable = table,
                                         onSuccess = {
+                                            hasCompletedOrDiscarded = true
                                             conflictOrder = null
                                             onOrderSaved()
                                         },

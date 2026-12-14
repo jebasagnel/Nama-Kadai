@@ -421,4 +421,16 @@ object AppUpdateInstaller {
         }
         context.startActivity(installIntent)
     }
+
+    fun launchPackageInstallerIfIdle(
+        context: Context,
+        apkFile: File,
+        isBusy: () -> Boolean
+    ): PackageInstallLaunchOutcome {
+        if (isBusy()) return PackageInstallLaunchOutcome.DeferredBusy
+        return launchPackageInstaller(context, apkFile).fold(
+            onSuccess = { PackageInstallLaunchOutcome.Launched },
+            onFailure = { PackageInstallLaunchOutcome.Failed(it) }
+        )
+    }
 }

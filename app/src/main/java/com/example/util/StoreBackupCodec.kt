@@ -252,6 +252,8 @@ object StoreBackupCodec {
             sb.append("\"customerName\": ").append(quoteJson(o.customerName)).append(", ")
             sb.append("\"businessDate\": ").append(quoteJson(o.businessDate)).append(", ")
             sb.append("\"paymentMethod\": ").append(quoteJson(o.paymentMethod)).append(", ")
+            sb.append("\"cashAmount\": ").append(String.format(Locale.US, "%.2f", o.cashAmount.coerceIn(0.0, 999_999.99))).append(", ")
+            sb.append("\"upiAmount\": ").append(String.format(Locale.US, "%.2f", o.upiAmount.coerceIn(0.0, 999_999.99))).append(", ")
             sb.append("\"amountReceivedPaise\": ").append(o.amountReceivedPaise).append(", ")
             sb.append("\"paymentRequestId\": ").append(quoteJson(o.paymentRequestId)).append(", ")
             sb.append("\"collected\": ").append(o.collected).append(", ")
@@ -496,6 +498,16 @@ object StoreBackupCodec {
                 OrderStatus.COMPLETED -> if (rawPayMethod == PaymentMethod.NONE) PaymentMethod.CASH else rawPayMethod
                 else -> PaymentMethod.NONE
             }
+            val cashAmount = if (status == OrderStatus.COMPLETED) {
+                obj.optDouble("cashAmount", 0.0).coerceIn(0.0, 999_999.99)
+            } else {
+                0.0
+            }
+            val upiAmount = if (status == OrderStatus.COMPLETED) {
+                obj.optDouble("upiAmount", 0.0).coerceIn(0.0, 999_999.99)
+            } else {
+                0.0
+            }
             val amountReceived = if (status == OrderStatus.COMPLETED) {
                 obj.optLong("amountReceivedPaise", totalPaise).coerceIn(0L, 99_999_999L)
             } else {
@@ -572,6 +584,8 @@ object StoreBackupCodec {
                     lines = lines,
                     totalPaise = totalPaise,
                     paymentMethod = effectivePayMethod.wireValue,
+                    cashAmount = cashAmount,
+                    upiAmount = upiAmount,
                     amountReceivedPaise = amountReceived,
                     paymentRequestId = paymentRequestId,
                     collected = status == OrderStatus.COMPLETED
@@ -721,6 +735,16 @@ object StoreBackupCodec {
         is Float -> v.toLong()
         is Number -> v.toLong()
         is String -> v.trim().toLongOrNull() ?: default
+        else -> default
+    }
+
+    private fun Map<*, *>.optDouble(key: String, default: Double): Double = when (val v = this[key]) {
+        is Double -> v
+        is Float -> v.toDouble()
+        is Long -> v.toDouble()
+        is Int -> v.toDouble()
+        is Number -> v.toDouble()
+        is String -> v.trim().toDoubleOrNull() ?: default
         else -> default
     }
 

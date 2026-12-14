@@ -55,6 +55,11 @@ import com.example.security.InputSanitizer
 import com.example.security.PinSecurity
 import com.example.security.SettingsSessionManager
 import com.example.BuildConfig
+import com.example.data.local.OngoingOrderDraft
+import com.example.data.local.OrderDraftRepository
+import com.example.data.local.OrderRecordDao
+import com.example.data.local.OrderRecordEntity
+import com.example.util.ActiveOrderWorkflowState
 import com.example.util.AppUpdateEscalationPolicy
 import com.example.util.AppUpdateInstaller
 import com.example.util.AppUpdateRepository
@@ -64,6 +69,7 @@ import com.example.util.ConnectivityObserver
 import com.example.util.ImportMenuBatchItem
 import com.example.util.ReleaseManifest
 import com.example.util.UpdateCheckOutcome
+import com.example.util.UpdateInterruptionPolicy
 import com.example.util.UpdateUrgencyStage
 import com.google.firebase.Firebase
 import com.google.firebase.Timestamp
@@ -74,6 +80,7 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.SharingStarted
@@ -84,8 +91,11 @@ import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 
 sealed interface AppUiState<out T> {
@@ -298,7 +308,9 @@ class MainViewModel(
     private val appUpdatePrefs: AppUpdatePrefs? = null,
     private val onShowUpdateReminderNotification: ((title: String, body: String) -> Unit)? = null,
     private val onCanRequestPackageInstalls: (() -> Boolean)? = null,
-    private val onLaunchUpdateInstaller: ((java.io.File) -> Result<Unit>)? = null
+    private val onLaunchUpdateInstaller: ((java.io.File) -> Result<Unit>)? = null,
+    private val orderDraftRepository: OrderDraftRepository? = null,
+    private val orderRecordDao: OrderRecordDao? = null
 ) : ViewModel() {
 
     private val _sessionActive = MutableStateFlow(true)
@@ -373,11 +385,36 @@ class MainViewModel(
     private val _showGraceUpdateDialog = MutableStateFlow(false)
     val showGraceUpdateDialog: StateFlow<Boolean> = _showGraceUpdateDialog.asStateFlow()
 
+    private val draftSaveMutex = Mutex()
+    private val _ongoingOrderDraft = MutableStateFlow<OngoingOrderDraft?>(null)
+    val ongoingOrderDraft: StateFlow<OngoingOrderDraft?> = _ongoingOrderDraft.asStateFlow()
+
+    private val _isDraftLoaded = MutableStateFlow(orderDraftRepository == null)
+    val isDraftLoaded: StateFlow<Boolean> = _isDraftLoaded.asStateFlow()
+
+    private val _activeOrderWorkflow = MutableStateFlow(ActiveOrderWorkflowState())
+    val activeOrderWorkflow: StateFlow<ActiveOrderWorkflowState> = _activeOrderWorkflow.asStateFlow()
+
+    val isUpdateInterruptionBlocked: StateFlow<Boolean> = _activeOrderWorkflow
+        .map { UpdateInterruptionPolicy.shouldDeferInstallPrompt(it) }
+        .stateIn(
+            scope = viewModelScope,
+            started = SharingStarted.Eagerly,
+            initialValue = false
+        )
+
+    private val _hasQueuedUpdatePrompt = MutableStateFlow(false)
+    val hasQueuedUpdatePrompt: StateFlow<Boolean> = _hasQueuedUpdatePrompt.asStateFlow()
+
     private var activeSyncJob: Job? = null
     private var activeUpdateJob: Job? = null
     private var hasAutoCheckedUpdateThisSession = false
     private var hasDismissedGraceDialogThisSession = false
     private var hasAutoLaunchedMandatoryInstallerThisSession = false
+    private var queuedMandatoryApkFile: java.io.File? = null
+    private var queuedGracePromptWaiting = false
+    private var localDraftModifiedBeforeLoad = false
+    private var activeBillingMutationCount = 0
     private var lastObservedOnline: Boolean? = null
     private var lastScheduledMetricsSignature: String = ""
 
@@ -500,6 +537,18 @@ class MainViewModel(
                 }
                 _dietaryByItemId.value = loadedDietary
             }
+            val draftRepo = orderDraftRepository
+            if (draftRepo != null) {
+                val loadedDraft = runCatching {
+                    withContext(Dispatchers.IO) {
+                        draftRepo.getDraft(currentUserId)
+                    }
+                }.getOrNull()
+                if (!localDraftModifiedBeforeLoad) {
+                    _ongoingOrderDraft.value = loadedDraft
+                }
+            }
+            _isDraftLoaded.value = true
         }
         viewModelScope.launch {
             combine(
@@ -605,6 +654,11 @@ class MainViewModel(
         activeUpdateJob?.cancel()
         activeUpdateJob = null
         hasAutoCheckedUpdateThisSession = false
+        hasDismissedGraceDialogThisSession = false
+        hasAutoLaunchedMandatoryInstallerThisSession = false
+        queuedMandatoryApkFile = null
+        queuedGracePromptWaiting = false
+        activeBillingMutationCount = 0
         syncPolicy.reset()
         _isCloudSyncing.value = false
         _hasPendingWrites.value = false
@@ -615,6 +669,10 @@ class MainViewModel(
         _localLanguageOverride.value = null
         _seatConflictOrder.value = null
         _quickCheckoutDraft.value = null
+        _ongoingOrderDraft.value = null
+        _activeOrderWorkflow.value = ActiveOrderWorkflowState()
+        _hasQueuedUpdatePrompt.value = false
+        _showGraceUpdateDialog.value = false
         _appUpdateState.value = AppUpdateUiState.Idle
         _isUpdateBannerDismissed.value = false
         smartAlertPrefs?.setActiveUid("")
@@ -763,6 +821,88 @@ class MainViewModel(
 
     fun clearQuickCheckoutDraft() {
         _quickCheckoutDraft.value = null
+    }
+
+    fun saveOngoingOrderDraft(draft: OngoingOrderDraft) {
+        localDraftModifiedBeforeLoad = true
+        val normalized = draft.copy(
+            uid = currentUserId,
+            step = draft.step.coerceIn(1, 4),
+            customerName = InputSanitizer.sanitizeText(draft.customerName, 30),
+            updatedAtMillis = System.currentTimeMillis()
+        )
+        if (!normalized.hasMeaningfulContent(
+                tableManagementEnabled = _tableManagementEnabled.value,
+                quickPayNowEnabled = _quickPayNowEnabled.value
+            )
+        ) {
+            clearOngoingOrderDraft()
+            return
+        }
+        _ongoingOrderDraft.value = normalized
+        val repo = orderDraftRepository ?: return
+        viewModelScope.launch {
+            draftSaveMutex.withLock {
+                withContext(Dispatchers.IO + NonCancellable) {
+                    runCatching { repo.saveDraft(normalized) }
+                }
+            }
+        }
+    }
+
+    fun clearOngoingOrderDraft() {
+        localDraftModifiedBeforeLoad = true
+        _ongoingOrderDraft.value = null
+        val repo = orderDraftRepository ?: return
+        viewModelScope.launch {
+            draftSaveMutex.withLock {
+                withContext(Dispatchers.IO + NonCancellable) {
+                    runCatching { repo.clearDraft(currentUserId) }
+                }
+            }
+        }
+    }
+
+    private fun updateActiveWorkflow(transform: (ActiveOrderWorkflowState) -> ActiveOrderWorkflowState) {
+        val prev = _activeOrderWorkflow.value
+        val next = transform(prev)
+        if (next != prev) {
+            _activeOrderWorkflow.value = next
+            if (prev.isBusy && !next.isBusy) {
+                flushQueuedUpdatePromptIfIdle()
+            }
+        }
+    }
+
+    fun setRouteActiveOrderState(isEditingCart: Boolean, isViewingPaymentOrUpi: Boolean) {
+        updateActiveWorkflow {
+            it.copy(
+                isEditingCart = isEditingCart,
+                isViewingPaymentOrUpi = isViewingPaymentOrUpi
+            )
+        }
+    }
+
+    fun setOrderEditDialogActive(active: Boolean) {
+        updateActiveWorkflow { it.copy(isEditingOrderDialog = active) }
+    }
+
+    fun setPaymentSettling(settling: Boolean) {
+        updateActiveWorkflow {
+            it.copy(isSettlingBill = settling || activeBillingMutationCount > 0)
+        }
+    }
+
+    private fun beginBillingMutation() {
+        activeBillingMutationCount += 1
+        updateActiveWorkflow { it.copy(isSettlingBill = true) }
+    }
+
+    private fun endBillingMutation() {
+        activeBillingMutationCount = (activeBillingMutationCount - 1).coerceAtLeast(0)
+        if (activeBillingMutationCount == 0) {
+            updateActiveWorkflow { it.copy(isSettlingBill = false) }
+        }
     }
 
     fun setLocalLanguage(language: AppLanguage) {
@@ -1131,92 +1271,100 @@ class MainViewModel(
         onSeatConflict: (RestaurantOrder) -> Unit,
         onError: (String) -> Unit
     ) {
+        beginBillingMutation()
         viewModelScope.launch {
-            val bizDate = BusinessDayUtils.currentBusinessDate(snapshot.profile)
-            val requestId = UUID.randomUUID().toString()
-            val takeawayNum = if (orderType == OrderType.TAKEAWAY) {
-                snapshot.nextTakeawayNumber(bizDate)
-            } else {
-                snapshot.nextDineInNumber(bizDate)
-            }
-            val cleanCustomerName = InputSanitizer.sanitizeText(customerName, 30)
-            val takeawayCode = if (orderType == OrderType.TAKEAWAY) {
-                val base = "T-%03d".format(java.util.Locale.US, takeawayNum)
-                if (cleanCustomerName.isEmpty()) base else "$base $cleanCustomerName"
-            } else {
-                "D-%03d".format(java.util.Locale.US, takeawayNum)
-            }
-            val cleanLinked = if (orderType == OrderType.DINE_IN) {
-                linkedSeats
-                    .filter { it.tableId.isNotBlank() && it.chairId.isNotBlank() && it.tableId != table?.id }
-                    .distinctBy { it.chairId }
-            } else {
-                emptyList()
-            }
-            val linkedAllocs = cleanLinked
-                .groupBy { it.tableId }
-                .map { (tid, seats) ->
-                    TableSeatAllocation(
-                        tableId = tid,
-                        tableName = seats.first().tableName,
-                        seatsCount = seats.size.toLong()
-                    )
+            try {
+                val bizDate = BusinessDayUtils.currentBusinessDate(snapshot.profile)
+                val requestId = UUID.randomUUID().toString()
+                val takeawayNum = if (orderType == OrderType.TAKEAWAY) {
+                    snapshot.nextTakeawayNumber(bizDate)
+                } else {
+                    snapshot.nextDineInNumber(bizDate)
                 }
-            val combinedAllocations = if (orderType == OrderType.DINE_IN) {
-                val primary = if (table != null && peopleCount > 0) {
-                    listOf(TableSeatAllocation(table.id, table.name, peopleCount.toLong()))
+                val cleanCustomerName = InputSanitizer.sanitizeText(customerName, 30)
+                val takeawayCode = if (orderType == OrderType.TAKEAWAY) {
+                    val base = "T-%03d".format(java.util.Locale.US, takeawayNum)
+                    if (cleanCustomerName.isEmpty()) base else "$base $cleanCustomerName"
+                } else {
+                    "D-%03d".format(java.util.Locale.US, takeawayNum)
+                }
+                val cleanLinked = if (orderType == OrderType.DINE_IN) {
+                    linkedSeats
+                        .filter { it.tableId.isNotBlank() && it.chairId.isNotBlank() && it.tableId != table?.id }
+                        .distinctBy { it.chairId }
                 } else {
                     emptyList()
                 }
-                val extraAllocs = if (linkedAllocs.isNotEmpty()) linkedAllocs else mergedAllocations
-                mergeSeatAllocations(primary + extraAllocs)
-            } else {
-                emptyList()
-            }
-            val effectivePeopleCount = if (orderType == OrderType.DINE_IN) {
-                combinedAllocations.sumOf { it.seatsCount }
-            } else {
-                0L
-            }
-            val primaryAlloc = combinedAllocations.firstOrNull()
-            val combinedTableName = if (orderType == OrderType.DINE_IN) {
-                if (cleanLinked.isNotEmpty()) {
-                    table?.name ?: primaryAlloc?.tableName.orEmpty()
-                } else {
-                    buildCombinedTableName(combinedAllocations).ifBlank { table?.name.orEmpty() }
-                }
-            } else {
-                ""
-            }
-            val order = RestaurantOrder(
-                id = requestId,
-                requestId = requestId,
-                orderType = orderType.name,
-                status = OrderStatus.ORDERED.name,
-                tableId = if (orderType == OrderType.DINE_IN) (primaryAlloc?.tableId ?: table?.id.orEmpty()) else "",
-                tableName = combinedTableName,
-                peopleCount = effectivePeopleCount,
-                seatAllocations = if (combinedAllocations.size > 1) combinedAllocations else emptyList(),
-                linkedSeats = cleanLinked,
-                takeawayCode = takeawayCode,
-                takeawayNumber = takeawayNum,
-                customerName = cleanCustomerName,
-                businessDate = bizDate,
-                lines = lines.take(100),
-                totalPaise = lines.take(100).sumOf { it.lineTotalPaise }
-            )
-            val result = repository.createOrder(order, isOnline = isOnline.value)
-            result.fold(
-                onSuccess = { onSuccess() },
-                onFailure = { err ->
-                    if (err is SeatConflictException) {
-                        _seatConflictOrder.value = order
-                        onSeatConflict(order)
-                    } else {
-                        onError(err.localizedMessage ?: "Failed to save order")
+                val linkedAllocs = cleanLinked
+                    .groupBy { it.tableId }
+                    .map { (tid, seats) ->
+                        TableSeatAllocation(
+                            tableId = tid,
+                            tableName = seats.first().tableName,
+                            seatsCount = seats.size.toLong()
+                        )
                     }
+                val combinedAllocations = if (orderType == OrderType.DINE_IN) {
+                    val primary = if (table != null && peopleCount > 0) {
+                        listOf(TableSeatAllocation(table.id, table.name, peopleCount.toLong()))
+                    } else {
+                        emptyList()
+                    }
+                    val extraAllocs = if (linkedAllocs.isNotEmpty()) linkedAllocs else mergedAllocations
+                    mergeSeatAllocations(primary + extraAllocs)
+                } else {
+                    emptyList()
                 }
-            )
+                val effectivePeopleCount = if (orderType == OrderType.DINE_IN) {
+                    combinedAllocations.sumOf { it.seatsCount }
+                } else {
+                    0L
+                }
+                val primaryAlloc = combinedAllocations.firstOrNull()
+                val combinedTableName = if (orderType == OrderType.DINE_IN) {
+                    if (cleanLinked.isNotEmpty()) {
+                        table?.name ?: primaryAlloc?.tableName.orEmpty()
+                    } else {
+                        buildCombinedTableName(combinedAllocations).ifBlank { table?.name.orEmpty() }
+                    }
+                } else {
+                    ""
+                }
+                val order = RestaurantOrder(
+                    id = requestId,
+                    requestId = requestId,
+                    orderType = orderType.name,
+                    status = OrderStatus.ORDERED.name,
+                    tableId = if (orderType == OrderType.DINE_IN) (primaryAlloc?.tableId ?: table?.id.orEmpty()) else "",
+                    tableName = combinedTableName,
+                    peopleCount = effectivePeopleCount,
+                    seatAllocations = if (combinedAllocations.size > 1) combinedAllocations else emptyList(),
+                    linkedSeats = cleanLinked,
+                    takeawayCode = takeawayCode,
+                    takeawayNumber = takeawayNum,
+                    customerName = cleanCustomerName,
+                    businessDate = bizDate,
+                    lines = lines.take(100),
+                    totalPaise = lines.take(100).sumOf { it.lineTotalPaise }
+                )
+                val result = repository.createOrder(order, isOnline = isOnline.value)
+                result.fold(
+                    onSuccess = {
+                        clearOngoingOrderDraft()
+                        onSuccess()
+                    },
+                    onFailure = { err ->
+                        if (err is SeatConflictException) {
+                            _seatConflictOrder.value = order
+                            onSeatConflict(order)
+                        } else {
+                            onError(err.localizedMessage ?: "Failed to save order")
+                        }
+                    }
+                )
+            } finally {
+                endBillingMutation()
+            }
         }
     }
 
@@ -1227,27 +1375,33 @@ class MainViewModel(
         onSeatConflict: () -> Unit,
         onError: (String) -> Unit
     ) {
+        beginBillingMutation()
         viewModelScope.launch {
-            val updatedOrder = pendingOrder.copy(
-                tableId = newTable.id,
-                tableName = newTable.name,
-                seatAllocations = emptyList(),
-                linkedSeats = emptyList()
-            )
-            val result = repository.createOrder(updatedOrder, isOnline = isOnline.value)
-            result.fold(
-                onSuccess = {
-                    _seatConflictOrder.value = null
-                    onSuccess()
-                },
-                onFailure = { err ->
-                    if (err is SeatConflictException) {
-                        onSeatConflict()
-                    } else {
-                        onError(err.localizedMessage ?: "Failed to save order")
+            try {
+                val updatedOrder = pendingOrder.copy(
+                    tableId = newTable.id,
+                    tableName = newTable.name,
+                    seatAllocations = emptyList(),
+                    linkedSeats = emptyList()
+                )
+                val result = repository.createOrder(updatedOrder, isOnline = isOnline.value)
+                result.fold(
+                    onSuccess = {
+                        _seatConflictOrder.value = null
+                        clearOngoingOrderDraft()
+                        onSuccess()
+                    },
+                    onFailure = { err ->
+                        if (err is SeatConflictException) {
+                            onSeatConflict()
+                        } else {
+                            onError(err.localizedMessage ?: "Failed to save order")
+                        }
                     }
-                }
-            )
+                )
+            } finally {
+                endBillingMutation()
+            }
         }
     }
 
@@ -1256,8 +1410,13 @@ class MainViewModel(
         additions: List<TableSeatAllocation>,
         onResult: (Result<Unit>) -> Unit
     ) {
+        beginBillingMutation()
         viewModelScope.launch {
-            onResult(repository.mergeSeatsIntoOrder(order, additions, isOnline = isOnline.value))
+            try {
+                onResult(repository.mergeSeatsIntoOrder(order, additions, isOnline = isOnline.value))
+            } finally {
+                endBillingMutation()
+            }
         }
     }
 
@@ -1266,8 +1425,13 @@ class MainViewModel(
         linkedSeats: List<LinkedSeat>,
         onResult: (Result<Unit>) -> Unit
     ) {
+        beginBillingMutation()
         viewModelScope.launch {
-            onResult(repository.updateLinkedSeats(order, linkedSeats, isOnline = isOnline.value))
+            try {
+                onResult(repository.updateLinkedSeats(order, linkedSeats, isOnline = isOnline.value))
+            } finally {
+                endBillingMutation()
+            }
         }
     }
 
@@ -1281,8 +1445,13 @@ class MainViewModel(
     }
 
     fun updateOrderLines(orderId: String, lines: List<OrderLine>, onResult: (Result<Unit>) -> Unit) {
+        beginBillingMutation()
         viewModelScope.launch {
-            onResult(repository.updateOrderLines(orderId, lines, isOnline = isOnline.value))
+            try {
+                onResult(repository.updateOrderLines(orderId, lines, isOnline = isOnline.value))
+            } finally {
+                endBillingMutation()
+            }
         }
     }
 
@@ -1294,9 +1463,12 @@ class MainViewModel(
         method: PaymentMethod,
         amountReceivedPaise: Long,
         editedTotalPaise: Long? = null,
+        cashAmount: Double? = null,
+        upiAmount: Double? = null,
         onResult: (Result<Unit>) -> Unit
     ) {
         if (!inFlightPaymentOrderIds.add(order.id)) return
+        beginBillingMutation()
         viewModelScope.launch {
             try {
                 if (order.statusEnum != OrderStatus.ORDERED) {
@@ -1319,18 +1491,50 @@ class MainViewModel(
                 } else {
                     order
                 }
+                val safeTotalRupees = (effectiveOrder.totalPaise.coerceIn(0L, 99_999_999L)) / 100.0
+                val resolvedCash = when {
+                    cashAmount != null -> kotlin.math.round(cashAmount.coerceIn(0.0, 999_999.99) * 100.0) / 100.0
+                    method == PaymentMethod.CASH -> safeTotalRupees
+                    else -> 0.0
+                }
+                val resolvedUpi = when {
+                    upiAmount != null -> kotlin.math.round(upiAmount.coerceIn(0.0, 999_999.99) * 100.0) / 100.0
+                    method == PaymentMethod.UPI -> safeTotalRupees
+                    else -> 0.0
+                }
                 val paymentRequestId = UUID.randomUUID().toString()
-                onResult(
-                    repository.completeOrderPayment(
-                        order = effectiveOrder,
-                        method = method,
-                        amountReceivedPaise = amountReceivedPaise,
-                        paymentRequestId = paymentRequestId,
-                        isOnline = isOnline.value
-                    )
+                val res = repository.completeOrderPayment(
+                    order = effectiveOrder,
+                    method = method,
+                    amountReceivedPaise = amountReceivedPaise,
+                    paymentRequestId = paymentRequestId,
+                    isOnline = isOnline.value,
+                    cashAmount = resolvedCash,
+                    upiAmount = resolvedUpi
                 )
+                if (res.isSuccess && orderRecordDao != null) {
+                    withContext(Dispatchers.IO) {
+                        runCatching {
+                            orderRecordDao.upsert(
+                                OrderRecordEntity(
+                                    orderId = effectiveOrder.id,
+                                    orderType = effectiveOrder.orderType,
+                                    status = OrderStatus.COMPLETED.name,
+                                    paymentMethod = method.wireValue,
+                                    totalPaise = effectiveOrder.totalPaise,
+                                    cashAmount = resolvedCash,
+                                    upiAmount = resolvedUpi,
+                                    businessDate = effectiveOrder.businessDate,
+                                    updatedAtMillis = System.currentTimeMillis()
+                                )
+                            )
+                        }
+                    }
+                }
+                onResult(res)
             } finally {
                 inFlightPaymentOrderIds.remove(order.id)
+                endBillingMutation()
             }
         }
     }
@@ -1342,10 +1546,13 @@ class MainViewModel(
         finalTotalPaise: Long,
         method: PaymentMethod,
         amountReceivedPaise: Long,
+        cashAmount: Double? = null,
+        upiAmount: Double? = null,
         onResult: (Result<Unit>) -> Unit
     ) {
         if (isQuickCheckoutInFlight) return
         isQuickCheckoutInFlight = true
+        beginBillingMutation()
         viewModelScope.launch {
             try {
                 val boundedLines = lines.take(100)
@@ -1386,24 +1593,65 @@ class MainViewModel(
                     onResult(createRes)
                     return@launch
                 }
+                val safeTotalRupees = safeTotal / 100.0
+                val resolvedCash = when {
+                    cashAmount != null -> kotlin.math.round(cashAmount.coerceIn(0.0, 999_999.99) * 100.0) / 100.0
+                    method == PaymentMethod.CASH -> safeTotalRupees
+                    else -> 0.0
+                }
+                val resolvedUpi = when {
+                    upiAmount != null -> kotlin.math.round(upiAmount.coerceIn(0.0, 999_999.99) * 100.0) / 100.0
+                    method == PaymentMethod.UPI -> safeTotalRupees
+                    else -> 0.0
+                }
                 val paymentRequestId = UUID.randomUUID().toString()
                 val payRes = repository.completeOrderPayment(
                     order = order,
                     method = method,
                     amountReceivedPaise = amountReceivedPaise,
                     paymentRequestId = paymentRequestId,
-                    isOnline = isOnline.value
+                    isOnline = isOnline.value,
+                    cashAmount = resolvedCash,
+                    upiAmount = resolvedUpi
                 )
+                if (payRes.isSuccess) {
+                    if (orderRecordDao != null) {
+                        withContext(Dispatchers.IO) {
+                            runCatching {
+                                orderRecordDao.upsert(
+                                    OrderRecordEntity(
+                                        orderId = order.id,
+                                        orderType = order.orderType,
+                                        status = OrderStatus.COMPLETED.name,
+                                        paymentMethod = method.wireValue,
+                                        totalPaise = safeTotal,
+                                        cashAmount = resolvedCash,
+                                        upiAmount = resolvedUpi,
+                                        businessDate = bizDate,
+                                        updatedAtMillis = System.currentTimeMillis()
+                                    )
+                                )
+                            }
+                        }
+                    }
+                    clearOngoingOrderDraft()
+                }
                 onResult(payRes)
             } finally {
                 isQuickCheckoutInFlight = false
+                endBillingMutation()
             }
         }
     }
 
     fun cancelOrder(order: RestaurantOrder, onResult: (Result<Unit>) -> Unit) {
+        beginBillingMutation()
         viewModelScope.launch {
-            onResult(repository.cancelOrder(order, isOnline = isOnline.value))
+            try {
+                onResult(repository.cancelOrder(order, isOnline = isOnline.value))
+            } finally {
+                endBillingMutation()
+            }
         }
     }
 
@@ -1417,6 +1665,8 @@ class MainViewModel(
                     combosPrefs?.clearForUser(currentUserId)
                     dietaryDisplayPrefs?.clearForUser(currentUserId)
                     billAdjustmentPrefs?.clearForUser(currentUserId)
+                    orderDraftRepository?.clearDraft(currentUserId)
+                    orderRecordDao?.clearAll()
                 }
                 _combos.value = emptyList()
                 _dietaryByItemId.value = emptyMap()
@@ -1443,126 +1693,11 @@ class MainViewModel(
         endDate: String,
         profile: RestaurantProfile? = null
     ): DailyAnalytics {
-        val normStart = if (startDate <= endDate) startDate else endDate
-        val normEnd = if (startDate <= endDate) endDate else startDate
-        val isSingleDay = normStart == normEnd
-
-        val chartDates = if (isSingleDay) {
-            BusinessDayUtils.lastNDatesEndingAt(normEnd, 7)
-        } else {
-            BusinessDayUtils.datesBetween(normStart, normEnd, maxDays = 31)
-        }
-        val spanDays = if (isSingleDay) 1 else BusinessDayUtils.daysCountInclusive(normStart, normEnd)
-        val prevEnd = BusinessDayUtils.shiftBusinessDate(normStart, -1)
-        val prevStart = BusinessDayUtils.shiftBusinessDate(normStart, -spanDays)
-
-        var totalSales = 0L
-        var prevSales = 0L
-        var count = 0
-        var prevCount = 0
-        var guests = 0
-        var prevGuests = 0
-        var cashSales = 0L
-        var cashCount = 0
-        var upiSales = 0L
-        var upiCount = 0
-        var dineInSales = 0L
-        var dineInCount = 0
-        var takeawaySales = 0L
-        var takeawayCount = 0
-
-        val daySalesMap = HashMap<String, Long>()
-        val dayCountMap = HashMap<String, Int>()
-        val catMap = linkedMapOf<String, Pair<Int, Long>>()
-        val itemMap = linkedMapOf<String, Pair<Int, Long>>()
-
-        for (ord in orders) {
-            if (ord.statusEnum != OrderStatus.COMPLETED) continue
-            val bizDate = BusinessDayUtils.effectiveOrderBusinessDate(ord, profile)
-            daySalesMap[bizDate] = (daySalesMap[bizDate] ?: 0L) + ord.totalPaise
-            dayCountMap[bizDate] = (dayCountMap[bizDate] ?: 0) + 1
-
-            if (bizDate in normStart..normEnd) {
-                totalSales += ord.totalPaise
-                count += 1
-                if (ord.typeEnum == OrderType.DINE_IN) {
-                    guests += ord.peopleCount.toInt()
-                    dineInSales += ord.totalPaise
-                    dineInCount += 1
-                } else {
-                    takeawaySales += ord.totalPaise
-                    takeawayCount += 1
-                }
-                when (ord.paymentEnum) {
-                    PaymentMethod.CASH -> {
-                        cashSales += ord.totalPaise
-                        cashCount += 1
-                    }
-                    PaymentMethod.UPI -> {
-                        upiSales += ord.totalPaise
-                        upiCount += 1
-                    }
-                    PaymentMethod.NONE -> Unit
-                }
-                for (line in ord.lines) {
-                    val qty = line.quantity.toInt()
-                    val catKey = line.categoryName.ifBlank { "Other" }
-                    val prevCat = catMap[catKey]
-                    catMap[catKey] = ((prevCat?.first ?: 0) + qty) to ((prevCat?.second ?: 0L) + line.lineTotalPaise)
-
-                    val itemKey = line.itemName
-                    val prevItem = itemMap[itemKey]
-                    itemMap[itemKey] = ((prevItem?.first ?: 0) + qty) to ((prevItem?.second ?: 0L) + line.lineTotalPaise)
-                }
-            } else if (bizDate in prevStart..prevEnd) {
-                prevSales += ord.totalPaise
-                prevCount += 1
-                if (ord.typeEnum == OrderType.DINE_IN) {
-                    prevGuests += ord.peopleCount.toInt()
-                }
-            }
-        }
-
-        val avgBill = if (count > 0) totalSales / count else 0L
-        val prevAvgBill = if (prevCount > 0) prevSales / prevCount else 0L
-
-        val chartBars = chartDates.map { d ->
-            DayBarStat(
-                businessDate = d,
-                label = BusinessDayUtils.formatShortDayLabel(d),
-                totalSalesPaise = daySalesMap[d] ?: 0L,
-                ordersCount = dayCountMap[d] ?: 0
-            )
-        }
-
-        val categoryStats = catMap.entries
-            .map { CategorySalesStat(it.key, it.value.first, it.value.second) }
-            .sortedByDescending { it.totalPaise }
-        val itemStats = itemMap.entries
-            .map { ItemSalesStat(it.key, it.value.first, it.value.second) }
-            .sortedByDescending { it.totalPaise }
-
-        return DailyAnalytics(
-            businessDate = normEnd,
-            totalSalesPaise = totalSales,
-            previousSalesPaise = prevSales,
-            ordersCompleted = count,
-            previousOrdersCompleted = prevCount,
-            guestsServed = guests,
-            previousGuestsServed = prevGuests,
-            averageBillPaise = avgBill,
-            previousAverageBillPaise = prevAvgBill,
-            cashSalesPaise = cashSales,
-            cashOrdersCount = cashCount,
-            upiSalesPaise = upiSales,
-            upiOrdersCount = upiCount,
-            dineInSalesPaise = dineInSales,
-            dineInOrdersCount = dineInCount,
-            takeawaySalesPaise = takeawaySales,
-            takeawayOrdersCount = takeawayCount,
-            last7Days = chartBars,
-            categorySales = categoryStats,
-            itemSales = itemStats
+        return com.example.util.SalesReportExporter.computeAnalyticsForRange(
+            orders = orders,
+            startDate = startDate,
+            endDate = endDate,
+            profile = profile
         )
     }
 
@@ -1699,8 +1834,19 @@ class MainViewModel(
                 isMandatory = false,
                 daysRemainingInGrace = eval.daysRemainingInGrace
             )
-            if (eval.shouldShowGracePrompt && !hasDismissedGraceDialogThisSession) {
-                _showGraceUpdateDialog.value = true
+            if (!hasDismissedGraceDialogThisSession && eval.shouldShowGracePrompt) {
+                if (UpdateInterruptionPolicy.canPresentGraceDialog(
+                        workflow = _activeOrderWorkflow.value,
+                        hasGraceRelease = true,
+                        shouldShowGracePrompt = true
+                    )
+                ) {
+                    _showGraceUpdateDialog.value = true
+                    queuedGracePromptWaiting = false
+                } else {
+                    queuedGracePromptWaiting = true
+                    _hasQueuedUpdatePrompt.value = true
+                }
             }
             if (eval.shouldSendDailyReminder) {
                 val activeLanguage = _localLanguageOverride.value
@@ -1717,7 +1863,8 @@ class MainViewModel(
             return
         }
 
-        // Day 6+: auto-prepare / auto-download and immediately prompt installer
+        // Day 6+: auto-prepare / auto-download and prompt installer only when idle
+        queuedGracePromptWaiting = false
         _showGraceUpdateDialog.value = false
         if (cachedFile != null) {
             val canInstall = onCanRequestPackageInstalls?.invoke() ?: true
@@ -1727,9 +1874,20 @@ class MainViewModel(
                 needsInstallPermission = !canInstall,
                 isMandatory = true
             )
-            if (canInstall && !hasAutoLaunchedMandatoryInstallerThisSession) {
-                hasAutoLaunchedMandatoryInstallerThisSession = true
-                onLaunchUpdateInstaller?.invoke(cachedFile)
+            if (UpdateInterruptionPolicy.canLaunchInstallerAutomatically(
+                    workflow = _activeOrderWorkflow.value,
+                    canRequestPackageInstalls = canInstall
+                )
+            ) {
+                if (!hasAutoLaunchedMandatoryInstallerThisSession) {
+                    hasAutoLaunchedMandatoryInstallerThisSession = true
+                    queuedMandatoryApkFile = null
+                    _hasQueuedUpdatePrompt.value = false
+                    onLaunchUpdateInstaller?.invoke(cachedFile)
+                }
+            } else {
+                queuedMandatoryApkFile = cachedFile
+                _hasQueuedUpdatePrompt.value = UpdateInterruptionPolicy.shouldDeferInstallPrompt(_activeOrderWorkflow.value)
             }
         } else {
             _appUpdateState.value = AppUpdateUiState.UpdateAvailable(
@@ -1753,6 +1911,50 @@ class MainViewModel(
         }
     }
 
+    private fun flushQueuedUpdatePromptIfIdle() {
+        val workflow = _activeOrderWorkflow.value
+        if (UpdateInterruptionPolicy.shouldDeferInstallPrompt(workflow)) return
+
+        val currentState = _appUpdateState.value
+        val pendingFile = queuedMandatoryApkFile ?: (currentState as? AppUpdateUiState.ReadyToInstall)
+            ?.takeIf { it.isMandatory }
+            ?.let { java.io.File(it.apkFilePath) }
+            ?.takeIf { it.exists() }
+
+        if (currentState is AppUpdateUiState.ReadyToInstall && currentState.isMandatory) {
+            _hasQueuedUpdatePrompt.value = false
+            queuedGracePromptWaiting = false
+            val canInstall = onCanRequestPackageInstalls?.invoke() ?: true
+            if (UpdateInterruptionPolicy.canLaunchInstallerAutomatically(workflow, canInstall) &&
+                pendingFile != null &&
+                !hasAutoLaunchedMandatoryInstallerThisSession
+            ) {
+                hasAutoLaunchedMandatoryInstallerThisSession = true
+                queuedMandatoryApkFile = null
+                onLaunchUpdateInstaller?.invoke(pendingFile)
+            }
+            return
+        }
+
+        if (isCurrentUpdateMandatory()) {
+            _hasQueuedUpdatePrompt.value = false
+            queuedGracePromptWaiting = false
+            return
+        }
+
+        if (queuedGracePromptWaiting &&
+            !hasDismissedGraceDialogThisSession &&
+            currentState is AppUpdateUiState.UpdateAvailable
+        ) {
+            queuedGracePromptWaiting = false
+            _hasQueuedUpdatePrompt.value = false
+            _showGraceUpdateDialog.value = true
+            return
+        }
+
+        _hasQueuedUpdatePrompt.value = false
+    }
+
     private fun isCurrentUpdateMandatory(): Boolean = when (val s = _appUpdateState.value) {
         is AppUpdateUiState.UpdateAvailable -> s.isMandatory
         is AppUpdateUiState.Downloading -> s.isMandatory
@@ -1767,6 +1969,8 @@ class MainViewModel(
 
     fun dismissGraceUpdateDialog() {
         _showGraceUpdateDialog.value = false
+        queuedGracePromptWaiting = false
+        _hasQueuedUpdatePrompt.value = false
         hasDismissedGraceDialogThisSession = true
         val prefs = appUpdatePrefs ?: return
         val existing = prefs.getTrackingState()
@@ -1786,6 +1990,7 @@ class MainViewModel(
         }
         val mandatory = isCurrentUpdateMandatory()
         _showGraceUpdateDialog.value = false
+        queuedGracePromptWaiting = false
         activeUpdateJob?.cancel()
         activeUpdateJob = launchDownloadFlow(
             repo = repo,
@@ -1829,7 +2034,13 @@ class MainViewModel(
                         needsInstallPermission = !canInstall,
                         isMandatory = isMandatory
                     )
-                    if (canInstall) {
+                    if (UpdateInterruptionPolicy.canLaunchInstallerAutomatically(
+                            workflow = _activeOrderWorkflow.value,
+                            canRequestPackageInstalls = canInstall
+                        )
+                    ) {
+                        queuedMandatoryApkFile = null
+                        _hasQueuedUpdatePrompt.value = false
                         installerLauncher(apkFile).onFailure { err ->
                             _appUpdateState.value = AppUpdateUiState.Error(
                                 message = err.localizedMessage ?: "Unable to launch package installer.",
@@ -1837,6 +2048,9 @@ class MainViewModel(
                                 isMandatory = isMandatory
                             )
                         }
+                    } else if (UpdateInterruptionPolicy.shouldDeferInstallPrompt(_activeOrderWorkflow.value)) {
+                        queuedMandatoryApkFile = apkFile
+                        _hasQueuedUpdatePrompt.value = true
                     }
                 }.onFailure { err ->
                     _appUpdateState.value = AppUpdateUiState.Error(

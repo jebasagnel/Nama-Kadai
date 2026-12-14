@@ -422,3 +422,54 @@ test("Orders support pre-payment totalPaise adjustment while ORDERED and reject 
   );
 });
 
+test("Orders support SPLIT payment settlement with cashAmount and upiAmount and reject negative split amounts", async () => {
+  const aliceDb = testEnv.authenticatedContext(ALICE_UID).firestore();
+  const now = new Date(Date.now() - 5000);
+
+  await assertSucceeds(
+    aliceDb.collection("users").doc(ALICE_UID).collection("orders").doc("order_split_bad").set({
+      ...validOrder(now),
+      requestId: "req_split_bad",
+      totalPaise: 10000,
+    })
+  );
+
+  // Reject negative split amount
+  await assertFails(
+    aliceDb.collection("users").doc(ALICE_UID).collection("orders").doc("order_split_bad").update({
+      status: "COMPLETED",
+      paymentMethod: "SPLIT",
+      cashAmount: -10,
+      upiAmount: 110,
+      amountReceivedPaise: 10000,
+      paymentRequestId: "pay_split_bad",
+      collected: true,
+      paidAt: new Date(Date.now() - 1000),
+      updatedAt: new Date(Date.now() - 1000),
+    })
+  );
+
+  await assertSucceeds(
+    aliceDb.collection("users").doc(ALICE_UID).collection("orders").doc("order_split_ok").set({
+      ...validOrder(now),
+      requestId: "req_split_ok",
+      totalPaise: 10000,
+    })
+  );
+
+  await assertSucceeds(
+    aliceDb.collection("users").doc(ALICE_UID).collection("orders").doc("order_split_ok").update({
+      status: "COMPLETED",
+      paymentMethod: "SPLIT",
+      cashAmount: 40,
+      upiAmount: 60,
+      amountReceivedPaise: 10000,
+      paymentRequestId: "pay_split_ok",
+      collected: true,
+      paidAt: new Date(Date.now() - 1000),
+      updatedAt: new Date(Date.now() - 1000),
+    })
+  );
+});
+
+

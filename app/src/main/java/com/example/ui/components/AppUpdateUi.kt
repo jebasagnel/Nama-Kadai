@@ -84,6 +84,7 @@ fun AppUpdateBannerHost(
     val updateState by viewModel.appUpdateState.collectAsStateWithLifecycle()
     val isDismissed by viewModel.isUpdateBannerDismissed.collectAsStateWithLifecycle()
     val showGraceDialog by viewModel.showGraceUpdateDialog.collectAsStateWithLifecycle()
+    val isUpdateBlocked by viewModel.isUpdateInterruptionBlocked.collectAsStateWithLifecycle()
     var showReleaseDialog by remember { mutableStateOf(false) }
 
     DisposableEffect(lifecycleOwner, context) {
@@ -249,7 +250,7 @@ fun AppUpdateBannerHost(
         }
     }
 
-    if (!isMandatory && (showReleaseDialog || showGraceDialog) && bannerRelease != null) {
+    if (!isMandatory && !isUpdateBlocked && (showReleaseDialog || showGraceDialog) && bannerRelease != null) {
         AppUpdateDialog(
             state = updateState,
             release = bannerRelease,
@@ -485,6 +486,7 @@ fun MandatoryUpdateBlockingHost(
     val context = LocalContext.current
     val lifecycleOwner = LocalLifecycleOwner.current
     val updateState by viewModel.appUpdateState.collectAsStateWithLifecycle()
+    val isUpdateBlocked by viewModel.isUpdateInterruptionBlocked.collectAsStateWithLifecycle()
 
     val mandatoryRelease: ReleaseManifest? = when (val s = updateState) {
         is AppUpdateUiState.UpdateAvailable -> if (s.isMandatory) s.release else null
@@ -494,7 +496,7 @@ fun MandatoryUpdateBlockingHost(
         else -> null
     }
 
-    if (mandatoryRelease == null) return
+    if (mandatoryRelease == null || isUpdateBlocked) return
 
     BackHandler(enabled = true) {
         // Non-dismissible after 6-day grace period; keep user on update install screen.

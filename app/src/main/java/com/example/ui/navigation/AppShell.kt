@@ -117,6 +117,8 @@ import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
 import com.example.R
 import com.example.data.firebase.AccountCacheManager
+import com.example.data.local.KadaiLocalDatabase
+import com.example.data.local.RoomOrderDraftRepository
 import com.example.data.model.AppLanguage
 import com.example.data.preferences.FileComboStore
 import com.example.data.preferences.FileDietaryStore
@@ -470,7 +472,11 @@ fun KadaiOrderApp(
                                     },
                                     onLaunchUpdateInstaller = { apkFile ->
                                         AppUpdateInstaller.launchPackageInstaller(appCtx, apkFile)
-                                    }
+                                    },
+                                    orderDraftRepository = RoomOrderDraftRepository(
+                                        KadaiLocalDatabase.getInstance(appCtx).orderDraftDao()
+                                    ),
+                                    orderRecordDao = KadaiLocalDatabase.getInstance(appCtx).orderRecordDao()
                                 ) as T
                             }
                         }
@@ -966,6 +972,27 @@ private fun AuthenticatedNavRoot(
     val quickPayNowEnabled by viewModel.quickPayNowEnabled.collectAsStateWithLifecycle()
     val quickCheckoutDraft by viewModel.quickCheckoutDraft.collectAsStateWithLifecycle()
     val currentBizDate by viewModel.currentBusinessDate.collectAsStateWithLifecycle()
+    val ongoingDraft by viewModel.ongoingOrderDraft.collectAsStateWithLifecycle()
+    val isDraftLoaded by viewModel.isDraftLoaded.collectAsStateWithLifecycle()
+
+    var currentNavRoute by remember { mutableStateOf<String?>(ROUTE_SHELL) }
+    LaunchedEffect(navController, viewModel) {
+        navController.currentBackStackEntryFlow.collect { entry ->
+            val route = entry.destination.route
+            currentNavRoute = route
+            val isCartRoute = route == ROUTE_NEW_ORDER
+            val isPaymentRoute = route == ROUTE_PAYMENT_QUICK || route?.startsWith("payment") == true
+            viewModel.setRouteActiveOrderState(
+                isEditingCart = isCartRoute,
+                isViewingPaymentOrUpi = isPaymentRoute
+            )
+        }
+    }
+    DisposableEffect(viewModel) {
+        onDispose {
+            viewModel.setRouteActiveOrderState(isEditingCart = false, isViewingPaymentOrUpi = false)
+        }
+    }
 
     LaunchedEffect(viewModel) {
         while (true) {
@@ -983,6 +1010,7 @@ private fun AuthenticatedNavRoot(
     var currentTab by rememberSaveable { mutableStateOf(TopTab.HOME) }
     var ordersCompletedTab by rememberSaveable { mutableStateOf(false) }
     var selectedOrderId by rememberSaveable { mutableStateOf<String?>(null) }
+    var hasAutoRestoredDraftThisSession by rememberSaveable { mutableStateOf(false) }
 
     LaunchedEffect(deepLinkTab) {
         if (!deepLinkTab.isNullOrBlank()) {
@@ -990,8 +1018,34 @@ private fun AuthenticatedNavRoot(
             selectedOrderId = null
             ordersCompletedTab = false
             currentTab = target
+            hasAutoRestoredDraftThisSession = true
             navController.popToShellSafely()
             onConsumeDeepLinkTab()
+        }
+    }
+
+    LaunchedEffect(isDraftLoaded, ongoingDraft, deepLinkTab, currentNavRoute, tableManagementEnabled, quickPayNowEnabled) {
+        if (hasAutoRestoredDraftThisSession || !isDraftLoaded) return@LaunchedEffect
+        val draft = ongoingDraft
+        val shouldRestore = deepLinkTab.isNullOrBlank() &&
+            currentNavRoute == ROUTE_SHELL &&
+            draft != null &&
+            draft.hasMeaningfulContent(tableManagementEnabled, quickPayNowEnabled) &&
+            draft.hasCartItems
+        if (shouldRestore) {
+            hasAutoRestoredDraftThisSession = true
+            var attempts = 0
+            while (attempts < 20 &&
+                navController.currentBackStackEntry?.lifecycle?.currentState != Lifecycle.State.RESUMED
+            ) {
+                delay(30L)
+                attempts++
+            }
+            if (navController.currentBackStackEntry?.destination?.route == ROUTE_SHELL) {
+                navController.navigateSafely(ROUTE_NEW_ORDER)
+            }
+        } else if (draft == null || !draft.hasCartItems) {
+            hasAutoRestoredDraftThisSession = true
         }
     }
 
@@ -1383,6 +1437,7 @@ private fun AdaptiveMainShell(
                                 TopTab.HOME -> {
                                     val homeTableMgmtEnabled by viewModel.tableManagementEnabled.collectAsStateWithLifecycle()
                                     val homeQuickPayNowEnabled by viewModel.quickPayNowEnabled.collectAsStateWithLifecycle()
+                                    val homeOngoingDraft by viewModel.ongoingOrderDraft.collectAsStateWithLifecycle()
                                     HomeScreen(
                                         snapshot = snapshot,
                                         strings = strings,
@@ -1392,7 +1447,10 @@ private fun AdaptiveMainShell(
                                         onOpenPayment = onOpenPayment,
                                         tableManagementEnabled = homeTableMgmtEnabled,
                                         quickPayNowEnabled = homeQuickPayNowEnabled,
-                                        todayBizDate = currentBizDate
+                                        todayBizDate = currentBizDate,
+                                        ongoingDraft = homeOngoingDraft,
+                                        onResumeDraft = onOpenNewOrder,
+                                        onDiscardDraft = { viewModel.clearOngoingOrderDraft() }
                                     )
                                 }
 

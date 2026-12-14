@@ -15,14 +15,18 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -40,6 +44,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.example.R
+import com.example.data.local.OngoingOrderDraft
 import com.example.data.model.ChairOccupancyStatus
 import com.example.data.model.DiningTable
 import com.example.data.model.OrderType
@@ -72,7 +77,10 @@ fun HomeScreen(
     onOpenPayment: (String) -> Unit,
     tableManagementEnabled: Boolean = true,
     quickPayNowEnabled: Boolean = true,
-    todayBizDate: String = BusinessDayUtils.currentBusinessDate(snapshot.profile)
+    todayBizDate: String = BusinessDayUtils.currentBusinessDate(snapshot.profile),
+    ongoingDraft: OngoingOrderDraft? = null,
+    onResumeDraft: () -> Unit = {},
+    onDiscardDraft: () -> Unit = {}
 ) {
     val completedTodayCount = remember(snapshot.orders, snapshot.profile, todayBizDate) {
         snapshot.completedOrders.count {
@@ -126,6 +134,106 @@ fun HomeScreen(
                 contentPadding = PaddingValues(16.dp),
                 verticalArrangement = Arrangement.spacedBy(14.dp)
             ) {
+                val activeDraft = ongoingDraft?.takeIf {
+                    it.hasMeaningfulContent(tableManagementEnabled, quickPayNowEnabled)
+                }
+                if (activeDraft != null) {
+                    item(key = "home_unfinished_draft_card", contentType = "unfinished_draft") {
+                        Surface(
+                            shape = MaterialTheme.shapes.large,
+                            color = TurmericSoft,
+                            border = BorderStroke(1.dp, BananaLeaf.copy(alpha = 0.45f)),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clickable(onClick = onResumeDraft)
+                                .testTag("home_unfinished_draft_card")
+                        ) {
+                            Column(
+                                modifier = Modifier.padding(14.dp),
+                                verticalArrangement = Arrangement.spacedBy(10.dp)
+                            ) {
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                                ) {
+                                    Box(
+                                        contentAlignment = Alignment.Center,
+                                        modifier = Modifier
+                                            .size(34.dp)
+                                            .clip(RoundedCornerShape(10.dp))
+                                            .background(BananaLeafSoft)
+                                    ) {
+                                        Icon(
+                                            imageVector = AppIcons.ReceiptLong,
+                                            contentDescription = null,
+                                            tint = BananaLeaf,
+                                            modifier = Modifier.size(18.dp)
+                                        )
+                                    }
+                                    Column(modifier = Modifier.weight(1f)) {
+                                        Text(
+                                            text = strings.unfinishedOrderTitle,
+                                            style = MaterialTheme.typography.titleSmall,
+                                            fontWeight = FontWeight.Bold,
+                                            color = FilterCoffee
+                                        )
+                                        val contextLabel = when {
+                                            activeDraft.selectedTableName.isNotBlank() -> activeDraft.selectedTableName
+                                            activeDraft.orderType == OrderType.DINE_IN -> strings.dineInLabel
+                                            activeDraft.orderType == OrderType.TAKEAWAY -> strings.takeawayLabel
+                                            else -> strings.newOrder
+                                        }
+                                        val countSummary = strings.unfinishedOrderSub.format(
+                                            contextLabel,
+                                            activeDraft.totalItemsCount
+                                        )
+                                        Text(
+                                            text = countSummary,
+                                            style = MaterialTheme.typography.bodySmall,
+                                            color = FilterCoffeeMuted,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis
+                                        )
+                                    }
+                                }
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                                ) {
+                                    OutlinedButton(
+                                        onClick = onDiscardDraft,
+                                        modifier = Modifier
+                                            .weight(1f)
+                                            .heightIn(min = 48.dp)
+                                            .testTag("home_discard_draft_button")
+                                    ) {
+                                        Text(
+                                            text = strings.discardDraftButton,
+                                            color = Chilli,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis
+                                        )
+                                    }
+                                    Button(
+                                        onClick = onResumeDraft,
+                                        colors = ButtonDefaults.buttonColors(containerColor = BananaLeaf),
+                                        modifier = Modifier
+                                            .weight(1f)
+                                            .heightIn(min = 48.dp)
+                                            .testTag("home_resume_draft_button")
+                                    ) {
+                                        Text(
+                                            text = strings.resumeOrderButton,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+
                 item(key = "home_kpi_grid", contentType = "kpi_grid") {
                     Row(
                         horizontalArrangement = Arrangement.spacedBy(10.dp),

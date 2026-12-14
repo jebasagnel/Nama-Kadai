@@ -947,6 +947,8 @@ class RestaurantRepository(
                 put("lines", boundedLines.map { it.toMap() })
                 put("totalPaise", finalTotalPaise)
                 put("paymentMethod", "")
+                put("cashAmount", 0.0)
+                put("upiAmount", 0.0)
                 put("amountReceivedPaise", 0L)
                 put("paymentRequestId", "")
                 put("collected", false)
@@ -1447,7 +1449,9 @@ class RestaurantRepository(
         method: PaymentMethod,
         amountReceivedPaise: Long,
         paymentRequestId: String,
-        isOnline: Boolean
+        isOnline: Boolean,
+        cashAmount: Double? = null,
+        upiAmount: Double? = null
     ): Result<Unit> {
         var docPath = "users/unauthenticated/orders/${order.id}"
         return try {
@@ -1456,9 +1460,22 @@ class RestaurantRepository(
             require(order.statusEnum == OrderStatus.ORDERED) { "Order is already finalized" }
             val orderRef = ordersCol(uid).document(order.id)
             docPath = orderRef.path
+            val safeTotalRupees = (order.totalPaise.coerceIn(0L, 99_999_999L)) / 100.0
+            val resolvedCash = when {
+                cashAmount != null -> kotlin.math.round(cashAmount.coerceIn(0.0, 999_999.99) * 100.0) / 100.0
+                method == PaymentMethod.CASH -> safeTotalRupees
+                else -> 0.0
+            }
+            val resolvedUpi = when {
+                upiAmount != null -> kotlin.math.round(upiAmount.coerceIn(0.0, 999_999.99) * 100.0) / 100.0
+                method == PaymentMethod.UPI -> safeTotalRupees
+                else -> 0.0
+            }
             val orderUpdates = mapOf(
                 "status" to OrderStatus.COMPLETED.name,
                 "paymentMethod" to method.wireValue,
+                "cashAmount" to resolvedCash,
+                "upiAmount" to resolvedUpi,
                 "amountReceivedPaise" to amountReceivedPaise.coerceIn(0L, 99_999_999L),
                 "paymentRequestId" to paymentRequestId,
                 "collected" to true,
@@ -1749,6 +1766,8 @@ class RestaurantRepository(
                     put("lines", boundedLines.map { it.toMap() })
                     put("totalPaise", safeTotal)
                     put("paymentMethod", "")
+                    put("cashAmount", 0.0)
+                    put("upiAmount", 0.0)
                     put("amountReceivedPaise", 0L)
                     put("paymentRequestId", "")
                     put("collected", false)
@@ -1758,11 +1777,13 @@ class RestaurantRepository(
                 ops.add(ref to createPayload)
                 when (order.statusEnum) {
                     OrderStatus.COMPLETED -> {
-                        val methodWire = if (order.paymentEnum == PaymentMethod.UPI) {
-                            PaymentMethod.UPI.wireValue
-                        } else {
-                            PaymentMethod.CASH.wireValue
+                        val methodWire = when (order.paymentEnum) {
+                            PaymentMethod.UPI -> PaymentMethod.UPI.wireValue
+                            PaymentMethod.SPLIT -> PaymentMethod.SPLIT.wireValue
+                            else -> PaymentMethod.CASH.wireValue
                         }
+                        val resolvedCash = kotlin.math.round((order.effectiveCashPaise() / 100.0).coerceIn(0.0, 999_999.99) * 100.0) / 100.0
+                        val resolvedUpi = kotlin.math.round((order.effectiveUpiPaise() / 100.0).coerceIn(0.0, 999_999.99) * 100.0) / 100.0
                         val payReqId = InputSanitizer.sanitizeText(
                             order.paymentRequestId.ifBlank { "restored_${order.id}" },
                             128
@@ -1771,6 +1792,8 @@ class RestaurantRepository(
                             ref to mapOf(
                                 "status" to OrderStatus.COMPLETED.name,
                                 "paymentMethod" to methodWire,
+                                "cashAmount" to resolvedCash,
+                                "upiAmount" to resolvedUpi,
                                 "amountReceivedPaise" to order.amountReceivedPaise.coerceIn(0L, 99_999_999L),
                                 "paymentRequestId" to payReqId,
                                 "collected" to true,

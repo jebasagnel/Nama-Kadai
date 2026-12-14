@@ -2,6 +2,18 @@
 
 All notable changes to KadaiOrder are documented here. See [`docs/VERSIONING.md`](docs/VERSIONING.md) for the versioning scheme, release checklist, and Git branch convention (`release/vX.Y.Z`).
 
+## [1.2.2] (versionCode 5) — 2026-12-14 · Branch: `release/v1.2.2`
+- **Cloud-Build In-App Updater Resilience (`AppUpdateConfig.kt`, `AppUpdateManager.kt`, `AppUpdatePrefs.kt`)**:
+  - Added fallback repository defaults (`jebasagnel/kadaiorder-releases`) and omitted the `Authorization` header cleanly when `RELEASE_READ_TOKEN` is blank on cloud builds, preferring `browser_download_url` for asset downloads.
+  - Added clear diagnostic HTTP 401/403/404 status messages so missing tokens or private-repo errors never masquerade as `"You're up to date"`.
+- **6-Day Update Escalation & Daily Localized Reminders (`MainViewModel.kt`, `AppUpdateUi.kt`, `SmartShiftNotificationHelper.kt`, `SmartShiftNotificationReceiver.kt`, `AppStrings.kt`)**:
+  - Tracked `firstSeenUpdateAtMs` and `targetVersionCode` per release; Days 0–5 show an in-app grace dialog (**Update Now** / **Remind Me Later**) and send a daily localized reminder notification (English, Tanglish, Hinglish).
+  - Day 6+ triggers automatic background APK download when online and opens Android's PackageInstaller immediately, backed by a persistent **Update Ready to Install** screen keeping all shop data, orders, tables, backups, and login session intact.
+
+## [1.2.1] (versionCode 4) — 2026-12-13 · Branch: `release/v1.2.1`
+- **Every-2-Hour Smart Shift Notifications (`SmartShiftNotificationEngine.kt`, `SmartShiftNotificationHelper.kt`, `SmartShiftNotificationReceiver.kt`, `SmartShiftAlarmScheduler.kt`, `SmartAlertsUi.kt`)**:
+  - Added personalized pre-open, opening, 2-hour shift pulse, unsettled-bill guard, pre-close, and day-end reminders localized across English, Tanglish, and Hinglish.
+
 ## [1.2.0] (versionCode 3) — 2026-12-11 · Branch: `release/v1.2.0`
 - **Sequential Daily Dine-In Tokens** (`Models.kt`, `MainViewModel.kt`, `NewOrderScreen.kt`, `CommonComponents.kt`, `OrderDetailPane.kt`, `PaymentScreen.kt`):
   - Generated daily sequential Dine-In tokens (`D-001`, `D-002`, ...) scoped strictly to `businessDate` and isolated from Takeaway tokens (`T-001`), capped at `9999` and formatted with `Locale.US` using existing `takeawayNumber`/`takeawayCode` fields (zero Firestore schema or rule changes).

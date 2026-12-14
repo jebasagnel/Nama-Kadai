@@ -42,7 +42,8 @@ enum class OrderStatus {
 enum class PaymentMethod(val wireValue: String) {
     NONE(""),
     CASH("CASH"),
-    UPI("UPI");
+    UPI("UPI"),
+    SPLIT("SPLIT");
 
     companion object {
         fun fromRaw(raw: String?): PaymentMethod =
@@ -287,6 +288,8 @@ data class RestaurantOrder(
     val lines: List<OrderLine> = emptyList(),
     val totalPaise: Long = 0L,
     val paymentMethod: String = "",
+    val cashAmount: Double = 0.0,
+    val upiAmount: Double = 0.0,
     val amountReceivedPaise: Long = 0L,
     val paymentRequestId: String = "",
     val collected: Boolean = false,
@@ -298,6 +301,33 @@ data class RestaurantOrder(
     val statusEnum: OrderStatus get() = OrderStatus.fromRaw(status)
     val paymentEnum: PaymentMethod get() = PaymentMethod.fromRaw(paymentMethod)
     val totalItemsCount: Int get() = lines.sumOf { it.quantity.toInt() }
+
+    fun effectiveCashPaise(): Long {
+        val explicitCash = kotlin.math.round(cashAmount.coerceAtLeast(0.0) * 100.0).toLong()
+        val explicitUpi = kotlin.math.round(upiAmount.coerceAtLeast(0.0) * 100.0).toLong()
+        if (explicitCash > 0L || explicitUpi > 0L) {
+            return if (totalPaise > 0L) explicitCash.coerceIn(0L, totalPaise) else explicitCash
+        }
+        return if (paymentEnum == PaymentMethod.CASH) totalPaise.coerceAtLeast(0L) else 0L
+    }
+
+    fun effectiveUpiPaise(): Long {
+        val explicitCash = kotlin.math.round(cashAmount.coerceAtLeast(0.0) * 100.0).toLong()
+        val explicitUpi = kotlin.math.round(upiAmount.coerceAtLeast(0.0) * 100.0).toLong()
+        if (explicitCash > 0L || explicitUpi > 0L) {
+            return if (totalPaise > 0L) explicitUpi.coerceIn(0L, totalPaise) else explicitUpi
+        }
+        return if (paymentEnum == PaymentMethod.UPI) totalPaise.coerceAtLeast(0L) else 0L
+    }
+
+    fun isSplitPayment(): Boolean = effectiveCashPaise() > 0L && effectiveUpiPaise() > 0L
+
+    fun splitBreakdownText(): String {
+        val upi = effectiveUpiPaise()
+        val cash = effectiveCashPaise()
+        if (upi <= 0L || cash <= 0L) return ""
+        return "Split: ${com.example.util.BusinessDayUtils.formatRupees(upi)} UPI + ${com.example.util.BusinessDayUtils.formatRupees(cash)} Cash"
+    }
 
     fun primaryTableNameOnly(): String {
         val allocName = seatAllocations.firstOrNull { it.tableId == tableId }?.tableName?.trim().orEmpty()

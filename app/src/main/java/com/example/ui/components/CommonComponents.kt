@@ -1661,6 +1661,23 @@ fun OrderSummaryCard(
                         overflow = TextOverflow.Ellipsis
                     )
                 }
+                if (order.isSplitPayment()) {
+                    Surface(
+                        color = BananaLeafSoft,
+                        shape = RoundedCornerShape(6.dp),
+                        modifier = Modifier.testTag("order_split_badge_${order.id}")
+                    ) {
+                        Text(
+                            text = order.splitBreakdownText(),
+                            style = MaterialTheme.typography.labelSmall.copy(fontFeatureSettings = "tnum"),
+                            fontWeight = FontWeight.SemiBold,
+                            color = BananaLeaf,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
+                        )
+                    }
+                }
                 if (isCancelled && cancelledBadgeText.isNotBlank()) {
                     Surface(
                         color = ChilliSoft,

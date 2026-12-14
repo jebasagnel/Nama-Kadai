@@ -43,6 +43,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
@@ -146,6 +147,20 @@ fun OrderDetailPane(
         if (!tableManagementEnabled) {
             showLinkSeatsSheet = false
             tappedOtherLinkedChair = null
+        }
+    }
+
+    val isOrderEditingActive = showAddItemsDialog ||
+        showLinkSeatsSheet ||
+        showCancelDialog ||
+        isMutatingOrder ||
+        isSubmittingAdd
+    LaunchedEffect(isOrderEditingActive) {
+        viewModel.setOrderEditDialogActive(isOrderEditingActive)
+    }
+    DisposableEffect(viewModel) {
+        onDispose {
+            viewModel.setOrderEditDialogActive(false)
         }
     }
 
@@ -365,17 +380,23 @@ fun OrderDetailPane(
                                 color = Chilli
                             )
                         } else {
-                            val paidMethodText = when (order.paymentEnum) {
-                                PaymentMethod.CASH -> strings.paidViaCash
-                                PaymentMethod.UPI -> strings.paidViaUpi
-                                PaymentMethod.NONE -> ""
+                            val paidMethodText = if (order.isSplitPayment()) {
+                                order.splitBreakdownText()
+                            } else {
+                                when (order.paymentEnum) {
+                                    PaymentMethod.CASH -> strings.paidViaCash
+                                    PaymentMethod.UPI -> strings.paidViaUpi
+                                    PaymentMethod.SPLIT -> strings.paidViaSplit
+                                    PaymentMethod.NONE -> ""
+                                }
                             }
                             val paidTime = order.paidAt?.toDate()?.time?.let { BusinessDayUtils.formatTime(it) }.orEmpty()
                             Text(
                                 text = listOf(paidMethodText, paidTime).filter { it.isNotBlank() }.joinToString(" · "),
-                                style = MaterialTheme.typography.labelMedium,
+                                style = MaterialTheme.typography.labelMedium.copy(fontFeatureSettings = "tnum"),
                                 fontWeight = FontWeight.SemiBold,
-                                color = BananaLeaf
+                                color = BananaLeaf,
+                                modifier = Modifier.testTag("order_detail_payment_label")
                             )
                         }
                     }

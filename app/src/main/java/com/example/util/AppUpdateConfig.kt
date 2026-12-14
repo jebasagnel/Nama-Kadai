@@ -158,6 +158,46 @@ object AppUpdateEscalationPolicy {
     }
 }
 
+/**
+ * Snapshot of active billing/order workflows that must never be interrupted by an in-app update
+ * modal or system PackageInstaller launch.
+ */
+data class ActiveOrderWorkflowState(
+    val isEditingCart: Boolean = false,
+    val isViewingPaymentOrUpi: Boolean = false,
+    val isSettlingBill: Boolean = false,
+    val isEditingOrderDialog: Boolean = false
+) {
+    val isBusy: Boolean
+        get() = isEditingCart || isViewingPaymentOrUpi || isSettlingBill || isEditingOrderDialog
+}
+
+sealed interface PackageInstallLaunchOutcome {
+    data object Launched : PackageInstallLaunchOutcome
+    data object DeferredBusy : PackageInstallLaunchOutcome
+    data class Failed(val error: Throwable) : PackageInstallLaunchOutcome
+}
+
+object UpdateInterruptionPolicy {
+    fun shouldDeferInstallPrompt(workflow: ActiveOrderWorkflowState): Boolean = workflow.isBusy
+
+    fun canPresentGraceDialog(
+        workflow: ActiveOrderWorkflowState,
+        hasGraceRelease: Boolean,
+        shouldShowGracePrompt: Boolean
+    ): Boolean = hasGraceRelease && shouldShowGracePrompt && !workflow.isBusy
+
+    fun canPresentMandatoryPrompt(
+        workflow: ActiveOrderWorkflowState,
+        isMandatory: Boolean
+    ): Boolean = isMandatory && !workflow.isBusy
+
+    fun canLaunchInstallerAutomatically(
+        workflow: ActiveOrderWorkflowState,
+        canRequestPackageInstalls: Boolean
+    ): Boolean = canRequestPackageInstalls && !workflow.isBusy
+}
+
 data class ReleaseManifest(
     val latestVersionCode: Int,
     val latestVersionName: String,

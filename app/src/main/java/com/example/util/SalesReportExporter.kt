@@ -1,6 +1,9 @@
 package com.example.util
 
+import com.example.data.model.CategorySalesStat
 import com.example.data.model.DailyAnalytics
+import com.example.data.model.DayBarStat
+import com.example.data.model.ItemSalesStat
 import com.example.data.model.OrderStatus
 import com.example.data.model.OrderType
 import com.example.data.model.PaymentMethod
@@ -61,11 +64,143 @@ object SalesReportExporter {
             }
             val payMatch = when (paymentFilter) {
                 SalesPaymentFilter.ALL -> true
-                SalesPaymentFilter.CASH -> order.paymentEnum == PaymentMethod.CASH
-                SalesPaymentFilter.UPI -> order.paymentEnum == PaymentMethod.UPI
+                SalesPaymentFilter.CASH -> order.effectiveCashPaise() > 0L || order.paymentEnum == PaymentMethod.CASH
+                SalesPaymentFilter.UPI -> order.effectiveUpiPaise() > 0L || order.paymentEnum == PaymentMethod.UPI
             }
             typeMatch && payMatch
         }
+    }
+
+    fun computeAnalyticsForRange(
+        orders: List<RestaurantOrder>,
+        startDate: String,
+        endDate: String,
+        profile: RestaurantProfile? = null
+    ): DailyAnalytics {
+        val normStart = if (startDate <= endDate) startDate else endDate
+        val normEnd = if (startDate <= endDate) endDate else startDate
+        val isSingleDay = normStart == normEnd
+
+        val chartDates = if (isSingleDay) {
+            BusinessDayUtils.lastNDatesEndingAt(normEnd, 7)
+        } else {
+            BusinessDayUtils.datesBetween(normStart, normEnd, maxDays = 31)
+        }
+        val spanDays = if (isSingleDay) 1 else BusinessDayUtils.daysCountInclusive(normStart, normEnd)
+        val prevEnd = BusinessDayUtils.shiftBusinessDate(normStart, -1)
+        val prevStart = BusinessDayUtils.shiftBusinessDate(normStart, -spanDays)
+
+        var totalSales = 0L
+        var prevSales = 0L
+        var count = 0
+        var prevCount = 0
+        var guests = 0
+        var prevGuests = 0
+        var cashSales = 0L
+        var cashCount = 0
+        var upiSales = 0L
+        var upiCount = 0
+        var dineInSales = 0L
+        var dineInCount = 0
+        var takeawaySales = 0L
+        var takeawayCount = 0
+
+        val daySalesMap = HashMap<String, Long>()
+        val dayCountMap = HashMap<String, Int>()
+        val catMap = linkedMapOf<String, Pair<Int, Long>>()
+        val itemMap = linkedMapOf<String, Pair<Int, Long>>()
+
+        for (ord in orders) {
+            if (ord.statusEnum != OrderStatus.COMPLETED) continue
+            val bizDate = BusinessDayUtils.effectiveOrderBusinessDate(ord, profile)
+            daySalesMap[bizDate] = (daySalesMap[bizDate] ?: 0L) + ord.totalPaise
+            dayCountMap[bizDate] = (dayCountMap[bizDate] ?: 0) + 1
+
+            if (bizDate in normStart..normEnd) {
+                totalSales += ord.totalPaise
+                count += 1
+                if (ord.typeEnum == OrderType.DINE_IN) {
+                    guests += ord.peopleCount.toInt()
+                    dineInSales += ord.totalPaise
+                    dineInCount += 1
+                } else {
+                    takeawaySales += ord.totalPaise
+                    takeawayCount += 1
+                }
+                val cashPaise = ord.effectiveCashPaise()
+                val upiPaise = ord.effectiveUpiPaise()
+                if (cashPaise > 0L) {
+                    cashSales += cashPaise
+                    cashCount += 1
+                } else if (ord.paymentEnum == PaymentMethod.CASH) {
+                    cashCount += 1
+                }
+                if (upiPaise > 0L) {
+                    upiSales += upiPaise
+                    upiCount += 1
+                } else if (ord.paymentEnum == PaymentMethod.UPI) {
+                    upiCount += 1
+                }
+                for (line in ord.lines) {
+                    val qty = line.quantity.toInt()
+                    val catKey = line.categoryName.ifBlank { "Other" }
+                    val prevCat = catMap[catKey]
+                    catMap[catKey] = ((prevCat?.first ?: 0) + qty) to ((prevCat?.second ?: 0L) + line.lineTotalPaise)
+
+                    val itemKey = line.itemName
+                    val prevItem = itemMap[itemKey]
+                    itemMap[itemKey] = ((prevItem?.first ?: 0) + qty) to ((prevItem?.second ?: 0L) + line.lineTotalPaise)
+                }
+            } else if (bizDate in prevStart..prevEnd) {
+                prevSales += ord.totalPaise
+                prevCount += 1
+                if (ord.typeEnum == OrderType.DINE_IN) {
+                    prevGuests += ord.peopleCount.toInt()
+                }
+            }
+        }
+
+        val avgBill = if (count > 0) totalSales / count else 0L
+        val prevAvgBill = if (prevCount > 0) prevSales / prevCount else 0L
+
+        val chartBars = chartDates.map { d ->
+            DayBarStat(
+                businessDate = d,
+                label = BusinessDayUtils.formatShortDayLabel(d),
+                totalSalesPaise = daySalesMap[d] ?: 0L,
+                ordersCount = dayCountMap[d] ?: 0
+            )
+        }
+
+        val categoryStats = catMap.entries
+            .map { CategorySalesStat(it.key, it.value.first, it.value.second) }
+            .sortedByDescending { it.totalPaise }
+        val itemStats = itemMap.entries
+            .map { ItemSalesStat(it.key, it.value.first, it.value.second) }
+            .sortedByDescending { it.totalPaise }
+
+        return DailyAnalytics(
+            businessDate = normEnd,
+            totalSalesPaise = totalSales,
+            previousSalesPaise = prevSales,
+            ordersCompleted = count,
+            previousOrdersCompleted = prevCount,
+            guestsServed = guests,
+            previousGuestsServed = prevGuests,
+            averageBillPaise = avgBill,
+            previousAverageBillPaise = prevAvgBill,
+            cashSalesPaise = cashSales,
+            cashOrdersCount = cashCount,
+            upiSalesPaise = upiSales,
+            upiOrdersCount = upiCount,
+            dineInSalesPaise = dineInSales,
+            dineInOrdersCount = dineInCount,
+            takeawaySalesPaise = takeawaySales,
+            takeawayOrdersCount = takeawayCount,
+            last7Days = chartBars,
+            categorySales = categoryStats,
+            itemSales = itemStats
+        )
     }
 
     fun matchingCompletedOrdersInRange(
@@ -247,12 +382,18 @@ object SalesReportExporter {
             }
             val discountPaise = (grossPaise - order.totalPaise).coerceAtLeast(0L)
 
+            val payModeLabel = if (order.isSplitPayment()) {
+                order.splitBreakdownText()
+            } else {
+                order.paymentEnum.wireValue
+            }
+
             sb.append(escapeCsvText(bizDate)).append(',')
             sb.append(escapeCsvText(token)).append(',')
             sb.append(escapeCsvText(orderTypeLabel)).append(',')
             sb.append(escapeCsvText(tableLabel)).append(',')
             sb.append(escapeCsvText(order.customerName)).append(',')
-            sb.append(escapeCsvText(order.paymentEnum.wireValue)).append(',')
+            sb.append(escapeCsvText(payModeLabel)).append(',')
             sb.append(order.totalItemsCount).append(',')
             sb.append(escapeCsvText(itemsSummary)).append(',')
             sb.append(formatCsvRupees(grossPaise)).append(',')
