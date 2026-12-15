@@ -114,7 +114,8 @@ fun PaymentScreen(
     viewModel: MainViewModel,
     onBack: () -> Unit,
     onDoneToHome: () -> Unit,
-    isQuickCheckout: Boolean = false
+    isQuickCheckout: Boolean = false,
+    onPaymentRecordedMessage: (String) -> Unit = {}
 ) {
     val scope = rememberCoroutineScope()
     var selectedMethod by remember { mutableStateOf(PaymentMethod.CASH) }
@@ -1130,6 +1131,24 @@ fun PaymentScreen(
                             completedUpiPaise = if (resolvedMethod == PaymentMethod.SPLIT) splitBreakdown.upiPaise else 0L
                             isSaving = true
                             errorMsg = null
+                            val onSettlementSuccess: () -> Unit = {
+                                val splitReceiptText = if (resolvedMethod == PaymentMethod.SPLIT) {
+                                    SplitPaymentCalculator.formatSplitSummary(
+                                        upiPaise = splitBreakdown.upiPaise,
+                                        cashPaise = splitBreakdown.cashPaise
+                                    )
+                                } else {
+                                    ""
+                                }
+                                val msg = if (splitReceiptText.isNotBlank()) {
+                                    "${strings.paymentRecorded} · ${BusinessDayUtils.formatRupees(finalBill)} ($splitReceiptText)"
+                                } else {
+                                    "${strings.paymentRecorded} · ${BusinessDayUtils.formatRupees(finalBill)}"
+                                }
+                                onPaymentRecordedMessage(msg)
+                                isSaving = false
+                                triggerDoneToHome()
+                            }
                             if (isQuickCheckout) {
                                 viewModel.completeQuickCheckoutPayment(
                                     snapshot = snapshot,
@@ -1141,9 +1160,11 @@ fun PaymentScreen(
                                     cashAmount = resolvedCashRupees,
                                     upiAmount = resolvedUpiRupees
                                 ) { res ->
-                                    isSaving = false
-                                    res.onSuccess { paymentDone = true }
-                                    res.onFailure { errorMsg = it.localizedMessage }
+                                    res.onSuccess { onSettlementSuccess() }
+                                    res.onFailure {
+                                        isSaving = false
+                                        errorMsg = it.localizedMessage
+                                    }
                                 }
                             } else {
                                 viewModel.completePayment(
@@ -1154,9 +1175,11 @@ fun PaymentScreen(
                                     cashAmount = resolvedCashRupees,
                                     upiAmount = resolvedUpiRupees
                                 ) { res ->
-                                    isSaving = false
-                                    res.onSuccess { paymentDone = true }
-                                    res.onFailure { errorMsg = it.localizedMessage }
+                                    res.onSuccess { onSettlementSuccess() }
+                                    res.onFailure {
+                                        isSaving = false
+                                        errorMsg = it.localizedMessage
+                                    }
                                 }
                             }
                         },

@@ -6,10 +6,10 @@ KadaiOrder uses **Semantic Versioning** (`MAJOR.MINOR.PATCH`) for `versionName` 
 
 | Field | Value | Source |
 | --- | --- | --- |
-| `versionName` | `1.2.2` | `app/build.gradle.kts` |
-| `versionCode` | `5` | `app/build.gradle.kts` |
-| In-App Display | `1.2.2` | `AccountAndSecurityPanes.kt` (reads `BuildConfig.VERSION_NAME`) |
-| Release Branch | `release/v1.2.2` | GitHub / local Git repo |
+| `versionName` | `1.2.6` | `app/build.gradle.kts` |
+| `versionCode` | `9` | `app/build.gradle.kts` |
+| In-App Display | `1.2.6` | `AccountAndSecurityPanes.kt` (reads `BuildConfig.VERSION_NAME`) |
+| Release Branch | `release/v1.2.6` | GitHub / local Git repo |
 
 ## Version Number Rules
 
@@ -35,6 +35,10 @@ KadaiOrder uses **Semantic Versioning** (`MAJOR.MINOR.PATCH`) for `versionName` 
 
 | Version | `versionCode` | Date | Git Branch | Highlights |
 | --- | --- | --- | --- | --- |
+| `1.2.6` | `9` | 2026-12-14 | `release/v1.2.6` | Mobile-native design engineering enhancements based on Emil Kowalski principles: tactile press feedback, zero layout shifts with tabular numbers, and Compose phase optimization. |
+| `1.2.5` | `8` | 2026-12-14 | `release/v1.2.5` | Comprehensive UI/UX polish pass across Home, New Order chair picker, Split/Cash/UPI payments, Sales filter scrollbars, and Settings, with strict Compose runtime performance hardening. |
+| `1.2.4` | `7` | 2026-12-14 | `release/v1.2.4` | Fixed `PERMISSION_DENIED` on Cash/UPI/Split Confirm Payment (split fields scoped strictly to Split writes + non-blocking auth-refresh cloud sync), added instant Room v3 local-first settlement (`LocalOrderMergePolicy`, `MIGRATION_2_3`), and enabled immediate return to Home. |
+| `1.2.3` | `6` | 2026-12-14 | `release/v1.2.3` | Split Payment (Cash + UPI) with exact-amount Dynamic UPI QR, accurate Sales & WhatsApp closing summary rollup, Room disk persistence for ongoing draft carts across updates, and billing-safe update prompt deferral with additive `MIGRATION_1_2`. |
 | `1.2.2` | `5` | 2026-12-14 | `release/v1.2.2` | Empty `RELEASE_READ_TOKEN` cloud-build fallback (`browser_download_url` + clean HTTP 401/403/404 diagnostics), 6-day update grace dialog & daily EN/TA/HI reminder notifications, and Day 6+ auto-download/PackageInstaller prompt. |
 | `1.2.1` | `4` | 2026-12-13 | `release/v1.2.1` | Every-2-hour personalized Smart Shift Notifications (pre-open, opening, shift pulse, unsettled-bill guard, pre-close, day-end) across English, Tanglish, and Hinglish. |
 | `1.2.0` | `3` | 2026-12-11 | `release/v1.2.0` | Sequential daily Dine-In tokens (`D-001`), file-based store backup & validated deduplicated restore (v2 schema with order lines, combos, dietary tags), sales Order Type/Payment filter chips, WhatsApp day-end summary sharing, and RFC-4180 CSV export. |

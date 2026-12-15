@@ -2,6 +2,33 @@
 
 All notable changes to KadaiOrder are documented here. See [`docs/VERSIONING.md`](docs/VERSIONING.md) for the versioning scheme, release checklist, and Git branch convention (`release/vX.Y.Z`).
 
+## [1.2.6] (versionCode 9) — 2026-12-14 · Branch: `release/v1.2.6`
+- **Mobile-Native Design Engineering & Layout Stability (`HomeScreen.kt`, `PaymentScreen.kt`, `InteractiveChairPicker.kt`, `SalesScreen.kt`)**:
+  - Implemented tactile micro-interactions with immediate `0.97f` press feedback across primary CTAs, table/chair tiles, and quantity steppers.
+  - Enforced tabular number typography (`fontFeatureSettings = "tnum"`) across currency displays, timers, and KPI figures to eliminate layout jitter.
+  - Optimized Compose rendering phases and deferred state reads to layout/draw phases for sustained high-frame-rate rendering (60Hz / 90Hz / 120Hz+).
+
+## [1.2.5] (versionCode 8) — 2026-12-14 · Branch: `release/v1.2.5`
+- **UI/UX Polish & Material 3 Refinement (`HomeScreen.kt`, `NewOrderScreen.kt`, `PaymentScreen.kt`, `SalesScreen.kt`, `SettingsScreen.kt`)**:
+  - Applied comprehensive design engineering polish across Home KPI dashboard, interactive Dine-In chair picker, Cash/UPI/Split payment settlement, Sales analytics horizontal filter scrolling, and grouped Settings.
+  - Hardened Compose runtime performance with stable keys, `derivedStateOf` tracking, and high-refresh-rate smoothness across physical devices.
+
+## [1.2.4] (versionCode 7) — 2026-12-14 · Branch: `release/v1.2.4`
+- **Cash, UPI & Split Payment `PERMISSION_DENIED` Fix (`RestaurantRepository.kt`, `MainViewModel.kt`)**:
+  - Removed unconditional `cashAmount` and `upiAmount` writes on standard `ORDERED` order creation and on **Cash** / **UPI** settlements so Cash and UPI payments remain 100% compatible with deployed `firestore.rules`; `cashAmount` and `upiAmount` are now sent only for **Split** payments.
+  - Guarded cloud sync during payment confirmation so `PERMISSION_DENIED` (with an automatic `refreshAuthSession(forceTokenRefresh = true)` retry) or offline/network failures never block or fail local bill settlement, surfacing only a non-blocking once-per-session sync warning when cloud sync is rejected.
+- **Instant Local-First Settlement & Fast Return to Home (`LocalOrderMergePolicy.kt`, `OrderDraftDatabase.kt`, `MainViewModel.kt`, `PaymentScreen.kt`, `AppShell.kt`)**:
+  - Added Room `OrderRecordEntity` expansion with non-destructive additive `MIGRATION_2_3` (`KadaiLocalDatabase` v3, `DESTRUCTIVE_MIGRATION_ENABLED = false`) and `LocalOrderMergePolicy` so settled orders, Cash/UPI/Split totals, released Dine-In seats, and Sales updates apply instantaneously on-device while Firestore sync completes asynchronously in the background.
+  - Updated **Confirm payment** across Cash, UPI, and Split checkouts to show a brief confirmation snackbar and navigate immediately back to **Home**.
+
+## [1.2.3] (versionCode 6) — 2026-12-14 · Branch: `release/v1.2.3`
+- **Split Payment (Cash + UPI) (`PaymentScreen.kt`, `Models.kt`, `MainViewModel.kt`, `SalesReportExporter.kt`, `StoreBackupCodec.kt`, `OrderDetailPane.kt`, `CommonComponents.kt`, `AppStrings.kt`)**:
+  - Added a 3rd **Split** chip next to Cash and UPI on bill settlement with a compact single-row bar: one clamped **UPI Amount (`₹`)** input and an auto-updating **Cash** balance badge (`total - upiAmount`), feeding the exact `upiAmount` into the Dynamic UPI QR generator.
+  - Stored `cashAmount` and `upiAmount` across Firestore (`firestore.rules` updated cleanly), Room local DB, and store backups, rolled split payments accurately into **Sales** totals and the **Day-End WhatsApp Summary**, and printed `Split: ₹X UPI + ₹Y Cash` on digital receipts and order cards across English, Tanglish, and Hinglish.
+- **Ongoing Order Draft Persistence & Non-Destructive Update Continuity (`KadaiLocalDatabase.kt`, `OrderDraftRepository.kt`, `UpdateInterruptionPolicy.kt`, `MainViewModel.kt`, `AppUpdateUi.kt`, `HomeScreen.kt`)**:
+  - Automatically saved ongoing draft orders (items, quantities, Dine-In tables/seats, order type, customer name) to local Room storage so active carts survive app restarts and in-place updates, with a Resume / Discard banner on Home.
+  - Deferred update prompts and automatic installer launches whenever billing, cart editing, or UPI QR settlement is active, and kept `DESTRUCTIVE_MIGRATION_ENABLED = false` with additive `MIGRATION_1_2` (`applicationId` and signing key preserved).
+
 ## [1.2.2] (versionCode 5) — 2026-12-14 · Branch: `release/v1.2.2`
 - **Cloud-Build In-App Updater Resilience (`AppUpdateConfig.kt`, `AppUpdateManager.kt`, `AppUpdatePrefs.kt`)**:
   - Added fallback repository defaults (`jebasagnel/kadaiorder-releases`) and omitted the `Authorization` header cleanly when `RELEASE_READ_TOKEN` is blank on cloud builds, preferring `browser_download_url` for asset downloads.

@@ -309,6 +309,20 @@ class RestaurantRepository(
             fsErr?.code == FirebaseFirestoreException.Code.DEADLINE_EXCEEDED
     }
 
+    fun isPermissionDeniedError(error: Throwable?): Boolean {
+        if (error == null) return false
+        val fsErr = generateSequence(error) { it.cause }
+            .filterIsInstance<FirebaseFirestoreException>()
+            .firstOrNull()
+        return fsErr?.code == FirebaseFirestoreException.Code.PERMISSION_DENIED
+    }
+
+    fun emitBackgroundSyncNotice(message: String) {
+        if (message.isNotBlank()) {
+            _backgroundSyncErrors.tryEmit(message)
+        }
+    }
+
     suspend fun initializeOrUpdateProfile(
         ownerName: String,
         restaurantName: String,
@@ -947,8 +961,6 @@ class RestaurantRepository(
                 put("lines", boundedLines.map { it.toMap() })
                 put("totalPaise", finalTotalPaise)
                 put("paymentMethod", "")
-                put("cashAmount", 0.0)
-                put("upiAmount", 0.0)
                 put("amountReceivedPaise", 0L)
                 put("paymentRequestId", "")
                 put("collected", false)
@@ -1471,17 +1483,19 @@ class RestaurantRepository(
                 method == PaymentMethod.UPI -> safeTotalRupees
                 else -> 0.0
             }
-            val orderUpdates = mapOf(
-                "status" to OrderStatus.COMPLETED.name,
-                "paymentMethod" to method.wireValue,
-                "cashAmount" to resolvedCash,
-                "upiAmount" to resolvedUpi,
-                "amountReceivedPaise" to amountReceivedPaise.coerceIn(0L, 99_999_999L),
-                "paymentRequestId" to paymentRequestId,
-                "collected" to true,
-                "paidAt" to FieldValue.serverTimestamp(),
-                "updatedAt" to FieldValue.serverTimestamp()
-            )
+            val orderUpdates = buildMap<String, Any> {
+                put("status", OrderStatus.COMPLETED.name)
+                put("paymentMethod", method.wireValue)
+                if (method == PaymentMethod.SPLIT) {
+                    put("cashAmount", resolvedCash)
+                    put("upiAmount", resolvedUpi)
+                }
+                put("amountReceivedPaise", amountReceivedPaise.coerceIn(0L, 99_999_999L))
+                put("paymentRequestId", paymentRequestId)
+                put("collected", true)
+                put("paidAt", FieldValue.serverTimestamp())
+                put("updatedAt", FieldValue.serverTimestamp())
+            }
             val allocations = if (order.typeEnum == OrderType.DINE_IN) {
                 order.effectiveAllocations().filter { InputSanitizer.isValidDocumentId(it.tableId) }
             } else {
@@ -1766,8 +1780,6 @@ class RestaurantRepository(
                     put("lines", boundedLines.map { it.toMap() })
                     put("totalPaise", safeTotal)
                     put("paymentMethod", "")
-                    put("cashAmount", 0.0)
-                    put("upiAmount", 0.0)
                     put("amountReceivedPaise", 0L)
                     put("paymentRequestId", "")
                     put("collected", false)
@@ -1789,17 +1801,19 @@ class RestaurantRepository(
                             128
                         )
                         phase2Updates.add(
-                            ref to mapOf(
-                                "status" to OrderStatus.COMPLETED.name,
-                                "paymentMethod" to methodWire,
-                                "cashAmount" to resolvedCash,
-                                "upiAmount" to resolvedUpi,
-                                "amountReceivedPaise" to order.amountReceivedPaise.coerceIn(0L, 99_999_999L),
-                                "paymentRequestId" to payReqId,
-                                "collected" to true,
-                                "paidAt" to FieldValue.serverTimestamp(),
-                                "updatedAt" to FieldValue.serverTimestamp()
-                            )
+                            ref to buildMap<String, Any> {
+                                put("status", OrderStatus.COMPLETED.name)
+                                put("paymentMethod", methodWire)
+                                if (methodWire == PaymentMethod.SPLIT.wireValue) {
+                                    put("cashAmount", resolvedCash)
+                                    put("upiAmount", resolvedUpi)
+                                }
+                                put("amountReceivedPaise", order.amountReceivedPaise.coerceIn(0L, 99_999_999L))
+                                put("paymentRequestId", payReqId)
+                                put("collected", true)
+                                put("paidAt", FieldValue.serverTimestamp())
+                                put("updatedAt", FieldValue.serverTimestamp())
+                            }
                         )
                     }
                     OrderStatus.CANCELLED -> {

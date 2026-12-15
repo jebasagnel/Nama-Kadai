@@ -55,6 +55,7 @@ import com.example.security.InputSanitizer
 import com.example.security.PinSecurity
 import com.example.security.SettingsSessionManager
 import com.example.BuildConfig
+import com.example.data.local.LocalOrderMergePolicy
 import com.example.data.local.OngoingOrderDraft
 import com.example.data.local.OrderDraftRepository
 import com.example.data.local.OrderRecordDao
@@ -406,11 +407,14 @@ class MainViewModel(
     private val _hasQueuedUpdatePrompt = MutableStateFlow(false)
     val hasQueuedUpdatePrompt: StateFlow<Boolean> = _hasQueuedUpdatePrompt.asStateFlow()
 
+    private val _localSettledOrders = MutableStateFlow<Map<String, RestaurantOrder>>(emptyMap())
+
     private var activeSyncJob: Job? = null
     private var activeUpdateJob: Job? = null
     private var hasAutoCheckedUpdateThisSession = false
     private var hasDismissedGraceDialogThisSession = false
     private var hasAutoLaunchedMandatoryInstallerThisSession = false
+    private var hasEmittedPaymentPermissionNoticeThisSession = false
     private var queuedMandatoryApkFile: java.io.File? = null
     private var queuedGracePromptWaiting = false
     private var localDraftModifiedBeforeLoad = false
@@ -456,7 +460,7 @@ class MainViewModel(
                             orders = obsOrders.items
                         )
                     }
-                    combine(snapshotFlow, _dietaryByItemId) { baseSnap, dietaryMap ->
+                    combine(snapshotFlow, _dietaryByItemId, _localSettledOrders) { baseSnap, dietaryMap, localSettled ->
                         val decoratedItems = if (dietaryMap.isEmpty()) {
                             baseSnap.items
                         } else {
@@ -469,7 +473,11 @@ class MainViewModel(
                                 }
                             }
                         }
-                        AppUiState.Success(baseSnap.copy(items = decoratedItems)) as AppUiState<RestaurantSnapshot>
+                        val mergedSnap = LocalOrderMergePolicy.merge(
+                            snapshot = baseSnap.copy(items = decoratedItems),
+                            localSettledOrders = localSettled
+                        )
+                        AppUiState.Success(mergedSnap) as AppUiState<RestaurantSnapshot>
                     }.catch { error ->
                         val firestoreError = generateSequence(error) { it.cause }
                             .filterIsInstance<FirebaseFirestoreException>()
@@ -549,6 +557,18 @@ class MainViewModel(
                 }
             }
             _isDraftLoaded.value = true
+        }
+        if (orderRecordDao != null) {
+            viewModelScope.launch {
+                orderRecordDao.observeForUser(currentUserId).collect { entities ->
+                    val diskOrders = entities
+                        .asSequence()
+                        .filter { it.status == OrderStatus.COMPLETED.name && it.orderId.isNotBlank() }
+                        .associate { entity -> entity.orderId to entity.toRestaurantOrder() }
+                    val existing = _localSettledOrders.value
+                    _localSettledOrders.value = diskOrders + existing.filterKeys { it !in diskOrders }
+                }
+            }
         }
         viewModelScope.launch {
             combine(
@@ -656,6 +676,7 @@ class MainViewModel(
         hasAutoCheckedUpdateThisSession = false
         hasDismissedGraceDialogThisSession = false
         hasAutoLaunchedMandatoryInstallerThisSession = false
+        hasEmittedPaymentPermissionNoticeThisSession = false
         queuedMandatoryApkFile = null
         queuedGracePromptWaiting = false
         activeBillingMutationCount = 0
@@ -670,6 +691,7 @@ class MainViewModel(
         _seatConflictOrder.value = null
         _quickCheckoutDraft.value = null
         _ongoingOrderDraft.value = null
+        _localSettledOrders.value = emptyMap()
         _activeOrderWorkflow.value = ActiveOrderWorkflowState()
         _hasQueuedUpdatePrompt.value = false
         _showGraceUpdateDialog.value = false
@@ -1468,70 +1490,91 @@ class MainViewModel(
         onResult: (Result<Unit>) -> Unit
     ) {
         if (!inFlightPaymentOrderIds.add(order.id)) return
+        if (order.statusEnum != OrderStatus.ORDERED) {
+            inFlightPaymentOrderIds.remove(order.id)
+            onResult(Result.failure(IllegalStateException("Order is already finalized")))
+            return
+        }
+        val targetTotal = editedTotalPaise?.coerceIn(0L, 99_999_999L)
+        val finalTotalPaise = targetTotal ?: order.totalPaise.coerceIn(0L, 99_999_999L)
+        val safeTotalRupees = finalTotalPaise / 100.0
+        val resolvedCash = when {
+            cashAmount != null -> kotlin.math.round(cashAmount.coerceIn(0.0, 999_999.99) * 100.0) / 100.0
+            method == PaymentMethod.CASH -> safeTotalRupees
+            else -> 0.0
+        }
+        val resolvedUpi = when {
+            upiAmount != null -> kotlin.math.round(upiAmount.coerceIn(0.0, 999_999.99) * 100.0) / 100.0
+            method == PaymentMethod.UPI -> safeTotalRupees
+            else -> 0.0
+        }
+        val paymentRequestId = UUID.randomUUID().toString()
+        val nowMs = System.currentTimeMillis()
+        val nowTs = Timestamp(nowMs / 1000L, ((nowMs % 1000L) * 1_000_000L).toInt())
+        val effectiveOrder = if (targetTotal != null && targetTotal != order.totalPaise) {
+            order.copy(totalPaise = finalTotalPaise)
+        } else {
+            order
+        }
+        val settledOrder = effectiveOrder.copy(
+            status = OrderStatus.COMPLETED.name,
+            totalPaise = finalTotalPaise,
+            paymentMethod = method.wireValue,
+            cashAmount = if (method == PaymentMethod.SPLIT) resolvedCash else if (method == PaymentMethod.CASH) safeTotalRupees else 0.0,
+            upiAmount = if (method == PaymentMethod.SPLIT) resolvedUpi else if (method == PaymentMethod.UPI) safeTotalRupees else 0.0,
+            amountReceivedPaise = amountReceivedPaise.coerceIn(0L, 99_999_999L),
+            paymentRequestId = paymentRequestId,
+            collected = true,
+            paidAt = effectiveOrder.paidAt ?: nowTs,
+            updatedAt = nowTs
+        )
+
+        // 1. Commit locally immediately so Home tables, Orders, and Sales reflect payment before navigation
+        _localSettledOrders.value = _localSettledOrders.value + (settledOrder.id to settledOrder)
+        persistLocalSettledOrderAsync(settledOrder)
+
+        // 2. Return success immediately so PaymentScreen navigates back to Home cleanly
+        onResult(Result.success(Unit))
+
+        // 3. Sync to Firestore asynchronously in the background without blocking UI or settlement
         beginBillingMutation()
-        viewModelScope.launch {
+        viewModelScope.launch(NonCancellable) {
             try {
-                if (order.statusEnum != OrderStatus.ORDERED) {
-                    onResult(Result.failure(IllegalStateException("Order is already finalized")))
-                    return@launch
-                }
-                val targetTotal = editedTotalPaise?.coerceIn(0L, 99_999_999L)
-                val effectiveOrder = if (targetTotal != null && targetTotal != order.totalPaise) {
-                    val preUpdate = repository.updateOrderTotalBeforePayment(
-                        orderId = order.id,
-                        lines = order.lines,
-                        updatedTotalPaise = targetTotal,
-                        isOnline = isOnline.value
-                    )
-                    if (preUpdate.isFailure) {
-                        onResult(preUpdate)
-                        return@launch
-                    }
-                    order.copy(totalPaise = targetTotal)
-                } else {
-                    order
-                }
-                val safeTotalRupees = (effectiveOrder.totalPaise.coerceIn(0L, 99_999_999L)) / 100.0
-                val resolvedCash = when {
-                    cashAmount != null -> kotlin.math.round(cashAmount.coerceIn(0.0, 999_999.99) * 100.0) / 100.0
-                    method == PaymentMethod.CASH -> safeTotalRupees
-                    else -> 0.0
-                }
-                val resolvedUpi = when {
-                    upiAmount != null -> kotlin.math.round(upiAmount.coerceIn(0.0, 999_999.99) * 100.0) / 100.0
-                    method == PaymentMethod.UPI -> safeTotalRupees
-                    else -> 0.0
-                }
-                val paymentRequestId = UUID.randomUUID().toString()
-                val res = repository.completeOrderPayment(
-                    order = effectiveOrder,
-                    method = method,
-                    amountReceivedPaise = amountReceivedPaise,
-                    paymentRequestId = paymentRequestId,
-                    isOnline = isOnline.value,
-                    cashAmount = resolvedCash,
-                    upiAmount = resolvedUpi
-                )
-                if (res.isSuccess && orderRecordDao != null) {
-                    withContext(Dispatchers.IO) {
-                        runCatching {
-                            orderRecordDao.upsert(
-                                OrderRecordEntity(
-                                    orderId = effectiveOrder.id,
-                                    orderType = effectiveOrder.orderType,
-                                    status = OrderStatus.COMPLETED.name,
-                                    paymentMethod = method.wireValue,
-                                    totalPaise = effectiveOrder.totalPaise,
-                                    cashAmount = resolvedCash,
-                                    upiAmount = resolvedUpi,
-                                    businessDate = effectiveOrder.businessDate,
-                                    updatedAtMillis = System.currentTimeMillis()
-                                )
-                            )
+                suspend fun attemptRemoteSync(): Result<Unit> {
+                    if (targetTotal != null && targetTotal != order.totalPaise) {
+                        val preUpdate = repository.updateOrderTotalBeforePayment(
+                            orderId = order.id,
+                            lines = order.lines,
+                            updatedTotalPaise = targetTotal,
+                            isOnline = isOnline.value
+                        )
+                        if (preUpdate.isFailure) {
+                            return preUpdate
                         }
                     }
+                    return repository.completeOrderPayment(
+                        order = effectiveOrder,
+                        method = method,
+                        amountReceivedPaise = amountReceivedPaise,
+                        paymentRequestId = paymentRequestId,
+                        isOnline = isOnline.value,
+                        cashAmount = resolvedCash,
+                        upiAmount = resolvedUpi
+                    )
                 }
-                onResult(res)
+
+                var res = attemptRemoteSync()
+                if (res.isFailure && isOnline.value && repository.isPermissionDeniedError(res.exceptionOrNull())) {
+                    val refreshed = repository.refreshAuthSession(forceTokenRefresh = true)
+                    if (refreshed.isSuccess) {
+                        res = attemptRemoteSync()
+                    }
+                }
+                if (res.isSuccess) {
+                    markLocalOrderSyncedAsync(settledOrder.id)
+                } else {
+                    handleBackgroundPaymentSyncFailure(res.exceptionOrNull())
+                }
             } finally {
                 inFlightPaymentOrderIds.remove(order.id)
                 endBillingMutation()
@@ -1551,96 +1594,144 @@ class MainViewModel(
         onResult: (Result<Unit>) -> Unit
     ) {
         if (isQuickCheckoutInFlight) return
+        val boundedLines = lines.take(100)
+        if (boundedLines.isEmpty()) {
+            onResult(Result.failure(IllegalStateException("Cart is empty")))
+            return
+        }
         isQuickCheckoutInFlight = true
+
+        val bizDate = BusinessDayUtils.currentBusinessDate(snapshot.profile)
+        val requestId = UUID.randomUUID().toString()
+        val takeawayNum = snapshot.nextTakeawayNumber(bizDate)
+        val baseCode = "T-%03d".format(java.util.Locale.US, takeawayNum)
+        val cleanCustomer = InputSanitizer.sanitizeText(customerName, 30)
+        val takeawayCode = if (cleanCustomer.isEmpty()) baseCode else "$baseCode $cleanCustomer"
+        val safeTotal = finalTotalPaise.coerceIn(0L, 99_999_999L)
+        val safeTotalRupees = safeTotal / 100.0
+        val resolvedCash = when {
+            cashAmount != null -> kotlin.math.round(cashAmount.coerceIn(0.0, 999_999.99) * 100.0) / 100.0
+            method == PaymentMethod.CASH -> safeTotalRupees
+            else -> 0.0
+        }
+        val resolvedUpi = when {
+            upiAmount != null -> kotlin.math.round(upiAmount.coerceIn(0.0, 999_999.99) * 100.0) / 100.0
+            method == PaymentMethod.UPI -> safeTotalRupees
+            else -> 0.0
+        }
+        val paymentRequestId = UUID.randomUUID().toString()
+        val nowMs = System.currentTimeMillis()
+        val nowTs = Timestamp(nowMs / 1000L, ((nowMs % 1000L) * 1_000_000L).toInt())
+
+        val orderForRemote = RestaurantOrder(
+            id = requestId,
+            requestId = requestId,
+            orderType = OrderType.TAKEAWAY.name,
+            status = OrderStatus.ORDERED.name,
+            tableId = "",
+            tableName = "",
+            peopleCount = 0L,
+            seatAllocations = emptyList(),
+            linkedSeats = emptyList(),
+            takeawayCode = takeawayCode,
+            takeawayNumber = takeawayNum,
+            customerName = cleanCustomer,
+            businessDate = bizDate,
+            lines = boundedLines,
+            totalPaise = safeTotal
+        )
+        val settledOrder = orderForRemote.copy(
+            status = OrderStatus.COMPLETED.name,
+            paymentMethod = method.wireValue,
+            cashAmount = if (method == PaymentMethod.SPLIT) resolvedCash else if (method == PaymentMethod.CASH) safeTotalRupees else 0.0,
+            upiAmount = if (method == PaymentMethod.SPLIT) resolvedUpi else if (method == PaymentMethod.UPI) safeTotalRupees else 0.0,
+            amountReceivedPaise = amountReceivedPaise.coerceIn(0L, 99_999_999L),
+            paymentRequestId = paymentRequestId,
+            collected = true,
+            paidAt = nowTs,
+            createdAt = nowTs,
+            updatedAt = nowTs
+        )
+
+        // 1. Commit locally immediately so Sales, Completed Orders, and token numbering update right away
+        _localSettledOrders.value = _localSettledOrders.value + (settledOrder.id to settledOrder)
+        clearOngoingOrderDraft()
+        clearQuickCheckoutDraft()
+        persistLocalSettledOrderAsync(settledOrder)
+
+        // 2. Return success immediately so PaymentScreen navigates back to Home cleanly
+        onResult(Result.success(Unit))
+
+        // 3. Sync create + settle asynchronously in the background
         beginBillingMutation()
-        viewModelScope.launch {
+        viewModelScope.launch(NonCancellable) {
             try {
-                val boundedLines = lines.take(100)
-                if (boundedLines.isEmpty()) {
-                    onResult(Result.failure(IllegalStateException("Cart is empty")))
-                    return@launch
+                suspend fun attemptQuickSync(): Result<Unit> {
+                    val createRes = repository.createOrder(
+                        order = orderForRemote,
+                        isOnline = isOnline.value,
+                        allowZeroTotal = true
+                    )
+                    if (createRes.isFailure) return createRes
+                    return repository.completeOrderPayment(
+                        order = orderForRemote,
+                        method = method,
+                        amountReceivedPaise = amountReceivedPaise,
+                        paymentRequestId = paymentRequestId,
+                        isOnline = isOnline.value,
+                        cashAmount = resolvedCash,
+                        upiAmount = resolvedUpi
+                    )
                 }
-                val bizDate = BusinessDayUtils.currentBusinessDate(snapshot.profile)
-                val requestId = UUID.randomUUID().toString()
-                val takeawayNum = snapshot.nextTakeawayNumber(bizDate)
-                val baseCode = "T-%03d".format(java.util.Locale.US, takeawayNum)
-                val cleanCustomer = InputSanitizer.sanitizeText(customerName, 30)
-                val takeawayCode = if (cleanCustomer.isEmpty()) baseCode else "$baseCode $cleanCustomer"
-                val safeTotal = finalTotalPaise.coerceIn(0L, 99_999_999L)
-                val order = RestaurantOrder(
-                    id = requestId,
-                    requestId = requestId,
-                    orderType = OrderType.TAKEAWAY.name,
-                    status = OrderStatus.ORDERED.name,
-                    tableId = "",
-                    tableName = "",
-                    peopleCount = 0L,
-                    seatAllocations = emptyList(),
-                    linkedSeats = emptyList(),
-                    takeawayCode = takeawayCode,
-                    takeawayNumber = takeawayNum,
-                    customerName = cleanCustomer,
-                    businessDate = bizDate,
-                    lines = boundedLines,
-                    totalPaise = safeTotal
-                )
-                val createRes = repository.createOrder(
-                    order = order,
-                    isOnline = isOnline.value,
-                    allowZeroTotal = true
-                )
-                if (createRes.isFailure) {
-                    onResult(createRes)
-                    return@launch
-                }
-                val safeTotalRupees = safeTotal / 100.0
-                val resolvedCash = when {
-                    cashAmount != null -> kotlin.math.round(cashAmount.coerceIn(0.0, 999_999.99) * 100.0) / 100.0
-                    method == PaymentMethod.CASH -> safeTotalRupees
-                    else -> 0.0
-                }
-                val resolvedUpi = when {
-                    upiAmount != null -> kotlin.math.round(upiAmount.coerceIn(0.0, 999_999.99) * 100.0) / 100.0
-                    method == PaymentMethod.UPI -> safeTotalRupees
-                    else -> 0.0
-                }
-                val paymentRequestId = UUID.randomUUID().toString()
-                val payRes = repository.completeOrderPayment(
-                    order = order,
-                    method = method,
-                    amountReceivedPaise = amountReceivedPaise,
-                    paymentRequestId = paymentRequestId,
-                    isOnline = isOnline.value,
-                    cashAmount = resolvedCash,
-                    upiAmount = resolvedUpi
-                )
-                if (payRes.isSuccess) {
-                    if (orderRecordDao != null) {
-                        withContext(Dispatchers.IO) {
-                            runCatching {
-                                orderRecordDao.upsert(
-                                    OrderRecordEntity(
-                                        orderId = order.id,
-                                        orderType = order.orderType,
-                                        status = OrderStatus.COMPLETED.name,
-                                        paymentMethod = method.wireValue,
-                                        totalPaise = safeTotal,
-                                        cashAmount = resolvedCash,
-                                        upiAmount = resolvedUpi,
-                                        businessDate = bizDate,
-                                        updatedAtMillis = System.currentTimeMillis()
-                                    )
-                                )
-                            }
-                        }
+
+                var payRes = attemptQuickSync()
+                if (payRes.isFailure && isOnline.value && repository.isPermissionDeniedError(payRes.exceptionOrNull())) {
+                    val refreshed = repository.refreshAuthSession(forceTokenRefresh = true)
+                    if (refreshed.isSuccess) {
+                        payRes = attemptQuickSync()
                     }
-                    clearOngoingOrderDraft()
                 }
-                onResult(payRes)
+                if (payRes.isSuccess) {
+                    markLocalOrderSyncedAsync(settledOrder.id)
+                } else {
+                    handleBackgroundPaymentSyncFailure(payRes.exceptionOrNull())
+                }
             } finally {
                 isQuickCheckoutInFlight = false
                 endBillingMutation()
             }
+        }
+    }
+
+    private fun persistLocalSettledOrderAsync(settledOrder: RestaurantOrder) {
+        val dao = orderRecordDao ?: return
+        viewModelScope.launch(Dispatchers.IO + NonCancellable) {
+            runCatching {
+                dao.upsert(
+                    OrderRecordEntity.fromDomain(
+                        uid = currentUserId,
+                        order = settledOrder,
+                        syncPending = true
+                    )
+                )
+            }
+        }
+    }
+
+    private fun markLocalOrderSyncedAsync(orderId: String) {
+        val dao = orderRecordDao ?: return
+        viewModelScope.launch(Dispatchers.IO + NonCancellable) {
+            runCatching { dao.markSynced(orderId) }
+        }
+    }
+
+    private fun handleBackgroundPaymentSyncFailure(error: Throwable?) {
+        if (error == null) return
+        if (repository.isPermissionDeniedError(error) && !hasEmittedPaymentPermissionNoticeThisSession) {
+            hasEmittedPaymentPermissionNoticeThisSession = true
+            repository.emitBackgroundSyncNotice(
+                "Payment saved locally. Cloud sync paused — publish updated Firestore rules when ready."
+            )
         }
     }
 

@@ -134,6 +134,98 @@ object OrderDraftCodec {
         }.getOrElse { emptyMap() }
     }
 
+    fun encodeOrderLines(lines: List<com.example.data.model.OrderLine>): String {
+        val sb = StringBuilder()
+        sb.append('[')
+        lines.take(100).forEachIndexed { idx, line ->
+            if (idx > 0) sb.append(',')
+            sb.append('{')
+            sb.append("\"itemId\":").append(MenuCatalogExporter.quoteJson(line.itemId)).append(',')
+            sb.append("\"itemName\":").append(MenuCatalogExporter.quoteJson(line.itemName)).append(',')
+            sb.append("\"categoryId\":").append(MenuCatalogExporter.quoteJson(line.categoryId)).append(',')
+            sb.append("\"categoryName\":").append(MenuCatalogExporter.quoteJson(line.categoryName)).append(',')
+            sb.append("\"unitPricePaise\":").append(line.unitPricePaise.coerceIn(0L, 9_999_999L)).append(',')
+            sb.append("\"quantity\":").append(line.quantity.coerceIn(1L, 99L)).append(',')
+            sb.append("\"comboBreakdown\":").append(MenuCatalogExporter.quoteJson(line.comboBreakdown))
+            sb.append('}')
+        }
+        sb.append(']')
+        return sb.toString()
+    }
+
+    fun decodeOrderLines(rawJson: String): List<com.example.data.model.OrderLine> {
+        val trimmed = rawJson.trim()
+        if (trimmed.isEmpty()) return emptyList()
+        return runCatching {
+            val arr = SimpleJsonParser(trimmed).parse() as? List<*> ?: return emptyList()
+            buildList(100.coerceAtMost(arr.size)) {
+                for (entry in arr.take(100)) {
+                    val obj = entry as? Map<*, *> ?: continue
+                    val itemId = InputSanitizer.sanitizeText((obj["itemId"] as? String).orEmpty(), 128)
+                    val itemName = InputSanitizer.sanitizeText((obj["itemName"] as? String).orEmpty(), 60)
+                    val categoryId = InputSanitizer.sanitizeText((obj["categoryId"] as? String).orEmpty(), 128)
+                    val categoryName = InputSanitizer.sanitizeText((obj["categoryName"] as? String).orEmpty(), 40)
+                    val unitPrice = ((obj["unitPricePaise"] as? Number)?.toLong() ?: 0L).coerceIn(0L, 9_999_999L)
+                    val quantity = ((obj["quantity"] as? Number)?.toLong() ?: 1L).coerceIn(1L, 99L)
+                    val comboBreakdown = InputSanitizer.sanitizeText((obj["comboBreakdown"] as? String).orEmpty(), 240)
+                    if (itemName.isNotEmpty() || itemId.isNotEmpty()) {
+                        add(
+                            com.example.data.model.OrderLine(
+                                itemId = itemId,
+                                itemName = itemName,
+                                categoryId = categoryId,
+                                categoryName = categoryName,
+                                unitPricePaise = unitPrice,
+                                quantity = quantity,
+                                comboBreakdown = comboBreakdown
+                            )
+                        )
+                    }
+                }
+            }
+        }.getOrElse { emptyList() }
+    }
+
+    fun encodeSeatAllocations(allocations: List<com.example.data.model.TableSeatAllocation>): String {
+        val sb = StringBuilder()
+        sb.append('[')
+        allocations.take(20).forEachIndexed { idx, alloc ->
+            if (idx > 0) sb.append(',')
+            sb.append('{')
+            sb.append("\"tableId\":").append(MenuCatalogExporter.quoteJson(alloc.tableId)).append(',')
+            sb.append("\"tableName\":").append(MenuCatalogExporter.quoteJson(alloc.tableName)).append(',')
+            sb.append("\"seatsCount\":").append(alloc.seatsCount.coerceIn(0L, 100L))
+            sb.append('}')
+        }
+        sb.append(']')
+        return sb.toString()
+    }
+
+    fun decodeSeatAllocations(rawJson: String): List<com.example.data.model.TableSeatAllocation> {
+        val trimmed = rawJson.trim()
+        if (trimmed.isEmpty()) return emptyList()
+        return runCatching {
+            val arr = SimpleJsonParser(trimmed).parse() as? List<*> ?: return emptyList()
+            buildList(20.coerceAtMost(arr.size)) {
+                for (entry in arr.take(20)) {
+                    val obj = entry as? Map<*, *> ?: continue
+                    val tableId = InputSanitizer.sanitizeText((obj["tableId"] as? String).orEmpty(), 128)
+                    val tableName = InputSanitizer.sanitizeText((obj["tableName"] as? String).orEmpty(), 40)
+                    val seatsCount = ((obj["seatsCount"] as? Number)?.toLong() ?: 0L).coerceIn(0L, 100L)
+                    if (InputSanitizer.isValidDocumentId(tableId) && seatsCount > 0L) {
+                        add(
+                            com.example.data.model.TableSeatAllocation(
+                                tableId = tableId,
+                                tableName = tableName,
+                                seatsCount = seatsCount
+                            )
+                        )
+                    }
+                }
+            }
+        }.getOrElse { emptyList() }
+    }
+
     fun encodeLinkedSeats(seats: List<LinkedSeat>): String {
         val sb = StringBuilder()
         sb.append('[')
@@ -251,13 +343,115 @@ data class OrderRecordEntity(
     val cashAmount: Double = 0.0,
     val upiAmount: Double = 0.0,
     val businessDate: String = "",
-    val updatedAtMillis: Long = System.currentTimeMillis()
-)
+    val updatedAtMillis: Long = System.currentTimeMillis(),
+    val uid: String = "",
+    val requestId: String = "",
+    val tableId: String = "",
+    val tableName: String = "",
+    val peopleCount: Long = 0L,
+    val takeawayCode: String = "",
+    val takeawayNumber: Long = 0L,
+    val customerName: String = "",
+    val linesJson: String = "[]",
+    val seatAllocationsJson: String = "[]",
+    val linkedSeatsJson: String = "[]",
+    val amountReceivedPaise: Long = 0L,
+    val paymentRequestId: String = "",
+    val paidAtMillis: Long = 0L,
+    val createdAtMillis: Long = 0L,
+    val syncPending: Boolean = false
+) {
+    fun toRestaurantOrder(): com.example.data.model.RestaurantOrder {
+        val paidTs = millisToTimestamp(paidAtMillis.takeIf { it > 0L } ?: updatedAtMillis)
+        val createdTs = millisToTimestamp(createdAtMillis.takeIf { it > 0L } ?: paidAtMillis.takeIf { it > 0L } ?: updatedAtMillis)
+        val updatedTs = millisToTimestamp(updatedAtMillis)
+        return com.example.data.model.RestaurantOrder(
+            id = orderId,
+            requestId = requestId.ifBlank { orderId },
+            orderType = orderType,
+            status = status,
+            tableId = tableId,
+            tableName = tableName,
+            peopleCount = peopleCount,
+            seatAllocations = OrderDraftCodec.decodeSeatAllocations(seatAllocationsJson),
+            linkedSeats = OrderDraftCodec.decodeLinkedSeats(linkedSeatsJson),
+            takeawayCode = takeawayCode,
+            takeawayNumber = takeawayNumber,
+            customerName = customerName,
+            businessDate = businessDate,
+            lines = OrderDraftCodec.decodeOrderLines(linesJson),
+            totalPaise = totalPaise.coerceIn(0L, 99_999_999L),
+            paymentMethod = paymentMethod,
+            cashAmount = cashAmount.coerceIn(0.0, 999_999.99),
+            upiAmount = upiAmount.coerceIn(0.0, 999_999.99),
+            amountReceivedPaise = amountReceivedPaise.coerceIn(0L, 99_999_999L),
+            paymentRequestId = paymentRequestId,
+            collected = status == com.example.data.model.OrderStatus.COMPLETED.name,
+            paidAt = paidTs,
+            createdAt = createdTs,
+            updatedAt = updatedTs
+        )
+    }
+
+    companion object {
+        private fun millisToTimestamp(millis: Long): com.google.firebase.Timestamp? {
+            if (millis <= 0L) return null
+            val seconds = millis / 1000L
+            val nanos = ((millis % 1000L) * 1_000_000L).toInt().coerceIn(0, 999_999_999)
+            return com.google.firebase.Timestamp(seconds, nanos)
+        }
+
+        private fun timestampToMillis(ts: com.google.firebase.Timestamp?): Long {
+            if (ts == null) return 0L
+            return ts.seconds * 1000L + ts.nanoseconds / 1_000_000L
+        }
+
+        fun fromDomain(
+            uid: String,
+            order: com.example.data.model.RestaurantOrder,
+            syncPending: Boolean
+        ): OrderRecordEntity {
+            val nowMs = System.currentTimeMillis()
+            val paidMs = timestampToMillis(order.paidAt).takeIf { it > 0L } ?: nowMs
+            val createdMs = timestampToMillis(order.createdAt).takeIf { it > 0L } ?: paidMs
+            return OrderRecordEntity(
+                orderId = order.id,
+                orderType = order.orderType,
+                status = order.status,
+                paymentMethod = order.paymentMethod,
+                totalPaise = order.totalPaise.coerceIn(0L, 99_999_999L),
+                cashAmount = order.cashAmount.coerceIn(0.0, 999_999.99),
+                upiAmount = order.upiAmount.coerceIn(0.0, 999_999.99),
+                businessDate = order.businessDate,
+                updatedAtMillis = nowMs,
+                uid = uid,
+                requestId = order.requestId.ifBlank { order.id },
+                tableId = order.tableId,
+                tableName = order.tableName,
+                peopleCount = order.peopleCount,
+                takeawayCode = order.takeawayCode,
+                takeawayNumber = order.takeawayNumber,
+                customerName = order.customerName,
+                linesJson = OrderDraftCodec.encodeOrderLines(order.lines),
+                seatAllocationsJson = OrderDraftCodec.encodeSeatAllocations(order.seatAllocations),
+                linkedSeatsJson = OrderDraftCodec.encodeLinkedSeats(order.linkedSeats),
+                amountReceivedPaise = order.amountReceivedPaise.coerceIn(0L, 99_999_999L),
+                paymentRequestId = order.paymentRequestId,
+                paidAtMillis = paidMs,
+                createdAtMillis = createdMs,
+                syncPending = syncPending
+            )
+        }
+    }
+}
 
 @Dao
 interface OrderRecordDao {
     @Query("SELECT * FROM orders ORDER BY updatedAtMillis DESC")
     fun observeAll(): Flow<List<OrderRecordEntity>>
+
+    @Query("SELECT * FROM orders WHERE uid = :uid OR uid = '' ORDER BY updatedAtMillis DESC")
+    fun observeForUser(uid: String): Flow<List<OrderRecordEntity>>
 
     @Query("SELECT * FROM orders WHERE orderId = :orderId LIMIT 1")
     suspend fun getById(orderId: String): OrderRecordEntity?
@@ -268,13 +462,16 @@ interface OrderRecordDao {
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun upsertAll(entities: List<OrderRecordEntity>)
 
+    @Query("UPDATE orders SET syncPending = 0 WHERE orderId = :orderId")
+    suspend fun markSynced(orderId: String)
+
     @Query("DELETE FROM orders")
     suspend fun clearAll()
 }
 
 @Database(
     entities = [OrderDraftEntity::class, OrderRecordEntity::class],
-    version = 2,
+    version = 3,
     exportSchema = false
 )
 abstract class KadaiLocalDatabase : RoomDatabase() {
@@ -313,7 +510,28 @@ abstract class KadaiLocalDatabase : RoomDatabase() {
             }
         }
 
-        val MIGRATIONS: Array<Migration> = arrayOf(MIGRATION_1_2)
+        val MIGRATION_2_3 = object : Migration(2, 3) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE `orders` ADD COLUMN `uid` TEXT NOT NULL DEFAULT ''")
+                db.execSQL("ALTER TABLE `orders` ADD COLUMN `requestId` TEXT NOT NULL DEFAULT ''")
+                db.execSQL("ALTER TABLE `orders` ADD COLUMN `tableId` TEXT NOT NULL DEFAULT ''")
+                db.execSQL("ALTER TABLE `orders` ADD COLUMN `tableName` TEXT NOT NULL DEFAULT ''")
+                db.execSQL("ALTER TABLE `orders` ADD COLUMN `peopleCount` INTEGER NOT NULL DEFAULT 0")
+                db.execSQL("ALTER TABLE `orders` ADD COLUMN `takeawayCode` TEXT NOT NULL DEFAULT ''")
+                db.execSQL("ALTER TABLE `orders` ADD COLUMN `takeawayNumber` INTEGER NOT NULL DEFAULT 0")
+                db.execSQL("ALTER TABLE `orders` ADD COLUMN `customerName` TEXT NOT NULL DEFAULT ''")
+                db.execSQL("ALTER TABLE `orders` ADD COLUMN `linesJson` TEXT NOT NULL DEFAULT '[]'")
+                db.execSQL("ALTER TABLE `orders` ADD COLUMN `seatAllocationsJson` TEXT NOT NULL DEFAULT '[]'")
+                db.execSQL("ALTER TABLE `orders` ADD COLUMN `linkedSeatsJson` TEXT NOT NULL DEFAULT '[]'")
+                db.execSQL("ALTER TABLE `orders` ADD COLUMN `amountReceivedPaise` INTEGER NOT NULL DEFAULT 0")
+                db.execSQL("ALTER TABLE `orders` ADD COLUMN `paymentRequestId` TEXT NOT NULL DEFAULT ''")
+                db.execSQL("ALTER TABLE `orders` ADD COLUMN `paidAtMillis` INTEGER NOT NULL DEFAULT 0")
+                db.execSQL("ALTER TABLE `orders` ADD COLUMN `createdAtMillis` INTEGER NOT NULL DEFAULT 0")
+                db.execSQL("ALTER TABLE `orders` ADD COLUMN `syncPending` INTEGER NOT NULL DEFAULT 0")
+            }
+        }
+
+        val MIGRATIONS: Array<Migration> = arrayOf(MIGRATION_1_2, MIGRATION_2_3)
 
         @Volatile
         private var instance: KadaiLocalDatabase? = null

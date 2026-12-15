@@ -1208,6 +1208,9 @@ private fun AuthenticatedNavRoot(
                         strings = strings,
                         viewModel = viewModel,
                         isQuickCheckout = true,
+                        onPaymentRecordedMessage = { msg ->
+                            scope.launch { snackbarHostState.showSnackbar(msg) }
+                        },
                         onBack = {
                             if (!isExiting) {
                                 isExiting = true
@@ -1265,6 +1268,9 @@ private fun AuthenticatedNavRoot(
                         snapshot = snapshot,
                         strings = strings,
                         viewModel = viewModel,
+                        onPaymentRecordedMessage = { msg ->
+                            scope.launch { snackbarHostState.showSnackbar(msg) }
+                        },
                         onBack = {
                             if (!isExiting) {
                                 isExiting = true
