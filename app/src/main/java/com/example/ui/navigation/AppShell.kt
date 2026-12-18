@@ -117,6 +117,7 @@ import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
 import com.example.R
 import com.example.data.firebase.AccountCacheManager
+import com.example.data.firebase.PendingOrderSyncScheduler
 import com.example.data.local.KadaiLocalDatabase
 import com.example.data.local.RoomOrderDraftRepository
 import com.example.data.model.AppLanguage
@@ -476,7 +477,10 @@ fun KadaiOrderApp(
                                     orderDraftRepository = RoomOrderDraftRepository(
                                         KadaiLocalDatabase.getInstance(appCtx).orderDraftDao()
                                     ),
-                                    orderRecordDao = KadaiLocalDatabase.getInstance(appCtx).orderRecordDao()
+                                    orderRecordDao = KadaiLocalDatabase.getInstance(appCtx).orderRecordDao(),
+                                    onEnqueuePendingOrderSync = {
+                                        PendingOrderSyncScheduler.enqueue(appCtx)
+                                    }
                                 ) as T
                             }
                         }

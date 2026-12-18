@@ -3,7 +3,12 @@ package com.example.data.repository
 import android.content.Context
 import com.example.R
 import com.example.data.firebase.OperationType
+import com.example.data.firebase.OrderReplaySyncEngine
+import com.example.data.firebase.PendingOrderRemoteGateway
+import com.example.data.firebase.PendingOrderUpsertOutcome
+import com.example.data.firebase.ReplaySyncResult
 import com.example.data.firebase.handleFirestoreError
+import com.example.data.local.OrderRecordDao
 import com.example.data.model.AppLanguage
 import com.example.data.model.COMBOS_CATEGORY_ID
 import com.example.data.model.DiningTable
@@ -21,6 +26,7 @@ import com.example.data.model.UNASSIGNED_CATEGORY_ID
 import com.example.data.model.buildCombinedTableName
 import com.example.data.model.mergeSeatAllocations
 import com.example.security.InputSanitizer
+import com.example.util.BusinessDayUtils
 import com.example.util.ImportMenuBatchItem
 import com.example.util.MenuImportParser
 import com.example.util.StoreBackupPlan
@@ -1859,5 +1865,255 @@ class RestaurantRepository(
             handleFirestoreError(e, OperationType.CREATE, docPath)
             Result.failure(e)
         }
+    }
+
+    suspend fun confirmOrderSyncedOnServer(orderId: String): Boolean {
+        val uid = auth.currentUser?.uid ?: return false
+        if (!InputSanitizer.isValidDocumentId(orderId)) return false
+        return try {
+            val snap = withTimeoutOrNull(2500L) {
+                ordersCol(uid).document(orderId).get(Source.SERVER).await()
+            } ?: return false
+            snap.exists() && snap.getString("status") == OrderStatus.COMPLETED.name
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: Exception) {
+            false
+        }
+    }
+
+    suspend fun replayPendingOrders(
+        orderRecordDao: OrderRecordDao,
+        batchSize: Int = OrderReplaySyncEngine.DEFAULT_BATCH_SIZE
+    ): ReplaySyncResult {
+        val gateway = object : PendingOrderRemoteGateway {
+            override fun currentUserId(): String? = auth.currentUser?.uid
+
+            override suspend fun refreshAuthSession(forceTokenRefresh: Boolean): Result<Unit> =
+                this@RestaurantRepository.refreshAuthSession(forceTokenRefresh = forceTokenRefresh)
+
+            override suspend fun upsertCompletedOrderIdempotently(
+                uid: String,
+                order: RestaurantOrder
+            ): PendingOrderUpsertOutcome = upsertCompletedOrderToFirestore(uid, order)
+        }
+        return OrderReplaySyncEngine.replayPendingOrders(
+            dao = orderRecordDao,
+            gateway = gateway,
+            batchSize = batchSize
+        )
+    }
+
+    private suspend fun upsertCompletedOrderToFirestore(
+        uid: String,
+        order: RestaurantOrder
+    ): PendingOrderUpsertOutcome {
+        if (!InputSanitizer.isValidDocumentId(order.id)) {
+            return PendingOrderUpsertOutcome.NonTransientFailure(
+                IllegalArgumentException("Invalid orderId for replay")
+            )
+        }
+        val orderRef = ordersCol(uid).document(order.id)
+        val docPath = orderRef.path
+        return try {
+            val remoteSnap = withTimeout(REPLAY_TIMEOUT_MS) {
+                orderRef.get(Source.SERVER).await()
+            }
+
+            val boundedLines = order.lines.take(100)
+            val safeTotalPaise = order.totalPaise.coerceIn(0L, 99_999_999L)
+            val methodWire = when (order.paymentEnum) {
+                PaymentMethod.UPI -> PaymentMethod.UPI.wireValue
+                PaymentMethod.SPLIT -> PaymentMethod.SPLIT.wireValue
+                else -> PaymentMethod.CASH.wireValue
+            }
+            val resolvedCash = kotlin.math.round(
+                (order.effectiveCashPaise() / 100.0).coerceIn(0.0, 999_999.99) * 100.0
+            ) / 100.0
+            val resolvedUpi = kotlin.math.round(
+                (order.effectiveUpiPaise() / 100.0).coerceIn(0.0, 999_999.99) * 100.0
+            ) / 100.0
+            val payReqId = InputSanitizer.sanitizeText(
+                order.paymentRequestId.ifBlank { "replay_${order.id}" },
+                128
+            ).ifBlank { "replay_${order.id}" }
+
+            val completeUpdates = buildMap<String, Any> {
+                put("status", OrderStatus.COMPLETED.name)
+                put("paymentMethod", methodWire)
+                if (methodWire == PaymentMethod.SPLIT.wireValue) {
+                    put("cashAmount", resolvedCash)
+                    put("upiAmount", resolvedUpi)
+                }
+                put("amountReceivedPaise", order.amountReceivedPaise.coerceIn(0L, 99_999_999L))
+                put("paymentRequestId", payReqId)
+                put("collected", true)
+                put("paidAt", FieldValue.serverTimestamp())
+                put("updatedAt", FieldValue.serverTimestamp())
+            }
+
+            if (remoteSnap.exists()) {
+                val remoteOrder = runCatching {
+                    remoteSnap.toObject(RestaurantOrder::class.java)
+                }.getOrNull()
+                val remoteStatus = remoteOrder?.statusEnum
+                    ?: OrderStatus.fromRaw(remoteSnap.getString("status").orEmpty())
+                if (remoteStatus == OrderStatus.COMPLETED || remoteStatus == OrderStatus.CANCELLED) {
+                    return PendingOrderUpsertOutcome.Synced
+                }
+
+                if (
+                    boundedLines.isNotEmpty() &&
+                    remoteOrder != null &&
+                    (remoteOrder.totalPaise != safeTotalPaise || remoteOrder.lines != boundedLines)
+                ) {
+                    withTimeout(REPLAY_TIMEOUT_MS) {
+                        db.runTransaction { tx ->
+                            val snap = tx.get(orderRef)
+                            if (snap.exists() && snap.getString("status") == OrderStatus.ORDERED.name) {
+                                tx.update(
+                                    orderRef,
+                                    mapOf(
+                                        "lines" to boundedLines.map { it.toMap() },
+                                        "totalPaise" to safeTotalPaise,
+                                        "updatedAt" to FieldValue.serverTimestamp()
+                                    )
+                                )
+                            }
+                        }.await()
+                    }
+                }
+
+                val sourceForAllocs = remoteOrder ?: order
+                val allocations = if (sourceForAllocs.typeEnum == OrderType.DINE_IN) {
+                    sourceForAllocs.effectiveAllocations()
+                        .filter { InputSanitizer.isValidDocumentId(it.tableId) }
+                } else {
+                    emptyList()
+                }
+                withTimeout(REPLAY_TIMEOUT_MS) {
+                    db.runTransaction { tx ->
+                        val ordSnap = tx.get(orderRef)
+                        if (!ordSnap.exists() || ordSnap.getString("status") != OrderStatus.ORDERED.name) {
+                            return@runTransaction
+                        }
+                        if (allocations.isNotEmpty()) {
+                            val tableEntries = allocations.map { alloc ->
+                                tablesCol(uid).document(alloc.tableId) to alloc
+                            }
+                            val tableSnaps = tableEntries.map { (tableRef, alloc) ->
+                                Triple(tableRef, alloc, tx.get(tableRef))
+                            }
+                            tableSnaps.forEach { (tableRef, alloc, tblSnap) ->
+                                if (tblSnap.exists()) {
+                                    val currentOcc = tblSnap.getLong("occupiedSeats") ?: 0L
+                                    tx.update(
+                                        tableRef,
+                                        mapOf(
+                                            "occupiedSeats" to (currentOcc - alloc.seatsCount).coerceAtLeast(0L),
+                                            "updatedAt" to FieldValue.serverTimestamp()
+                                        )
+                                    )
+                                }
+                            }
+                        }
+                        tx.update(orderRef, completeUpdates)
+                    }.await()
+                }
+                PendingOrderUpsertOutcome.Synced
+            } else {
+                val reqId = order.requestId.takeIf { InputSanitizer.isValidDocumentId(it) } ?: order.id
+                val bizDate = order.businessDate.takeIf { BUSINESS_DATE_REGEX.matches(it) }
+                    ?: BusinessDayUtils.computeBusinessDate(
+                        timestampMillis = order.paidAt?.toDate()?.time ?: System.currentTimeMillis(),
+                        businessDayEndMinutes = 0
+                    )
+                val cleanLinkedSeats = if (order.typeEnum == OrderType.DINE_IN) {
+                    order.linkedSeats
+                        .filter {
+                            InputSanitizer.isValidDocumentId(it.tableId) &&
+                                it.chairId.isNotBlank() &&
+                                it.tableId != order.tableId
+                        }
+                        .distinctBy { it.chairId }
+                        .take(40)
+                } else {
+                    emptyList()
+                }
+                val cleanAllocations = if (order.typeEnum == OrderType.DINE_IN) {
+                    order.seatAllocations
+                        .filter { InputSanitizer.isValidDocumentId(it.tableId) && it.seatsCount > 0L }
+                        .take(20)
+                } else {
+                    emptyList()
+                }
+                val createPayload = buildMap<String, Any> {
+                    put("requestId", reqId)
+                    put("orderType", order.typeEnum.name)
+                    put("status", OrderStatus.ORDERED.name)
+                    put("tableId", InputSanitizer.sanitizeText(order.tableId, 128))
+                    put("tableName", InputSanitizer.sanitizeText(order.tableName, 100))
+                    put("peopleCount", order.peopleCount.coerceIn(0L, 100L))
+                    if (cleanAllocations.isNotEmpty()) {
+                        put("seatAllocations", cleanAllocations.map { it.toMap() })
+                    }
+                    if (cleanLinkedSeats.isNotEmpty()) {
+                        put("linkedSeats", cleanLinkedSeats.map { it.toMap() })
+                    }
+                    put("takeawayCode", InputSanitizer.sanitizeText(order.takeawayCode, 40))
+                    put("takeawayNumber", order.takeawayNumber.coerceIn(0L, 9999L))
+                    put("customerName", InputSanitizer.sanitizeText(order.customerName, 30))
+                    put("businessDate", bizDate)
+                    put("lines", boundedLines.map { it.toMap() })
+                    put("totalPaise", safeTotalPaise)
+                    put("paymentMethod", "")
+                    put("amountReceivedPaise", 0L)
+                    put("paymentRequestId", "")
+                    put("collected", false)
+                    put("createdAt", FieldValue.serverTimestamp())
+                    put("updatedAt", FieldValue.serverTimestamp())
+                }
+
+                withTimeout(REPLAY_TIMEOUT_MS) {
+                    db.runTransaction { tx ->
+                        if (!tx.get(orderRef).exists()) {
+                            tx.set(orderRef, createPayload)
+                        }
+                    }.await()
+                }
+                withTimeout(REPLAY_TIMEOUT_MS) {
+                    db.runTransaction { tx ->
+                        val ordSnap = tx.get(orderRef)
+                        if (ordSnap.exists() && ordSnap.getString("status") == OrderStatus.ORDERED.name) {
+                            tx.update(orderRef, completeUpdates)
+                        }
+                    }.await()
+                }
+                PendingOrderUpsertOutcome.Synced
+            }
+        } catch (e: TimeoutCancellationException) {
+            PendingOrderUpsertOutcome.TransientFailure(e)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            when {
+                isPermissionDeniedError(e) -> {
+                    handleFirestoreError(e, OperationType.WRITE, docPath)
+                    PendingOrderUpsertOutcome.PermissionDenied(e)
+                }
+                OrderReplaySyncEngine.isTransientNetworkOrServerError(e) -> {
+                    PendingOrderUpsertOutcome.TransientFailure(e)
+                }
+                else -> {
+                    handleFirestoreError(e, OperationType.WRITE, docPath)
+                    PendingOrderUpsertOutcome.NonTransientFailure(e)
+                }
+            }
+        }
+    }
+
+    private companion object {
+        const val REPLAY_TIMEOUT_MS = 8000L
+        val BUSINESS_DATE_REGEX = Regex("^[0-9]{4}-[0-9]{2}-[0-9]{2}$")
     }
 }

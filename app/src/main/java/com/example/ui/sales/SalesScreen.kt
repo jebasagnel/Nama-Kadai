@@ -260,7 +260,7 @@ fun SalesScreen(
             LazyColumn(
                 state = listState,
                 modifier = Modifier.fillMaxSize(),
-                contentPadding = PaddingValues(16.dp),
+                contentPadding = PaddingValues(start = 16.dp, top = 16.dp, end = 16.dp, bottom = 28.dp),
                 verticalArrangement = Arrangement.spacedBy(16.dp)
             ) {
                 item(key = "sales_date_filters", contentType = "date_filters") {
@@ -341,6 +341,7 @@ fun SalesScreen(
                             ),
                             modifier = Modifier.testTag("sales_chip_custom_range")
                         )
+                        Spacer(Modifier.width(16.dp))
                     }
 
                     if (isCustomRange) {
@@ -498,6 +499,7 @@ fun SalesScreen(
                             border = chipBorder,
                             modifier = Modifier.testTag("sales_filter_pay_upi")
                         )
+                        Spacer(Modifier.width(16.dp))
                     }
 
                     Row(
@@ -1193,7 +1195,7 @@ private fun Last7DaysBarChartCard(
                         if (useHorizontalScroll) Modifier.horizontalScroll(rememberScrollState())
                         else Modifier
                     ),
-                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                horizontalArrangement = Arrangement.spacedBy(if (useHorizontalScroll) 6.dp else 4.dp),
                 verticalAlignment = Alignment.Bottom
             ) {
                 bars.forEach { bar ->
@@ -1212,8 +1214,11 @@ private fun Last7DaysBarChartCard(
                             .padding(vertical = 4.dp)
                     ) {
                         Text(
-                            text = if (bar.totalSalesPaise > 0) BusinessDayUtils.formatRupees(bar.totalPaiseForDisplay) else "₹0",
-                            style = MaterialTheme.typography.bodyMedium.copy(fontFeatureSettings = "tnum"),
+                            text = if (bar.totalSalesPaise > 0) formatCompactBarRupees(bar.totalPaiseForDisplay) else "₹0",
+                            style = MaterialTheme.typography.labelSmall.copy(
+                                fontWeight = if (isSelected) FontWeight.Bold else FontWeight.SemiBold,
+                                fontFeatureSettings = "tnum"
+                            ),
                             color = if (isSelected) BananaLeaf else FilterCoffeeMuted,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis
@@ -1236,14 +1241,33 @@ private fun Last7DaysBarChartCard(
                         }
                         Text(
                             text = bar.label,
-                            style = MaterialTheme.typography.bodyMedium,
+                            style = MaterialTheme.typography.labelMedium.copy(fontFeatureSettings = "tnum"),
                             fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Normal,
-                            color = if (isSelected) BananaLeaf else FilterCoffee
+                            color = if (isSelected) BananaLeaf else FilterCoffee,
+                            maxLines = 1
                         )
                     }
                 }
             }
         }
+    }
+}
+
+private fun formatCompactBarRupees(paise: Long): String {
+    val rupees = paise / 100.0
+    return when {
+        rupees >= 100_000.0 -> {
+            val lakhs = rupees / 100_000.0
+            if (lakhs >= 10.0) String.format(Locale.US, "₹%.0fL", lakhs)
+            else String.format(Locale.US, "₹%.1fL", lakhs).replace(".0L", "L")
+        }
+        rupees >= 1_000.0 -> {
+            val k = rupees / 1_000.0
+            if (k >= 100.0) String.format(Locale.US, "₹%.0fk", k)
+            else String.format(Locale.US, "₹%.1fk", k).replace(".0k", "k")
+        }
+        rupees > 0.0 -> "₹${rupees.toLong()}"
+        else -> "₹0"
     }
 }
 
@@ -1278,7 +1302,7 @@ private fun SplitCard(
                     modifier = Modifier.weight(1f)
                 ) {
                     Column(modifier = Modifier.padding(12.dp)) {
-                        Text("$leftLabel ($leftCount)", style = MaterialTheme.typography.bodyMedium, color = FilterCoffeeMuted)
+                        Text("$leftLabel ($leftCount)", style = MaterialTheme.typography.bodyMedium.copy(fontFeatureSettings = "tnum"), color = FilterCoffeeMuted)
                         Text(
                             leftAmount,
                             style = MaterialTheme.typography.titleLarge.copy(fontFeatureSettings = "tnum"),
@@ -1293,7 +1317,7 @@ private fun SplitCard(
                     modifier = Modifier.weight(1f)
                 ) {
                     Column(modifier = Modifier.padding(12.dp)) {
-                        Text("$rightLabel ($rightCount)", style = MaterialTheme.typography.bodyMedium, color = FilterCoffeeMuted)
+                        Text("$rightLabel ($rightCount)", style = MaterialTheme.typography.bodyMedium.copy(fontFeatureSettings = "tnum"), color = FilterCoffeeMuted)
                         Text(
                             rightAmount,
                             style = MaterialTheme.typography.titleLarge.copy(fontFeatureSettings = "tnum"),
@@ -1350,7 +1374,7 @@ private fun QuickBillingSummaryCard(
                     modifier = Modifier.weight(1f)
                 ) {
                     Column(modifier = Modifier.padding(12.dp)) {
-                        Text("$leftLabel ($leftCount)", style = MaterialTheme.typography.bodyMedium, color = FilterCoffeeMuted)
+                        Text("$leftLabel ($leftCount)", style = MaterialTheme.typography.bodyMedium.copy(fontFeatureSettings = "tnum"), color = FilterCoffeeMuted)
                         Text(
                             leftValue,
                             style = MaterialTheme.typography.titleLarge.copy(fontFeatureSettings = "tnum"),
@@ -1372,7 +1396,7 @@ private fun QuickBillingSummaryCard(
                             fontWeight = FontWeight.Bold,
                             color = FilterCoffee
                         )
-                        Text(rightSub, style = MaterialTheme.typography.labelSmall, color = FilterCoffeeMuted)
+                        Text(rightSub, style = MaterialTheme.typography.labelSmall.copy(fontFeatureSettings = "tnum"), color = FilterCoffeeMuted)
                     }
                 }
             }
@@ -1499,7 +1523,7 @@ private fun CategoryShareGraphCard(
                                     )
                                     Text(
                                         text = "${cat.categoryName} (${cat.quantity})",
-                                        style = MaterialTheme.typography.bodyMedium,
+                                        style = MaterialTheme.typography.bodyMedium.copy(fontFeatureSettings = "tnum"),
                                         color = FilterCoffee,
                                         maxLines = 1,
                                         overflow = TextOverflow.Ellipsis
@@ -1574,7 +1598,7 @@ private fun TopItemsBarGraphCard(
                     ) {
                         Text(
                             text = "${item.itemName} × ${item.quantity}",
-                            style = MaterialTheme.typography.bodyLarge,
+                            style = MaterialTheme.typography.bodyLarge.copy(fontFeatureSettings = "tnum"),
                             fontWeight = if (idx < 3) FontWeight.SemiBold else FontWeight.Normal,
                             color = FilterCoffee,
                             maxLines = 1,

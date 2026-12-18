@@ -307,6 +307,7 @@ internal fun AccountSettingsPane(
             supportingText = { Text(strings.mobileLockedNote) },
             modifier = Modifier.fillMaxWidth()
         )
+        Spacer(Modifier.height(10.dp))
         if (errorMsg != null) Text(errorMsg.orEmpty(), color = Chilli)
         Button(
             onClick = {

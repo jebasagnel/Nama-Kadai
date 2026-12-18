@@ -45,6 +45,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
@@ -398,7 +399,7 @@ private fun SettingsMenuList(
             SettingsRowModel(
                 section = SettingsSection.MENU,
                 title = strings.settingsMenuCatalogTitle,
-                subtitle = "$activeItemsCount ${strings.itemsTab} · $categoriesCount ${strings.categoriesTab}",
+                subtitle = "$activeItemsCount ${strings.itemsTab} • $categoriesCount ${strings.categoriesTab}",
                 icon = AppIcons.RestaurantMenu,
                 iconBg = BananaLeafSoft,
                 iconTint = BananaLeaf,
@@ -408,7 +409,7 @@ private fun SettingsMenuList(
                 section = SettingsSection.TABLES,
                 title = strings.settingsTablesOrderFlowTitle,
                 subtitle = when {
-                    tableManagementEnabled -> "$tablesCount ${strings.tablesCountLabel} · $totalSeats ${strings.seatsLabel}"
+                    tableManagementEnabled -> "$tablesCount ${strings.tablesCountLabel} • $totalSeats ${strings.seatsLabel}"
                     quickPayNowEnabled -> strings.quickModePayNowPill
                     else -> strings.quickModePayLaterPill
                 },
@@ -420,7 +421,7 @@ private fun SettingsMenuList(
             SettingsRowModel(
                 section = SettingsSection.PAYMENTS,
                 title = strings.settingsBillingBizDayTitle,
-                subtitle = "${if (upiConfigured) strings.upiConfiguredStatus else strings.upiNotConfiguredStatus} · ${strings.businessDayEndsAt}: $endTimeLabel",
+                subtitle = "${if (upiConfigured) strings.upiConfiguredStatus else strings.upiNotConfiguredStatus} • ${strings.businessDayEndsAt}: $endTimeLabel",
                 icon = AppIcons.QrCode2,
                 iconBg = BananaLeafSoft,
                 iconTint = BananaLeaf,
@@ -581,8 +582,9 @@ private fun SettingsRowCard(
                         text = row.subtitle,
                         style = MaterialTheme.typography.bodySmall,
                         color = FilterCoffeeMuted,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis,
+                        lineHeight = 16.sp
                     )
                 }
             }

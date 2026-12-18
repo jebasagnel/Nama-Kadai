@@ -311,7 +311,8 @@ class MainViewModel(
     private val onCanRequestPackageInstalls: (() -> Boolean)? = null,
     private val onLaunchUpdateInstaller: ((java.io.File) -> Result<Unit>)? = null,
     private val orderDraftRepository: OrderDraftRepository? = null,
-    private val orderRecordDao: OrderRecordDao? = null
+    private val orderRecordDao: OrderRecordDao? = null,
+    private val onEnqueuePendingOrderSync: (() -> Unit)? = null
 ) : ViewModel() {
 
     private val _sessionActive = MutableStateFlow(true)
@@ -410,6 +411,7 @@ class MainViewModel(
     private val _localSettledOrders = MutableStateFlow<Map<String, RestaurantOrder>>(emptyMap())
 
     private var activeSyncJob: Job? = null
+    private var pendingReplayJob: Job? = null
     private var activeUpdateJob: Job? = null
     private var hasAutoCheckedUpdateThisSession = false
     private var hasDismissedGraceDialogThisSession = false
@@ -529,6 +531,7 @@ class MainViewModel(
                         retry()
                     }
                     triggerSyncAndAuthRefresh(SyncTrigger.NETWORK_RECONNECT)
+                    replayPendingOrdersNonBlocking()
                 }
             }
         }
@@ -621,6 +624,7 @@ class MainViewModel(
             _retryTrigger.value += 1
         }
         triggerSyncAndAuthRefresh(SyncTrigger.APP_OPEN)
+        replayPendingOrdersNonBlocking()
         if (!hasAutoCheckedUpdateThisSession) {
             hasAutoCheckedUpdateThisSession = true
             checkForAppUpdate(silent = true)
@@ -632,6 +636,7 @@ class MainViewModel(
         refreshSettingsAuthState()
         if (_sessionActive.value) {
             triggerSyncAndAuthRefresh(SyncTrigger.FOREGROUND_RESUME)
+            replayPendingOrdersNonBlocking()
         }
     }
 
@@ -671,6 +676,8 @@ class MainViewModel(
         _sessionActive.value = false
         activeSyncJob?.cancel()
         activeSyncJob = null
+        pendingReplayJob?.cancel()
+        pendingReplayJob = null
         activeUpdateJob?.cancel()
         activeUpdateJob = null
         hasAutoCheckedUpdateThisSession = false
@@ -704,6 +711,7 @@ class MainViewModel(
     override fun onCleared() {
         _sessionActive.value = false
         activeSyncJob?.cancel()
+        pendingReplayJob?.cancel()
         activeUpdateJob?.cancel()
         syncPolicy.reset()
         settingsSessionManager.invalidate()
@@ -1110,6 +1118,33 @@ class MainViewModel(
     }
 
     suspend fun flushPendingWrites(): Result<Unit> = repository.flushPendingWrites()
+
+    fun replayPendingOrdersNonBlocking() {
+        val dao = orderRecordDao ?: return
+        if (!_sessionActive.value || currentUserId.isBlank()) return
+        if (pendingReplayJob?.isActive == true) return
+        pendingReplayJob = viewModelScope.launch {
+            runCatching {
+                val pendingCount = withContext(Dispatchers.IO) {
+                    dao.countPendingSyncOrders(currentUserId)
+                }
+                if (pendingCount <= 0) return@launch
+                if (!isOnline.value) {
+                    onEnqueuePendingOrderSync?.invoke()
+                    return@launch
+                }
+                val result = withContext(Dispatchers.IO) {
+                    repository.replayPendingOrders(dao)
+                }
+                if (
+                    result.transientFailureCount > 0 ||
+                    (result.remainingPendingCount > 0 && !result.permissionDenied && !result.unauthenticated)
+                ) {
+                    onEnqueuePendingOrderSync?.invoke()
+                }
+            }
+        }
+    }
 
     fun finishGuidedSetup(
         existing: RestaurantProfile?,
@@ -1531,7 +1566,7 @@ class MainViewModel(
 
         // 1. Commit locally immediately so Home tables, Orders, and Sales reflect payment before navigation
         _localSettledOrders.value = _localSettledOrders.value + (settledOrder.id to settledOrder)
-        persistLocalSettledOrderAsync(settledOrder)
+        val persistJob = persistLocalSettledOrderAsync(settledOrder)
 
         // 2. Return success immediately so PaymentScreen navigates back to Home cleanly
         onResult(Result.success(Unit))
@@ -1570,10 +1605,17 @@ class MainViewModel(
                         res = attemptRemoteSync()
                     }
                 }
-                if (res.isSuccess) {
+                persistJob?.join()
+                val confirmedOnServer = res.isSuccess &&
+                    isOnline.value &&
+                    repository.confirmOrderSyncedOnServer(settledOrder.id)
+                if (confirmedOnServer) {
                     markLocalOrderSyncedAsync(settledOrder.id)
                 } else {
-                    handleBackgroundPaymentSyncFailure(res.exceptionOrNull())
+                    if (res.isFailure) {
+                        handleBackgroundPaymentSyncFailure(res.exceptionOrNull())
+                    }
+                    onEnqueuePendingOrderSync?.invoke()
                 }
             } finally {
                 inFlightPaymentOrderIds.remove(order.id)
@@ -1657,7 +1699,7 @@ class MainViewModel(
         _localSettledOrders.value = _localSettledOrders.value + (settledOrder.id to settledOrder)
         clearOngoingOrderDraft()
         clearQuickCheckoutDraft()
-        persistLocalSettledOrderAsync(settledOrder)
+        val persistJob = persistLocalSettledOrderAsync(settledOrder)
 
         // 2. Return success immediately so PaymentScreen navigates back to Home cleanly
         onResult(Result.success(Unit))
@@ -1691,10 +1733,17 @@ class MainViewModel(
                         payRes = attemptQuickSync()
                     }
                 }
-                if (payRes.isSuccess) {
+                persistJob?.join()
+                val confirmedOnServer = payRes.isSuccess &&
+                    isOnline.value &&
+                    repository.confirmOrderSyncedOnServer(settledOrder.id)
+                if (confirmedOnServer) {
                     markLocalOrderSyncedAsync(settledOrder.id)
                 } else {
-                    handleBackgroundPaymentSyncFailure(payRes.exceptionOrNull())
+                    if (payRes.isFailure) {
+                        handleBackgroundPaymentSyncFailure(payRes.exceptionOrNull())
+                    }
+                    onEnqueuePendingOrderSync?.invoke()
                 }
             } finally {
                 isQuickCheckoutInFlight = false
@@ -1703,9 +1752,9 @@ class MainViewModel(
         }
     }
 
-    private fun persistLocalSettledOrderAsync(settledOrder: RestaurantOrder) {
-        val dao = orderRecordDao ?: return
-        viewModelScope.launch(Dispatchers.IO + NonCancellable) {
+    private fun persistLocalSettledOrderAsync(settledOrder: RestaurantOrder): Job? {
+        val dao = orderRecordDao ?: return null
+        return viewModelScope.launch(Dispatchers.IO + NonCancellable) {
             runCatching {
                 dao.upsert(
                     OrderRecordEntity.fromDomain(

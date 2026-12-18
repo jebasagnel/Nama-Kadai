@@ -236,7 +236,7 @@ class OrderDraftAndUpdateContinuityTest {
     @Test
     fun `applicationId and existing version metadata remain preserved`() {
         assertEquals("com.aistudio.kadaiorder.rkmpxq", BuildConfig.APPLICATION_ID)
-        assertEquals(9, BuildConfig.VERSION_CODE)
-        assertEquals("1.2.6", BuildConfig.VERSION_NAME)
+        assertEquals(10, BuildConfig.VERSION_CODE)
+        assertEquals("1.2.7", BuildConfig.VERSION_NAME)
     }
 }

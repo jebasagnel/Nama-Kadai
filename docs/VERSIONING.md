@@ -6,10 +6,10 @@ KadaiOrder uses **Semantic Versioning** (`MAJOR.MINOR.PATCH`) for `versionName` 
 
 | Field | Value | Source |
 | --- | --- | --- |
-| `versionName` | `1.2.6` | `app/build.gradle.kts` |
-| `versionCode` | `9` | `app/build.gradle.kts` |
-| In-App Display | `1.2.6` | `AccountAndSecurityPanes.kt` (reads `BuildConfig.VERSION_NAME`) |
-| Release Branch | `release/v1.2.6` | GitHub / local Git repo |
+| `versionName` | `1.2.7` | `app/build.gradle.kts` |
+| `versionCode` | `10` | `app/build.gradle.kts` |
+| In-App Display | `1.2.7` | `AccountAndSecurityPanes.kt` (reads `BuildConfig.VERSION_NAME`) |
+| Release Branch | `release/v1.2.7` | GitHub / local Git repo |
 
 ## Version Number Rules
 
@@ -35,6 +35,7 @@ KadaiOrder uses **Semantic Versioning** (`MAJOR.MINOR.PATCH`) for `versionName` 
 
 | Version | `versionCode` | Date | Git Branch | Highlights |
 | --- | --- | --- | --- | --- |
+| `1.2.7` | `10` | 2026-12-15 | `release/v1.2.7` | Text-fitting, truncation fixes, and layout spacing polish across Settings, Shop Profile, and Sales screens across English, Tanglish, and Hinglish. |
 | `1.2.6` | `9` | 2026-12-14 | `release/v1.2.6` | Mobile-native design engineering enhancements based on Emil Kowalski principles: tactile press feedback, zero layout shifts with tabular numbers, and Compose phase optimization. |
 | `1.2.5` | `8` | 2026-12-14 | `release/v1.2.5` | Comprehensive UI/UX polish pass across Home, New Order chair picker, Split/Cash/UPI payments, Sales filter scrollbars, and Settings, with strict Compose runtime performance hardening. |
 | `1.2.4` | `7` | 2026-12-14 | `release/v1.2.4` | Fixed `PERMISSION_DENIED` on Cash/UPI/Split Confirm Payment (split fields scoped strictly to Split writes + non-blocking auth-refresh cloud sync), added instant Room v3 local-first settlement (`LocalOrderMergePolicy`, `MIGRATION_2_3`), and enabled immediate return to Home. |

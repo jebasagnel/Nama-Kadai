@@ -2,6 +2,12 @@
 
 All notable changes to KadaiOrder are documented here. See [`docs/VERSIONING.md`](docs/VERSIONING.md) for the versioning scheme, release checklist, and Git branch convention (`release/vX.Y.Z`).
 
+## [1.2.7] (versionCode 10) — 2026-12-15 · Branch: `release/v1.2.7`
+- **Text-Fitting, Multi-Language & Layout Sizing Polish (`AppStrings.kt`, `SettingsScreen.kt`, `KadaiChromeComponents.kt`, `AccountAndSecurityPanes.kt`, `SalesScreen.kt`)**:
+  - **Settings Screen**: Tightened Billing & Business Day and Smart Shift Alerts subtitles across English, Tanglish, and Hinglish, added clean bullet spacing (`•`) on item/table summaries, and allowed 2-line subtitle wrapping so text never truncates before trailing chevrons.
+  - **Shop Profile & Security Hub**: Shortened the 3rd tab label (`App & Lang` / `ஆப் & மொழி` / `ऐप & भाषा`), scaled horizontal tab padding dynamically in `KadaiSegmentedTabs`, and added vertical spacing between the mobile number note and Save button.
+  - **Sales Analytics**: Added compact bar value formatting (`₹12.9k`) on the Last 7 days chart, shortened comparison labels (`vs prev`), applied tabular numerals (`tnum`) across totals and counts, and added trailing scroll padding to filter chip rows and bottom list clearance.
+
 ## [1.2.6] (versionCode 9) — 2026-12-14 · Branch: `release/v1.2.6`
 - **Mobile-Native Design Engineering & Layout Stability (`HomeScreen.kt`, `PaymentScreen.kt`, `InteractiveChairPicker.kt`, `SalesScreen.kt`)**:
   - Implemented tactile micro-interactions with immediate `0.97f` press feedback across primary CTAs, table/chair tiles, and quantity steppers.

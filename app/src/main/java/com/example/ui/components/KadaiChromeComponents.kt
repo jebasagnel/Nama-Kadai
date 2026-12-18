@@ -162,6 +162,7 @@ fun KadaiSegmentedTabs(
                     label = "segFg_$index"
                 )
 
+                val horizontalPadding = if (options.size >= 3) 6.dp else 10.dp
                 Box(
                     contentAlignment = Alignment.Center,
                     modifier = Modifier
@@ -171,11 +172,11 @@ fun KadaiSegmentedTabs(
                         .drawBehind { drawRect(bgColor) }
                         .clickable { onSelect(index) }
                         .then(if (option.testTag != null) Modifier.testTag(option.testTag) else Modifier)
-                        .padding(horizontal = 12.dp, vertical = 8.dp)
+                        .padding(horizontal = horizontalPadding, vertical = 8.dp)
                 ) {
                     Text(
                         text = option.label,
-                        style = MaterialTheme.typography.labelLarge,
+                        style = if (options.size >= 3) MaterialTheme.typography.labelMedium else MaterialTheme.typography.labelLarge,
                         fontWeight = if (selected) FontWeight.Bold else FontWeight.SemiBold,
                         color = textColor,
                         maxLines = 1,
