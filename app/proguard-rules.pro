@@ -20,3 +20,9 @@
 # Preserve Compose / Kotlin reflection safety for Credential Manager & Biometric
 -dontwarn org.bouncycastle.**
 -dontwarn javax.annotation.**
+
+# Preserve Jetpack Glance ActionCallback subclasses invoked via reflection
+-keep class * implements androidx.glance.appwidget.action.ActionCallback {
+    public <init>();
+}
+

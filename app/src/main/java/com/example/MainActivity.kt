@@ -15,11 +15,13 @@ import androidx.metrics.performance.JankStats
 import androidx.metrics.performance.PerformanceMetricsState
 import com.example.notifications.SmartShiftNotificationHelper
 import com.example.ui.navigation.KadaiOrderApp
+import com.example.widget.KadaiWidgetRoutes
 
 class MainActivity : FragmentActivity() {
 
     private var jankStats: JankStats? = null
     private var pendingDeepLinkTab by mutableStateOf<String?>(null)
+    private var pendingWidgetRoute by mutableStateOf<String?>(null)
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -29,10 +31,13 @@ class MainActivity : FragmentActivity() {
         }
         configureMaxRefreshRate()
         pendingDeepLinkTab = intent?.getStringExtra(SmartShiftNotificationHelper.EXTRA_DEEP_LINK_TAB)
+        pendingWidgetRoute = intent?.getStringExtra(KadaiWidgetRoutes.EXTRA_WIDGET_ROUTE)
         setContent {
             KadaiOrderApp(
                 deepLinkTab = pendingDeepLinkTab,
-                onConsumeDeepLinkTab = { pendingDeepLinkTab = null }
+                onConsumeDeepLinkTab = { pendingDeepLinkTab = null },
+                widgetRoute = pendingWidgetRoute,
+                onConsumeWidgetRoute = { pendingWidgetRoute = null }
             )
         }
         setupJankStats()
@@ -44,6 +49,10 @@ class MainActivity : FragmentActivity() {
         val tabExtra = intent.getStringExtra(SmartShiftNotificationHelper.EXTRA_DEEP_LINK_TAB)
         if (!tabExtra.isNullOrBlank()) {
             pendingDeepLinkTab = tabExtra
+        }
+        val widgetExtra = intent.getStringExtra(KadaiWidgetRoutes.EXTRA_WIDGET_ROUTE)
+        if (!widgetExtra.isNullOrBlank()) {
+            pendingWidgetRoute = widgetExtra
         }
     }
 

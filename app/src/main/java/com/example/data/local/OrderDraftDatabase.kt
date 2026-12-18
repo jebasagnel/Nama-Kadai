@@ -474,6 +474,12 @@ interface OrderRecordDao {
     @Query("SELECT COUNT(*) FROM orders WHERE uid = :uid AND syncPending = 1")
     suspend fun countPendingSyncOrders(uid: String): Int
 
+    @Query("SELECT * FROM orders WHERE uid = :uid ORDER BY paidAtMillis DESC, updatedAtMillis DESC")
+    suspend fun getOrdersForUser(uid: String): List<OrderRecordEntity>
+
+    @Query("DELETE FROM orders WHERE uid = :uid AND status = 'ORDERED' AND syncPending = 0")
+    suspend fun clearCachedActiveOrdersForUser(uid: String)
+
     @Query("DELETE FROM orders")
     suspend fun clearAll()
 }

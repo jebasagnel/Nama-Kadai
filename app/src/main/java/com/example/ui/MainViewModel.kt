@@ -312,7 +312,9 @@ class MainViewModel(
     private val onLaunchUpdateInstaller: ((java.io.File) -> Result<Unit>)? = null,
     private val orderDraftRepository: OrderDraftRepository? = null,
     private val orderRecordDao: OrderRecordDao? = null,
-    private val onEnqueuePendingOrderSync: (() -> Unit)? = null
+    private val onEnqueuePendingOrderSync: (() -> Unit)? = null,
+    private val onSyncWidgetSnapshot: (suspend (RestaurantSnapshot, String) -> Unit)? = null,
+    private val onRefreshWidgets: (() -> Unit)? = null
 ) : ViewModel() {
 
     private val _sessionActive = MutableStateFlow(true)
@@ -423,6 +425,7 @@ class MainViewModel(
     private var activeBillingMutationCount = 0
     private var lastObservedOnline: Boolean? = null
     private var lastScheduledMetricsSignature: String = ""
+    private var lastWidgetSyncSignature: String = ""
 
     val backgroundSyncErrors: SharedFlow<String> = repository.backgroundSyncErrors
 
@@ -625,6 +628,7 @@ class MainViewModel(
         }
         triggerSyncAndAuthRefresh(SyncTrigger.APP_OPEN)
         replayPendingOrdersNonBlocking()
+        onRefreshWidgets?.invoke()
         if (!hasAutoCheckedUpdateThisSession) {
             hasAutoCheckedUpdateThisSession = true
             checkForAppUpdate(silent = true)
@@ -704,8 +708,11 @@ class MainViewModel(
         _showGraceUpdateDialog.value = false
         _appUpdateState.value = AppUpdateUiState.Idle
         _isUpdateBannerDismissed.value = false
+        lastScheduledMetricsSignature = ""
+        lastWidgetSyncSignature = ""
         smartAlertPrefs?.setActiveUid("")
         onCancelSmartAlerts?.invoke()
+        onRefreshWidgets?.invoke()
     }
 
     override fun onCleared() {
@@ -723,6 +730,7 @@ class MainViewModel(
         tableManagementPrefs?.setEnabled(currentUserId, enabled)
         _tableManagementEnabled.value = enabled
         _quickCheckoutDraft.value = null
+        onRefreshWidgets?.invoke()
     }
 
     fun setQuickPayNowEnabled(enabled: Boolean) {
@@ -1136,6 +1144,9 @@ class MainViewModel(
                 val result = withContext(Dispatchers.IO) {
                     repository.replayPendingOrders(dao)
                 }
+                if (result.syncedCount > 0) {
+                    onRefreshWidgets?.invoke()
+                }
                 if (
                     result.transientFailureCount > 0 ||
                     (result.remainingPendingCount > 0 && !result.permissionDenied && !result.unauthenticated)
@@ -1408,6 +1419,7 @@ class MainViewModel(
                 result.fold(
                     onSuccess = {
                         clearOngoingOrderDraft()
+                        onRefreshWidgets?.invoke()
                         onSuccess()
                     },
                     onFailure = { err ->
@@ -1446,6 +1458,7 @@ class MainViewModel(
                     onSuccess = {
                         _seatConflictOrder.value = null
                         clearOngoingOrderDraft()
+                        onRefreshWidgets?.invoke()
                         onSuccess()
                     },
                     onFailure = { err ->
@@ -1764,6 +1777,7 @@ class MainViewModel(
                     )
                 )
             }
+            onRefreshWidgets?.invoke()
         }
     }
 
@@ -1771,6 +1785,7 @@ class MainViewModel(
         val dao = orderRecordDao ?: return
         viewModelScope.launch(Dispatchers.IO + NonCancellable) {
             runCatching { dao.markSynced(orderId) }
+            onRefreshWidgets?.invoke()
         }
     }
 
@@ -2312,6 +2327,25 @@ class MainViewModel(
                 onScheduleSmartAlerts?.invoke()
             } else {
                 onCancelSmartAlerts?.invoke()
+            }
+        }
+
+        val activeDigest = activeOpenBills.joinToString(",") {
+            "${it.id}:${it.totalPaise}:${it.tableName}:${it.takeawayCode}:${it.lines.size}"
+        }
+        val completedDigest = snapshot.completedOrders
+            .asSequence()
+            .filter { BusinessDayUtils.effectiveOrderBusinessDate(it, profile) == bizDate }
+            .joinToString(",") {
+                "${it.id}:${it.totalPaise}:${it.paymentMethod}:${it.cashAmount}:${it.upiAmount}"
+            }
+        val widgetSig = "${metrics.shopName}|${metrics.language.name}|$bizDate|$cutoffMins|" +
+            "${_tableManagementEnabled.value}|$activeDigest|$completedDigest"
+        if (widgetSig != lastWidgetSyncSignature) {
+            lastWidgetSyncSignature = widgetSig
+            viewModelScope.launch(Dispatchers.IO) {
+                onSyncWidgetSnapshot?.invoke(snapshot, bizDate)
+                onRefreshWidgets?.invoke()
             }
         }
     }

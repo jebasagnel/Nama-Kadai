@@ -80,6 +80,20 @@ class PendingOrderReplayAndWorkerTest {
             return store.values.count { it.uid == uid && it.syncPending }
         }
 
+        override suspend fun getOrdersForUser(uid: String): List<OrderRecordEntity> {
+            return store.values
+                .filter { it.uid == uid }
+                .sortedWith(compareByDescending<OrderRecordEntity> { it.paidAtMillis }.thenByDescending { it.updatedAtMillis })
+        }
+
+        override suspend fun clearCachedActiveOrdersForUser(uid: String) {
+            val keysToRemove = store.values
+                .filter { it.uid == uid && it.status == OrderStatus.ORDERED.name && !it.syncPending }
+                .map { it.orderId }
+            keysToRemove.forEach { store.remove(it) }
+            publish()
+        }
+
         override suspend fun clearAll() {
             store.clear()
             publish()

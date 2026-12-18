@@ -13,6 +13,7 @@ import androidx.work.WorkRequest
 import androidx.work.WorkerParameters
 import com.example.data.local.KadaiLocalDatabase
 import com.example.data.repository.RestaurantRepository
+import com.example.widget.KadaiWidgetUpdater
 import java.util.concurrent.TimeUnit
 import kotlinx.coroutines.CancellationException
 
@@ -72,13 +73,13 @@ class PendingOrderSyncWorker internal constructor(
     )
 
     override suspend fun doWork(): Result {
-        return when (
-            PendingOrderSyncExecution.runBoundedReplay(
-                batchSize = DEFAULT_BATCH_SIZE,
-                maxBatches = MAX_BATCHES_PER_RUN,
-                replayExecutor = replayExecutor
-            )
-        ) {
+        val outcome = PendingOrderSyncExecution.runBoundedReplay(
+            batchSize = DEFAULT_BATCH_SIZE,
+            maxBatches = MAX_BATCHES_PER_RUN,
+            replayExecutor = replayExecutor
+        )
+        KadaiWidgetUpdater.refreshAllBlocking(applicationContext)
+        return when (outcome) {
             WorkerSyncOutcome.SUCCESS -> Result.success()
             WorkerSyncOutcome.RETRY -> Result.retry()
         }

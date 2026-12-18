@@ -1,3 +1,10 @@
 <resources>
     <string name="app_name">KadaiOrder</string>
+    <string name="widget_quick_bill_label">Quick Bill</string>
+    <string name="widget_quick_bill_desc">Jump straight into a new order or open your tables floor.</string>
+    <string name="widget_sales_pulse_label">Today\'s Pulse</string>
+    <string name="widget_sales_pulse_desc">At-a-glance today\'s sales, Cash vs. UPI split, and completed orders.</string>
+    <string name="widget_active_floor_label">Active Floor</string>
+    <string name="widget_active_floor_desc">Live open bills &amp; tables waiting payment, plus offline sync status.</string>
 </resources>
+

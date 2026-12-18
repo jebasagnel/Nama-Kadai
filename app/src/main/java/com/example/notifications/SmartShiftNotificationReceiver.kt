@@ -9,6 +9,7 @@ import com.example.data.preferences.SharedPrefsSmartAlertPrefs
 import com.example.i18n.AppStrings
 import com.example.util.AppUpdateEscalationPolicy
 import com.example.util.UpdateUrgencyStage
+import com.example.widget.KadaiWidgetUpdater
 
 class SmartShiftNotificationReceiver : BroadcastReceiver() {
 
@@ -25,12 +26,14 @@ class SmartShiftNotificationReceiver : BroadcastReceiver() {
                 if (activeUid.isNotBlank()) {
                     SmartShiftAlarmScheduler.rescheduleAll(appContext, activeUid)
                 }
+                KadaiWidgetUpdater.refreshAll(appContext)
             }
 
             SmartShiftAlarmScheduler.ACTION_SMART_BUSINESS_ALERT -> {
                 val uid = intent.getStringExtra(SmartShiftAlarmScheduler.EXTRA_UID).orEmpty()
                 if (uid.isBlank() || uid != activeUid) {
                     SmartShiftAlarmScheduler.cancelAll(appContext)
+                    KadaiWidgetUpdater.refreshAll(appContext)
                     return
                 }
                 val kindName = intent.getStringExtra(SmartShiftAlarmScheduler.EXTRA_KIND).orEmpty()
@@ -58,12 +61,14 @@ class SmartShiftNotificationReceiver : BroadcastReceiver() {
                     prefs.setLastFiredSlotKey(uid, slotKey)
                 }
                 SmartShiftAlarmScheduler.rescheduleAll(appContext, uid, nowMillis)
+                KadaiWidgetUpdater.refreshAll(appContext)
             }
 
             SmartShiftAlarmScheduler.ACTION_UNSETTLED_GUARD -> {
                 val uid = intent.getStringExtra(SmartShiftAlarmScheduler.EXTRA_UID).orEmpty()
                 if (uid.isBlank() || uid != activeUid) {
                     SmartShiftAlarmScheduler.cancelAll(appContext)
+                    KadaiWidgetUpdater.refreshAll(appContext)
                     return
                 }
                 val nowMillis = System.currentTimeMillis()
@@ -80,6 +85,7 @@ class SmartShiftNotificationReceiver : BroadcastReceiver() {
                 }
                 prefs.setLastGuardFiredAtMs(uid, nowMillis)
                 SmartShiftAlarmScheduler.rescheduleAll(appContext, uid, nowMillis)
+                KadaiWidgetUpdater.refreshAll(appContext)
             }
         }
     }

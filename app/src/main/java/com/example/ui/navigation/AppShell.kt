@@ -175,6 +175,9 @@ import com.example.util.AppUpdateInstaller
 import com.example.util.AppUpdateRepository
 import com.example.util.ConnectivityObserver
 import com.example.util.TrackScreenJankState
+import com.example.widget.KadaiWidgetCacheSync
+import com.example.widget.KadaiWidgetRoutes
+import com.example.widget.KadaiWidgetUpdater
 import com.google.firebase.Firebase
 import com.google.firebase.auth.FirebaseAuth
 import com.google.firebase.auth.auth
@@ -245,7 +248,9 @@ private fun NavController.popToShellSafely(): Boolean {
 fun KadaiOrderApp(
     sessionGateViewModel: SessionGateViewModel = viewModel(),
     deepLinkTab: String? = null,
-    onConsumeDeepLinkTab: () -> Unit = {}
+    onConsumeDeepLinkTab: () -> Unit = {},
+    widgetRoute: String? = null,
+    onConsumeWidgetRoute: () -> Unit = {}
 ) {
     val context = LocalContext.current
     val rootView = LocalView.current
@@ -480,6 +485,17 @@ fun KadaiOrderApp(
                                     orderRecordDao = KadaiLocalDatabase.getInstance(appCtx).orderRecordDao(),
                                     onEnqueuePendingOrderSync = {
                                         PendingOrderSyncScheduler.enqueue(appCtx)
+                                    },
+                                    onSyncWidgetSnapshot = { snap, bizDate ->
+                                        KadaiWidgetCacheSync.syncSnapshotToRoom(
+                                            context = appCtx,
+                                            uid = user.uid,
+                                            snapshot = snap,
+                                            todayBizDate = bizDate
+                                        )
+                                    },
+                                    onRefreshWidgets = {
+                                        KadaiWidgetUpdater.refreshAll(appCtx)
                                     }
                                 ) as T
                             }
@@ -497,7 +513,9 @@ fun KadaiOrderApp(
                     }
 
                     LaunchedEffect(user.uid, viewModel) {
-                        SmartShiftNotificationHelper.ensureChannels(context.applicationContext)
+                        val appCtx = context.applicationContext
+                        SmartShiftNotificationHelper.ensureChannels(appCtx)
+                        KadaiWidgetUpdater.schedulePeriodicRefresh(appCtx)
                         viewModel.onSessionStarted()
                     }
 
@@ -615,6 +633,8 @@ fun KadaiOrderApp(
                                         viewModel = viewModel,
                                         deepLinkTab = deepLinkTab,
                                         onConsumeDeepLinkTab = onConsumeDeepLinkTab,
+                                        widgetRoute = widgetRoute,
+                                        onConsumeWidgetRoute = onConsumeWidgetRoute,
                                         onLogOut = performLogout
                                     )
                                 }
@@ -967,6 +987,8 @@ private fun AuthenticatedNavRoot(
     viewModel: MainViewModel,
     deepLinkTab: String? = null,
     onConsumeDeepLinkTab: () -> Unit = {},
+    widgetRoute: String? = null,
+    onConsumeWidgetRoute: () -> Unit = {},
     onLogOut: () -> Unit
 ) {
     val navController = rememberNavController()
@@ -1028,10 +1050,56 @@ private fun AuthenticatedNavRoot(
         }
     }
 
-    LaunchedEffect(isDraftLoaded, ongoingDraft, deepLinkTab, currentNavRoute, tableManagementEnabled, quickPayNowEnabled) {
+    LaunchedEffect(widgetRoute) {
+        if (!widgetRoute.isNullOrBlank()) {
+            selectedOrderId = null
+            ordersCompletedTab = false
+            hasAutoRestoredDraftThisSession = true
+            when (widgetRoute) {
+                KadaiWidgetRoutes.ROUTE_SALES -> {
+                    currentTab = TopTab.SALES
+                    navController.popToShellSafely()
+                }
+                KadaiWidgetRoutes.ROUTE_ORDERS -> {
+                    currentTab = TopTab.ORDERS
+                    navController.popToShellSafely()
+                }
+                KadaiWidgetRoutes.ROUTE_TABLES -> {
+                    currentTab = TopTab.HOME
+                    navController.popToShellSafely()
+                }
+                KadaiWidgetRoutes.ROUTE_NEW_ORDER -> {
+                    currentTab = TopTab.HOME
+                    navController.popToShellSafely()
+                    var attempts = 0
+                    while (attempts < 20 &&
+                        navController.currentBackStackEntry?.lifecycle?.currentState != Lifecycle.State.RESUMED
+                    ) {
+                        delay(30L)
+                        attempts++
+                    }
+                    if (navController.currentBackStackEntry?.destination?.route == ROUTE_SHELL) {
+                        navController.navigateSafely(ROUTE_NEW_ORDER)
+                    }
+                }
+            }
+            onConsumeWidgetRoute()
+        }
+    }
+
+    LaunchedEffect(
+        isDraftLoaded,
+        ongoingDraft,
+        deepLinkTab,
+        widgetRoute,
+        currentNavRoute,
+        tableManagementEnabled,
+        quickPayNowEnabled
+    ) {
         if (hasAutoRestoredDraftThisSession || !isDraftLoaded) return@LaunchedEffect
         val draft = ongoingDraft
         val shouldRestore = deepLinkTab.isNullOrBlank() &&
+            widgetRoute.isNullOrBlank() &&
             currentNavRoute == ROUTE_SHELL &&
             draft != null &&
             draft.hasMeaningfulContent(tableManagementEnabled, quickPayNowEnabled) &&
