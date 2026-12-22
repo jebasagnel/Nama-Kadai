@@ -3,6 +3,7 @@ package com.example.ui.home
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -11,6 +12,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -18,19 +20,31 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableLongStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -46,26 +60,59 @@ import androidx.compose.ui.unit.dp
 import com.example.R
 import com.example.data.local.OngoingOrderDraft
 import com.example.data.model.ChairOccupancyStatus
+import com.example.data.model.ChairState
 import com.example.data.model.DiningTable
 import com.example.data.model.OrderType
+import com.example.data.model.RestaurantOrder
 import com.example.i18n.UiStrings
 import com.example.ui.RestaurantSnapshot
+import com.example.ui.components.LocalFloatingBottomBarInset
 import com.example.ui.components.OrderSummaryCard
 import com.example.ui.components.SectionHeaderWithAction
 import com.example.ui.theme.AppIcons
-import com.example.ui.theme.BananaLeaf
-import com.example.ui.theme.BananaLeafSoft
-import com.example.ui.theme.Chilli
-import com.example.ui.theme.ChilliSoft
-import com.example.ui.theme.FilterCoffee
-import com.example.ui.theme.FilterCoffeeMuted
-import com.example.ui.theme.Steel
-import com.example.ui.theme.SurfaceWhite
-import com.example.ui.theme.Turmeric
-import com.example.ui.theme.TurmericSoft
+import com.example.ui.theme.KadaiTheme
 import com.example.util.BusinessDayUtils
 import com.example.util.TrackScreenJankState
 import com.example.util.TrackScrollJankState
+import kotlinx.coroutines.delay
+
+internal data class FloorTileSummary(
+    val activeBillsCount: Int,
+    val combinedTotalPaise: Long,
+    val elapsedMinutes: Long?
+)
+
+internal fun computeFloorTileSummary(
+    tableId: String,
+    activeOrders: List<RestaurantOrder>,
+    nowMillis: Long = System.currentTimeMillis()
+): FloorTileSummary {
+    val matching = activeOrders.filter { order ->
+        order.typeEnum == OrderType.DINE_IN &&
+            (order.tableId == tableId || order.effectiveAllocations().any { it.tableId == tableId })
+    }
+    if (matching.isEmpty()) {
+        return FloorTileSummary(activeBillsCount = 0, combinedTotalPaise = 0L, elapsedMinutes = null)
+    }
+    val totalPaise = matching.sumOf { it.totalPaise.coerceAtLeast(0L) }
+    val oldestCreatedMillis = matching.mapNotNull { it.createdAt?.toDate()?.time }.minOrNull()
+    val elapsedMins = oldestCreatedMillis?.let { created ->
+        ((nowMillis - created) / 60_000L).coerceAtLeast(0L)
+    }
+    return FloorTileSummary(
+        activeBillsCount = matching.size,
+        combinedTotalPaise = totalPaise,
+        elapsedMinutes = elapsedMins
+    )
+}
+
+internal fun shouldPromptSwitchTableDraft(
+    activeDraft: OngoingOrderDraft?,
+    targetTableId: String
+): Boolean {
+    if (activeDraft == null || !activeDraft.hasCartItems) return false
+    return activeDraft.orderType != OrderType.DINE_IN || activeDraft.selectedTableId != targetTableId
+}
 
 @Composable
 fun HomeScreen(
@@ -80,7 +127,8 @@ fun HomeScreen(
     todayBizDate: String = BusinessDayUtils.currentBusinessDate(snapshot.profile),
     ongoingDraft: OngoingOrderDraft? = null,
     onResumeDraft: () -> Unit = {},
-    onDiscardDraft: () -> Unit = {}
+    onDiscardDraft: () -> Unit = {},
+    onOpenTableNewOrder: (DiningTable) -> Unit = { onOpenNewOrder() }
 ) {
     val completedTodayCount = remember(snapshot.orders, snapshot.profile, todayBizDate) {
         snapshot.completedOrders.count {
@@ -113,6 +161,21 @@ fun HomeScreen(
     val chairStatesByTable = remember(snapshot.tables, activeOrders) {
         snapshot.tables.associate { it.id to snapshot.deriveChairStatesForTable(it) }
     }
+    var floorClockMillis by remember { mutableLongStateOf(System.currentTimeMillis()) }
+    val hasDineInActiveOrders = remember(activeOrders) {
+        activeOrders.any { it.typeEnum == OrderType.DINE_IN }
+    }
+    LaunchedEffect(hasDineInActiveOrders) {
+        if (!hasDineInActiveOrders) return@LaunchedEffect
+        while (true) {
+            floorClockMillis = System.currentTimeMillis()
+            delay(60_000L)
+        }
+    }
+    var pendingSwitchTable by remember { mutableStateOf<DiningTable?>(null) }
+    val activeDraft = ongoingDraft?.takeIf {
+        it.hasMeaningfulContent(tableManagementEnabled, quickPayNowEnabled)
+    }
 
     val listState = rememberLazyListState()
     TrackScreenJankState("Home", activeOrders.size)
@@ -128,21 +191,24 @@ fun HomeScreen(
                 snapshot.tables.chunked(floorCols)
             }
 
+            val floatingBottomInset = LocalFloatingBottomBarInset.current
             LazyColumn(
                 state = listState,
                 modifier = Modifier.fillMaxSize(),
-                contentPadding = PaddingValues(16.dp),
+                contentPadding = PaddingValues(
+                    start = 16.dp,
+                    top = 16.dp,
+                    end = 16.dp,
+                    bottom = 16.dp + floatingBottomInset
+                ),
                 verticalArrangement = Arrangement.spacedBy(14.dp)
             ) {
-                val activeDraft = ongoingDraft?.takeIf {
-                    it.hasMeaningfulContent(tableManagementEnabled, quickPayNowEnabled)
-                }
                 if (activeDraft != null) {
                     item(key = "home_unfinished_draft_card", contentType = "unfinished_draft") {
                         Surface(
                             shape = MaterialTheme.shapes.large,
-                            color = TurmericSoft,
-                            border = BorderStroke(1.dp, BananaLeaf.copy(alpha = 0.45f)),
+                            color = KadaiTheme.colors.turmericSoft,
+                            border = BorderStroke(1.dp, KadaiTheme.colors.bananaLeaf.copy(alpha = 0.45f)),
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .clickable(onClick = onResumeDraft)
@@ -161,12 +227,12 @@ fun HomeScreen(
                                         modifier = Modifier
                                             .size(34.dp)
                                             .clip(RoundedCornerShape(10.dp))
-                                            .background(BananaLeafSoft)
+                                            .background(KadaiTheme.colors.bananaLeafSoft)
                                     ) {
                                         Icon(
                                             imageVector = AppIcons.ReceiptLong,
                                             contentDescription = null,
-                                            tint = BananaLeaf,
+                                            tint = KadaiTheme.colors.bananaLeaf,
                                             modifier = Modifier.size(18.dp)
                                         )
                                     }
@@ -175,7 +241,7 @@ fun HomeScreen(
                                             text = strings.unfinishedOrderTitle,
                                             style = MaterialTheme.typography.titleSmall,
                                             fontWeight = FontWeight.Bold,
-                                            color = FilterCoffee
+                                            color = KadaiTheme.colors.filterCoffee
                                         )
                                         val contextLabel = when {
                                             activeDraft.selectedTableName.isNotBlank() -> activeDraft.selectedTableName
@@ -190,7 +256,7 @@ fun HomeScreen(
                                         Text(
                                             text = countSummary,
                                             style = MaterialTheme.typography.bodySmall,
-                                            color = FilterCoffeeMuted,
+                                            color = KadaiTheme.colors.filterCoffeeMuted,
                                             maxLines = 1,
                                             overflow = TextOverflow.Ellipsis
                                         )
@@ -209,14 +275,17 @@ fun HomeScreen(
                                     ) {
                                         Text(
                                             text = strings.discardDraftButton,
-                                            color = Chilli,
+                                            color = KadaiTheme.colors.chilli,
                                             maxLines = 1,
                                             overflow = TextOverflow.Ellipsis
                                         )
                                     }
                                     Button(
                                         onClick = onResumeDraft,
-                                        colors = ButtonDefaults.buttonColors(containerColor = BananaLeaf),
+                                        colors = ButtonDefaults.buttonColors(
+                                            containerColor = KadaiTheme.colors.bananaLeaf,
+                                            contentColor = KadaiTheme.colors.onBananaLeaf
+                                        ),
                                         modifier = Modifier
                                             .weight(1f)
                                             .heightIn(min = 48.dp)
@@ -245,8 +314,8 @@ fun HomeScreen(
                             label = strings.kpiActiveOrders,
                             value = activeOrders.size.toString(),
                             icon = AppIcons.Restaurant,
-                            iconBg = TurmericSoft,
-                            iconTint = FilterCoffee,
+                            iconBg = KadaiTheme.colors.turmericSoft,
+                            iconTint = KadaiTheme.colors.filterCoffee,
                             onClick = { onOpenOrdersTab(false) },
                             modifier = Modifier
                                 .weight(1f)
@@ -258,8 +327,8 @@ fun HomeScreen(
                                 label = strings.kpiSeatsFree,
                                 value = strings.ofTotalSeats.format(freeSeats, totalSeats),
                                 icon = AppIcons.EventSeat,
-                                iconBg = BananaLeafSoft,
-                                iconTint = BananaLeaf,
+                                iconBg = KadaiTheme.colors.bananaLeafSoft,
+                                iconTint = KadaiTheme.colors.bananaLeaf,
                                 onClick = { onOpenOrdersTab(false) },
                                 modifier = Modifier
                                     .weight(1f)
@@ -271,8 +340,8 @@ fun HomeScreen(
                                 label = strings.kpiOrdersCompleted,
                                 value = completedTodayCount.toString(),
                                 icon = AppIcons.ReceiptLong,
-                                iconBg = BananaLeafSoft,
-                                iconTint = BananaLeaf,
+                                iconBg = KadaiTheme.colors.bananaLeafSoft,
+                                iconTint = KadaiTheme.colors.bananaLeaf,
                                 onClick = { onOpenOrdersTab(true) },
                                 modifier = Modifier
                                     .weight(1f)
@@ -287,8 +356,8 @@ fun HomeScreen(
                     item(key = "home_stale_orders_banner", contentType = "stale_banner") {
                         Surface(
                             shape = MaterialTheme.shapes.large,
-                            color = ChilliSoft,
-                            border = BorderStroke(1.dp, Chilli.copy(alpha = 0.4f)),
+                            color = KadaiTheme.colors.chilliSoft,
+                            border = BorderStroke(1.dp, KadaiTheme.colors.chilli.copy(alpha = 0.4f)),
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .clickable { onOpenOrderDetail(staleOrders.first().id) }
@@ -302,14 +371,14 @@ fun HomeScreen(
                                 Icon(
                                     imageVector = AppIcons.ErrorOutline,
                                     contentDescription = null,
-                                    tint = Chilli,
+                                    tint = KadaiTheme.colors.chilli,
                                     modifier = Modifier.size(20.dp)
                                 )
                                 Text(
                                     text = strings.staleOrdersBannerTitle.format(staleOrders.size),
                                     style = MaterialTheme.typography.labelLarge,
                                     fontWeight = FontWeight.SemiBold,
-                                    color = Chilli,
+                                    color = KadaiTheme.colors.chilli,
                                     modifier = Modifier.weight(1f)
                                 )
                             }
@@ -348,17 +417,28 @@ fun HomeScreen(
                                     .firstOrNull { it.status == ChairOccupancyStatus.OCCUPIED_LINKED && it.ownerOrder != null }
                                     ?.ownerOrder
                                 val targetOrderId = primaryOrder?.id ?: fallbackLinkedOrder?.id
+                                val floorSummary = remember(table.id, activeOrders, floorClockMillis) {
+                                    computeFloorTileSummary(
+                                        tableId = table.id,
+                                        activeOrders = activeOrders,
+                                        nowMillis = floorClockMillis
+                                    )
+                                }
 
                                 LiveFloorTableTile(
                                     table = table,
                                     freeSeats = free,
+                                    chairStates = chairStates,
+                                    floorSummary = floorSummary,
                                     linkedBadges = linkedOwnerBadges,
                                     strings = strings,
                                     onClick = {
                                         if (targetOrderId != null) {
                                             onOpenOrderDetail(targetOrderId)
+                                        } else if (shouldPromptSwitchTableDraft(activeDraft, table.id)) {
+                                            pendingSwitchTable = table
                                         } else {
-                                            onOpenNewOrder()
+                                            onOpenTableNewOrder(table)
                                         }
                                     },
                                     modifier = Modifier
@@ -392,8 +472,8 @@ fun HomeScreen(
                     item(key = "home_empty_active", contentType = "empty_active") {
                         Surface(
                             shape = MaterialTheme.shapes.large,
-                            color = SurfaceWhite,
-                            border = BorderStroke(1.dp, Steel),
+                            color = KadaiTheme.colors.surfaceWhite,
+                            border = BorderStroke(1.dp, KadaiTheme.colors.steel),
                             modifier = Modifier.fillMaxWidth()
                         ) {
                             Column(
@@ -413,9 +493,33 @@ fun HomeScreen(
                                 Text(
                                     text = strings.emptyActiveOrders,
                                     style = MaterialTheme.typography.bodyLarge,
-                                    color = FilterCoffeeMuted,
+                                    color = KadaiTheme.colors.filterCoffeeMuted,
                                     textAlign = TextAlign.Center
                                 )
+                                FilledTonalButton(
+                                    onClick = onOpenNewOrder,
+                                    shape = CircleShape,
+                                    colors = ButtonDefaults.filledTonalButtonColors(
+                                        containerColor = KadaiTheme.colors.bananaLeafSoft,
+                                        contentColor = KadaiTheme.colors.bananaLeaf
+                                    ),
+                                    contentPadding = PaddingValues(horizontal = 20.dp, vertical = 10.dp),
+                                    modifier = Modifier
+                                        .heightIn(min = 48.dp)
+                                        .testTag("home_empty_new_order_button")
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Rounded.Add,
+                                        contentDescription = null,
+                                        modifier = Modifier.size(18.dp)
+                                    )
+                                    Spacer(Modifier.width(8.dp))
+                                    Text(
+                                        text = strings.newOrder,
+                                        style = MaterialTheme.typography.labelLarge,
+                                        fontWeight = FontWeight.Bold
+                                    )
+                                }
                             }
                         }
                     }
@@ -454,12 +558,63 @@ fun HomeScreen(
             }
         }
     }
+
+    pendingSwitchTable?.let { targetTable ->
+        val draftContextLabel = activeDraft?.let { draft ->
+            when {
+                draft.selectedTableName.isNotBlank() -> draft.selectedTableName
+                draft.orderType == OrderType.DINE_IN -> strings.dineInLabel
+                draft.orderType == OrderType.TAKEAWAY -> strings.takeawayLabel
+                else -> strings.newOrder
+            }
+        }.orEmpty()
+        AlertDialog(
+            onDismissRequest = { pendingSwitchTable = null },
+            title = {
+                Text(
+                    text = strings.switchTableDraftTitle.format(targetTable.name),
+                    fontWeight = FontWeight.Bold
+                )
+            },
+            text = {
+                Text(
+                    text = strings.switchTableDraftMessage.format(draftContextLabel, targetTable.name)
+                )
+            },
+            dismissButton = {
+                TextButton(
+                    onClick = { pendingSwitchTable = null },
+                    modifier = Modifier.testTag("home_switch_table_stay")
+                ) {
+                    Text(strings.stay, color = KadaiTheme.colors.filterCoffee)
+                }
+            },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        pendingSwitchTable = null
+                        onDiscardDraft()
+                        onOpenTableNewOrder(targetTable)
+                    },
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = KadaiTheme.colors.bananaLeaf,
+                        contentColor = KadaiTheme.colors.onBananaLeaf
+                    ),
+                    modifier = Modifier.testTag("home_switch_table_confirm")
+                ) {
+                    Text(strings.switchTableDraftConfirm.format(targetTable.name))
+                }
+            }
+        )
+    }
 }
 
 @Composable
 private fun LiveFloorTableTile(
     table: DiningTable,
     freeSeats: Int,
+    chairStates: List<ChairState>,
+    floorSummary: FloorTileSummary,
     linkedBadges: List<String>,
     strings: UiStrings,
     onClick: () -> Unit,
@@ -469,14 +624,31 @@ private fun LiveFloorTableTile(
     val isAllFree = freeSeats >= total
     val isFull = freeSeats <= 0
     val cardBg = when {
-        isFull -> TurmericSoft
-        !isAllFree -> BananaLeafSoft
-        else -> SurfaceWhite
+        isFull -> KadaiTheme.colors.turmericSoft
+        !isAllFree -> KadaiTheme.colors.bananaLeafSoft
+        else -> KadaiTheme.colors.surfaceWhite
     }
     val borderColor = when {
-        isFull -> Turmeric
-        !isAllFree -> BananaLeaf.copy(alpha = 0.55f)
-        else -> Steel
+        isFull -> KadaiTheme.colors.turmeric
+        !isAllFree -> KadaiTheme.colors.bananaLeaf.copy(alpha = 0.55f)
+        else -> KadaiTheme.colors.steel
+    }
+
+    val summaryText = when {
+        floorSummary.activeBillsCount > 1 ->
+            strings.floorMultiBillsAndAmountShort.format(
+                floorSummary.activeBillsCount,
+                BusinessDayUtils.formatRupees(floorSummary.combinedTotalPaise)
+            )
+        floorSummary.activeBillsCount == 1 && floorSummary.elapsedMinutes != null ->
+            strings.floorBillAndMinsShort.format(
+                BusinessDayUtils.formatRupees(floorSummary.combinedTotalPaise),
+                floorSummary.elapsedMinutes
+            )
+        floorSummary.activeBillsCount == 1 ->
+            BusinessDayUtils.formatRupees(floorSummary.combinedTotalPaise)
+        else ->
+            strings.ofTotalSeats.format(freeSeats, total)
     }
 
     Surface(
@@ -500,37 +672,77 @@ private fun LiveFloorTableTile(
                     text = table.name,
                     style = MaterialTheme.typography.titleMedium,
                     fontWeight = FontWeight.Bold,
-                    color = FilterCoffee,
+                    color = KadaiTheme.colors.filterCoffee,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                     modifier = Modifier.weight(1f)
                 )
                 if (linkedBadges.isNotEmpty()) {
                     Surface(
-                        color = TurmericSoft,
+                        color = KadaiTheme.colors.turmericSoft,
                         shape = RoundedCornerShape(6.dp),
-                        border = BorderStroke(1.dp, Turmeric)
+                        border = BorderStroke(1.dp, KadaiTheme.colors.turmeric)
                     ) {
                         Text(
                             text = linkedBadges.joinToString(" "),
                             style = MaterialTheme.typography.labelSmall,
                             fontWeight = FontWeight.Bold,
-                            color = FilterCoffee,
+                            color = KadaiTheme.colors.filterCoffee,
                             modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
                         )
                     }
                 }
             }
+
+            if (chairStates.isNotEmpty()) {
+                val maxDots = 8
+                val hasOverflow = chairStates.size > maxDots
+                val visibleDots = if (hasOverflow) chairStates.take(maxDots - 1) else chairStates
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(4.dp),
+                    modifier = Modifier.testTag("home_floor_dots_${table.id}")
+                ) {
+                    visibleDots.forEach { state ->
+                        val dotModifier = when (state.status) {
+                            ChairOccupancyStatus.OCCUPIED_PRIMARY -> Modifier
+                                .size(8.dp)
+                                .clip(CircleShape)
+                                .background(KadaiTheme.colors.bananaLeaf)
+                            ChairOccupancyStatus.OCCUPIED_LINKED -> Modifier
+                                .size(8.dp)
+                                .clip(CircleShape)
+                                .background(KadaiTheme.colors.turmeric)
+                            ChairOccupancyStatus.FREE -> Modifier
+                                .size(8.dp)
+                                .clip(CircleShape)
+                                .border(1.2.dp, KadaiTheme.colors.steel, CircleShape)
+                        }
+                        Box(modifier = dotModifier)
+                    }
+                    if (hasOverflow) {
+                        Text(
+                            text = "+${chairStates.size - (maxDots - 1)}",
+                            style = MaterialTheme.typography.labelSmall.copy(fontFeatureSettings = "tnum"),
+                            color = KadaiTheme.colors.filterCoffeeMuted,
+                            maxLines = 1
+                        )
+                    }
+                }
+            }
+
             Text(
                 text = if (isFull) strings.fullLabel else strings.freeLabel.format(freeSeats),
                 style = MaterialTheme.typography.bodySmall.copy(fontFeatureSettings = "tnum"),
                 fontWeight = FontWeight.SemiBold,
-                color = if (isFull) FilterCoffee else BananaLeaf
+                color = if (isFull) KadaiTheme.colors.filterCoffee else KadaiTheme.colors.bananaLeaf
             )
             Text(
-                text = strings.ofTotalSeats.format(freeSeats, total),
+                text = summaryText,
                 style = MaterialTheme.typography.labelSmall.copy(fontFeatureSettings = "tnum"),
-                color = FilterCoffeeMuted
+                color = if (floorSummary.activeBillsCount > 0) KadaiTheme.colors.filterCoffee else KadaiTheme.colors.filterCoffeeMuted,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
             )
         }
     }
@@ -549,8 +761,8 @@ private fun KpiCard(
 ) {
     Surface(
         shape = MaterialTheme.shapes.large,
-        color = SurfaceWhite,
-        border = BorderStroke(1.dp, Steel),
+        color = KadaiTheme.colors.surfaceWhite,
+        border = BorderStroke(1.dp, KadaiTheme.colors.steel),
         modifier = modifier
             .clickable(onClick = onClick)
             .testTag(testTag)
@@ -580,7 +792,7 @@ private fun KpiCard(
                 Text(
                     text = label,
                     style = MaterialTheme.typography.bodyMedium,
-                    color = FilterCoffeeMuted,
+                    color = KadaiTheme.colors.filterCoffeeMuted,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
                 )
@@ -589,7 +801,7 @@ private fun KpiCard(
                 text = value,
                 style = MaterialTheme.typography.headlineMedium.copy(fontFeatureSettings = "tnum"),
                 fontWeight = FontWeight.Bold,
-                color = BananaLeaf,
+                color = KadaiTheme.colors.bananaLeaf,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis
             )

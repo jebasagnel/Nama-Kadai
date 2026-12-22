@@ -61,15 +61,7 @@ import com.example.BuildConfig
 import com.example.i18n.UiStrings
 import com.example.ui.MainViewModel
 import com.example.ui.theme.AppIcons
-import com.example.ui.theme.BananaLeaf
-import com.example.ui.theme.BananaLeafSoft
-import com.example.ui.theme.Chilli
-import com.example.ui.theme.ChilliSoft
-import com.example.ui.theme.FilterCoffee
-import com.example.ui.theme.FilterCoffeeMuted
-import com.example.ui.theme.KolamWhite
-import com.example.ui.theme.Steel
-import com.example.ui.theme.SurfaceWhite
+import com.example.ui.theme.KadaiTheme
 import com.example.util.AppUpdateUiState
 import com.example.util.ReleaseManifest
 
@@ -122,9 +114,9 @@ fun AppUpdateBannerHost(
     AnimatedVisibility(visible = shouldShowBanner, modifier = modifier) {
         bannerRelease?.let { release ->
             Surface(
-                color = SurfaceWhite,
+                color = KadaiTheme.colors.surfaceWhite,
                 shape = MaterialTheme.shapes.medium,
-                border = BorderStroke(1.dp, BananaLeaf.copy(alpha = 0.35f)),
+                border = BorderStroke(1.dp, KadaiTheme.colors.bananaLeaf.copy(alpha = 0.35f)),
                 modifier = Modifier
                     .fillMaxWidth()
                     .padding(horizontal = 16.dp, vertical = 6.dp)
@@ -143,12 +135,12 @@ fun AppUpdateBannerHost(
                         modifier = Modifier
                             .size(36.dp)
                             .clip(RoundedCornerShape(10.dp))
-                            .background(BananaLeafSoft)
+                            .background(KadaiTheme.colors.bananaLeafSoft)
                     ) {
                         Icon(
                             imageVector = AppIcons.ArrowDownward,
                             contentDescription = null,
-                            tint = BananaLeaf,
+                            tint = KadaiTheme.colors.bananaLeaf,
                             modifier = Modifier.size(18.dp)
                         )
                     }
@@ -161,7 +153,7 @@ fun AppUpdateBannerHost(
                             text = strings.appUpdateAvailableTitle.format(release.latestVersionName),
                             style = MaterialTheme.typography.titleSmall,
                             fontWeight = FontWeight.Bold,
-                            color = FilterCoffee,
+                            color = KadaiTheme.colors.filterCoffee,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis
                         )
@@ -187,7 +179,7 @@ fun AppUpdateBannerHost(
                         Text(
                             text = subText,
                             style = MaterialTheme.typography.bodySmall,
-                            color = if (updateState is AppUpdateUiState.Error) Chilli else FilterCoffeeMuted,
+                            color = if (updateState is AppUpdateUiState.Error) KadaiTheme.colors.chilli else KadaiTheme.colors.filterCoffeeMuted,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis
                         )
@@ -217,7 +209,7 @@ fun AppUpdateBannerHost(
                             }
                         },
                         enabled = updateState !is AppUpdateUiState.Downloading,
-                        colors = ButtonDefaults.buttonColors(containerColor = BananaLeaf),
+                        colors = ButtonDefaults.buttonColors(containerColor = KadaiTheme.colors.bananaLeaf),
                         contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
                         modifier = Modifier
                             .heightIn(min = 48.dp)
@@ -240,7 +232,7 @@ fun AppUpdateBannerHost(
                             Icon(
                                 imageVector = Icons.Rounded.Close,
                                 contentDescription = strings.dismissLabel,
-                                tint = FilterCoffeeMuted,
+                                tint = KadaiTheme.colors.filterCoffeeMuted,
                                 modifier = Modifier.size(18.dp)
                             )
                         }
@@ -284,7 +276,7 @@ fun AppUpdateDialog(
 
     AlertDialog(
         onDismissRequest = { if (!isDownloading) onDismiss() },
-        containerColor = SurfaceWhite,
+        containerColor = KadaiTheme.colors.surfaceWhite,
         title = {
             Row(
                 verticalAlignment = Alignment.CenterVertically,
@@ -295,12 +287,12 @@ fun AppUpdateDialog(
                     modifier = Modifier
                         .size(36.dp)
                         .clip(RoundedCornerShape(10.dp))
-                        .background(BananaLeafSoft)
+                        .background(KadaiTheme.colors.bananaLeafSoft)
                 ) {
                     Icon(
                         imageVector = AppIcons.ArrowDownward,
                         contentDescription = null,
-                        tint = BananaLeaf,
+                        tint = KadaiTheme.colors.bananaLeaf,
                         modifier = Modifier.size(18.dp)
                     )
                 }
@@ -309,12 +301,12 @@ fun AppUpdateDialog(
                         text = strings.appUpdateAvailableTitle.format(release.latestVersionName),
                         style = MaterialTheme.typography.titleMedium,
                         fontWeight = FontWeight.Bold,
-                        color = FilterCoffee
+                        color = KadaiTheme.colors.filterCoffee
                     )
                     Text(
                         text = "v${BuildConfig.VERSION_NAME} → v${release.latestVersionName}",
                         style = MaterialTheme.typography.bodySmall,
-                        color = FilterCoffeeMuted
+                        color = KadaiTheme.colors.filterCoffeeMuted
                     )
                 }
             }
@@ -328,7 +320,7 @@ fun AppUpdateDialog(
                 Text(
                     text = graceSubtitle,
                     style = MaterialTheme.typography.bodySmall,
-                    color = BananaLeaf,
+                    color = KadaiTheme.colors.bananaLeaf,
                     fontWeight = FontWeight.Medium
                 )
 
@@ -337,12 +329,12 @@ fun AppUpdateDialog(
                         text = strings.appUpdateWhatsNewTitle,
                         style = MaterialTheme.typography.labelLarge,
                         fontWeight = FontWeight.Bold,
-                        color = FilterCoffee
+                        color = KadaiTheme.colors.filterCoffee
                     )
                     Surface(
-                        color = BananaLeafSoft.copy(alpha = 0.45f),
+                        color = KadaiTheme.colors.bananaLeafSoft.copy(alpha = 0.45f),
                         shape = MaterialTheme.shapes.small,
-                        border = BorderStroke(1.dp, Steel),
+                        border = BorderStroke(1.dp, KadaiTheme.colors.steel),
                         modifier = Modifier
                             .fillMaxWidth()
                             .heightIn(max = 180.dp)
@@ -350,7 +342,7 @@ fun AppUpdateDialog(
                         Text(
                             text = release.releaseNotes,
                             style = MaterialTheme.typography.bodySmall,
-                            color = FilterCoffee,
+                            color = KadaiTheme.colors.filterCoffee,
                             modifier = Modifier
                                 .verticalScroll(rememberScrollState())
                                 .padding(10.dp)
@@ -364,31 +356,31 @@ fun AppUpdateDialog(
                         if (pct != null) {
                             LinearProgressIndicator(
                                 progress = { (pct / 100f).coerceIn(0f, 1f) },
-                                color = BananaLeaf,
-                                trackColor = Steel,
+                                color = KadaiTheme.colors.bananaLeaf,
+                                trackColor = KadaiTheme.colors.steel,
                                 modifier = Modifier.fillMaxWidth()
                             )
                             Text(
                                 text = strings.appUpdateDownloadingMsg.format(pct),
                                 style = MaterialTheme.typography.bodySmall,
-                                color = FilterCoffeeMuted
+                                color = KadaiTheme.colors.filterCoffeeMuted
                             )
                         } else {
                             LinearProgressIndicator(
-                                color = BananaLeaf,
-                                trackColor = Steel,
+                                color = KadaiTheme.colors.bananaLeaf,
+                                trackColor = KadaiTheme.colors.steel,
                                 modifier = Modifier.fillMaxWidth()
                             )
                             Text(
                                 text = strings.appUpdateDownloadingUnknownMsg,
                                 style = MaterialTheme.typography.bodySmall,
-                                color = FilterCoffeeMuted
+                                color = KadaiTheme.colors.filterCoffeeMuted
                             )
                         }
                     }
                     is AppUpdateUiState.ReadyToInstall -> {
                         Surface(
-                            color = BananaLeafSoft,
+                            color = KadaiTheme.colors.bananaLeafSoft,
                             shape = MaterialTheme.shapes.small,
                             modifier = Modifier.fillMaxWidth()
                         ) {
@@ -399,21 +391,21 @@ fun AppUpdateDialog(
                                     strings.appUpdateReadyInstallerMsg
                                 },
                                 style = MaterialTheme.typography.bodySmall,
-                                color = FilterCoffee,
+                                color = KadaiTheme.colors.filterCoffee,
                                 modifier = Modifier.padding(10.dp)
                             )
                         }
                     }
                     is AppUpdateUiState.Error -> {
                         Surface(
-                            color = ChilliSoft,
+                            color = KadaiTheme.colors.chilliSoft,
                             shape = MaterialTheme.shapes.small,
                             modifier = Modifier.fillMaxWidth()
                         ) {
                             Text(
                                 text = state.message,
                                 style = MaterialTheme.typography.bodySmall,
-                                color = Chilli,
+                                color = KadaiTheme.colors.chilli,
                                 modifier = Modifier.padding(10.dp)
                             )
                         }
@@ -432,7 +424,7 @@ fun AppUpdateDialog(
             ) {
                 Text(
                     text = strings.remindMeLaterButton,
-                    color = FilterCoffee,
+                    color = KadaiTheme.colors.filterCoffee,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
                 )
@@ -442,7 +434,7 @@ fun AppUpdateDialog(
             if (needsPermission) {
                 Button(
                     onClick = onAllowInstallPermission,
-                    colors = ButtonDefaults.buttonColors(containerColor = BananaLeaf),
+                    colors = ButtonDefaults.buttonColors(containerColor = KadaiTheme.colors.bananaLeaf),
                     modifier = Modifier
                         .heightIn(min = 48.dp)
                         .testTag("update_dialog_allow_button")
@@ -457,7 +449,7 @@ fun AppUpdateDialog(
                 Button(
                     onClick = onInstall,
                     enabled = !isDownloading,
-                    colors = ButtonDefaults.buttonColors(containerColor = BananaLeaf),
+                    colors = ButtonDefaults.buttonColors(containerColor = KadaiTheme.colors.bananaLeaf),
                     modifier = Modifier
                         .heightIn(min = 48.dp)
                         .testTag("update_dialog_install_button")
@@ -513,7 +505,7 @@ fun MandatoryUpdateBlockingHost(
     }
 
     Surface(
-        color = KolamWhite,
+        color = KadaiTheme.colors.kolamWhite,
         modifier = Modifier
             .fillMaxSize()
             .systemBarsPadding()
@@ -526,9 +518,9 @@ fun MandatoryUpdateBlockingHost(
                 .padding(20.dp)
         ) {
             Surface(
-                color = SurfaceWhite,
+                color = KadaiTheme.colors.surfaceWhite,
                 shape = MaterialTheme.shapes.large,
-                border = BorderStroke(1.dp, BananaLeaf.copy(alpha = 0.35f)),
+                border = BorderStroke(1.dp, KadaiTheme.colors.bananaLeaf.copy(alpha = 0.35f)),
                 modifier = Modifier
                     .fillMaxWidth()
                     .widthIn(max = 520.dp)
@@ -546,12 +538,12 @@ fun MandatoryUpdateBlockingHost(
                         modifier = Modifier
                             .size(56.dp)
                             .clip(RoundedCornerShape(16.dp))
-                            .background(BananaLeafSoft)
+                            .background(KadaiTheme.colors.bananaLeafSoft)
                     ) {
                         Icon(
                             imageVector = AppIcons.ArrowDownward,
                             contentDescription = null,
-                            tint = BananaLeaf,
+                            tint = KadaiTheme.colors.bananaLeaf,
                             modifier = Modifier.size(28.dp)
                         )
                     }
@@ -560,14 +552,14 @@ fun MandatoryUpdateBlockingHost(
                         text = strings.updateMandatoryTitle.format(mandatoryRelease.latestVersionName),
                         style = MaterialTheme.typography.headlineSmall,
                         fontWeight = FontWeight.Bold,
-                        color = FilterCoffee,
+                        color = KadaiTheme.colors.filterCoffee,
                         textAlign = TextAlign.Center
                     )
 
                     Text(
                         text = "v${BuildConfig.VERSION_NAME} → v${mandatoryRelease.latestVersionName}",
                         style = MaterialTheme.typography.labelLarge,
-                        color = BananaLeaf,
+                        color = KadaiTheme.colors.bananaLeaf,
                         fontWeight = FontWeight.SemiBold
                     )
 
@@ -580,20 +572,20 @@ fun MandatoryUpdateBlockingHost(
                                     if (pct != null) "$pct%" else "..."
                                 ),
                                 style = MaterialTheme.typography.bodyMedium,
-                                color = FilterCoffee,
+                                color = KadaiTheme.colors.filterCoffee,
                                 textAlign = TextAlign.Center
                             )
                             if (pct != null) {
                                 LinearProgressIndicator(
                                     progress = { (pct / 100f).coerceIn(0f, 1f) },
-                                    color = BananaLeaf,
-                                    trackColor = Steel,
+                                    color = KadaiTheme.colors.bananaLeaf,
+                                    trackColor = KadaiTheme.colors.steel,
                                     modifier = Modifier.fillMaxWidth()
                                 )
                             } else {
                                 LinearProgressIndicator(
-                                    color = BananaLeaf,
-                                    trackColor = Steel,
+                                    color = KadaiTheme.colors.bananaLeaf,
+                                    trackColor = KadaiTheme.colors.steel,
                                     modifier = Modifier.fillMaxWidth()
                                 )
                             }
@@ -606,20 +598,20 @@ fun MandatoryUpdateBlockingHost(
                                     strings.updateReadyMandatoryBody.format(mandatoryRelease.latestVersionName)
                                 },
                                 style = MaterialTheme.typography.bodyMedium,
-                                color = FilterCoffee,
+                                color = KadaiTheme.colors.filterCoffee,
                                 textAlign = TextAlign.Center
                             )
                         }
                         is AppUpdateUiState.Error -> {
                             Surface(
-                                color = ChilliSoft,
+                                color = KadaiTheme.colors.chilliSoft,
                                 shape = MaterialTheme.shapes.small,
                                 modifier = Modifier.fillMaxWidth()
                             ) {
                                 Text(
                                     text = state.message,
                                     style = MaterialTheme.typography.bodySmall,
-                                    color = Chilli,
+                                    color = KadaiTheme.colors.chilli,
                                     modifier = Modifier.padding(12.dp)
                                 )
                             }
@@ -628,7 +620,7 @@ fun MandatoryUpdateBlockingHost(
                             Text(
                                 text = strings.updateReadyMandatoryBody.format(mandatoryRelease.latestVersionName),
                                 style = MaterialTheme.typography.bodyMedium,
-                                color = FilterCoffee,
+                                color = KadaiTheme.colors.filterCoffee,
                                 textAlign = TextAlign.Center
                             )
                         }
@@ -636,9 +628,9 @@ fun MandatoryUpdateBlockingHost(
 
                     if (mandatoryRelease.releaseNotes.isNotBlank()) {
                         Surface(
-                            color = BananaLeafSoft.copy(alpha = 0.45f),
+                            color = KadaiTheme.colors.bananaLeafSoft.copy(alpha = 0.45f),
                             shape = MaterialTheme.shapes.small,
-                            border = BorderStroke(1.dp, Steel),
+                            border = BorderStroke(1.dp, KadaiTheme.colors.steel),
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .heightIn(max = 180.dp)
@@ -653,26 +645,26 @@ fun MandatoryUpdateBlockingHost(
                                     text = strings.appUpdateWhatsNewTitle,
                                     style = MaterialTheme.typography.labelLarge,
                                     fontWeight = FontWeight.Bold,
-                                    color = FilterCoffee
+                                    color = KadaiTheme.colors.filterCoffee
                                 )
                                 Text(
                                     text = mandatoryRelease.releaseNotes,
                                     style = MaterialTheme.typography.bodySmall,
-                                    color = FilterCoffee
+                                    color = KadaiTheme.colors.filterCoffee
                                 )
                             }
                         }
                     }
 
                     Surface(
-                        color = BananaLeafSoft,
+                        color = KadaiTheme.colors.bananaLeafSoft,
                         shape = MaterialTheme.shapes.small,
                         modifier = Modifier.fillMaxWidth()
                     ) {
                         Text(
                             text = strings.updateDataSafeNote,
                             style = MaterialTheme.typography.bodySmall,
-                            color = FilterCoffee,
+                            color = KadaiTheme.colors.filterCoffee,
                             textAlign = TextAlign.Center,
                             modifier = Modifier.padding(12.dp)
                         )
@@ -683,7 +675,7 @@ fun MandatoryUpdateBlockingHost(
                             Button(
                                 onClick = {},
                                 enabled = false,
-                                colors = ButtonDefaults.buttonColors(containerColor = BananaLeaf),
+                                colors = ButtonDefaults.buttonColors(containerColor = KadaiTheme.colors.bananaLeaf),
                                 modifier = Modifier
                                     .fillMaxWidth()
                                     .height(52.dp)
@@ -702,7 +694,7 @@ fun MandatoryUpdateBlockingHost(
                             if (state.needsInstallPermission) {
                                 Button(
                                     onClick = { viewModel.requestInstallPermissionAndResume(context) },
-                                    colors = ButtonDefaults.buttonColors(containerColor = BananaLeaf),
+                                    colors = ButtonDefaults.buttonColors(containerColor = KadaiTheme.colors.bananaLeaf),
                                     modifier = Modifier
                                         .fillMaxWidth()
                                         .height(52.dp)
@@ -717,7 +709,7 @@ fun MandatoryUpdateBlockingHost(
                             } else {
                                 Button(
                                     onClick = { viewModel.startUpdateDownloadAndInstall(context, mandatoryRelease) },
-                                    colors = ButtonDefaults.buttonColors(containerColor = BananaLeaf),
+                                    colors = ButtonDefaults.buttonColors(containerColor = KadaiTheme.colors.bananaLeaf),
                                     modifier = Modifier
                                         .fillMaxWidth()
                                         .height(52.dp)
@@ -734,7 +726,7 @@ fun MandatoryUpdateBlockingHost(
                         is AppUpdateUiState.Error -> {
                             Button(
                                 onClick = { viewModel.startUpdateDownloadAndInstall(context, mandatoryRelease) },
-                                colors = ButtonDefaults.buttonColors(containerColor = BananaLeaf),
+                                colors = ButtonDefaults.buttonColors(containerColor = KadaiTheme.colors.bananaLeaf),
                                 modifier = Modifier
                                     .fillMaxWidth()
                                     .height(52.dp)
@@ -750,7 +742,7 @@ fun MandatoryUpdateBlockingHost(
                         else -> {
                             Button(
                                 onClick = { viewModel.startUpdateDownloadAndInstall(context, mandatoryRelease) },
-                                colors = ButtonDefaults.buttonColors(containerColor = BananaLeaf),
+                                colors = ButtonDefaults.buttonColors(containerColor = KadaiTheme.colors.bananaLeaf),
                                 modifier = Modifier
                                     .fillMaxWidth()
                                     .height(52.dp)
@@ -792,8 +784,8 @@ fun AppUpdatesSettingsCard(
 
     Surface(
         shape = MaterialTheme.shapes.large,
-        color = SurfaceWhite,
-        border = BorderStroke(1.dp, Steel),
+        color = KadaiTheme.colors.surfaceWhite,
+        border = BorderStroke(1.dp, KadaiTheme.colors.steel),
         modifier = modifier
             .fillMaxWidth()
             .testTag("settings_app_updates_card")
@@ -811,12 +803,12 @@ fun AppUpdatesSettingsCard(
                     modifier = Modifier
                         .size(40.dp)
                         .clip(RoundedCornerShape(10.dp))
-                        .background(BananaLeafSoft)
+                        .background(KadaiTheme.colors.bananaLeafSoft)
                 ) {
                     Icon(
                         imageVector = AppIcons.ArrowDownward,
                         contentDescription = null,
-                        tint = BananaLeaf,
+                        tint = KadaiTheme.colors.bananaLeaf,
                         modifier = Modifier.size(20.dp)
                     )
                 }
@@ -826,12 +818,12 @@ fun AppUpdatesSettingsCard(
                         text = strings.appUpdateCardTitle,
                         style = MaterialTheme.typography.titleMedium,
                         fontWeight = FontWeight.Bold,
-                        color = FilterCoffee
+                        color = KadaiTheme.colors.filterCoffee
                     )
                     Text(
                         text = "${strings.appVersionLabel}: v$cleanVersion",
                         style = MaterialTheme.typography.bodySmall,
-                        color = FilterCoffeeMuted
+                        color = KadaiTheme.colors.filterCoffeeMuted
                     )
                 }
             }
@@ -840,21 +832,21 @@ fun AppUpdatesSettingsCard(
                 AppUpdateUiState.Idle -> Unit
                 AppUpdateUiState.Checking -> {
                     LinearProgressIndicator(
-                        color = BananaLeaf,
-                        trackColor = Steel,
+                        color = KadaiTheme.colors.bananaLeaf,
+                        trackColor = KadaiTheme.colors.steel,
                         modifier = Modifier.fillMaxWidth()
                     )
                     Text(
                         text = strings.checkingForUpdatesLabel,
                         style = MaterialTheme.typography.bodySmall,
-                        color = FilterCoffeeMuted
+                        color = KadaiTheme.colors.filterCoffeeMuted
                     )
                 }
                 AppUpdateUiState.Unconfigured -> {
                     Text(
                         text = strings.updateSourceNotConfiguredMsg,
                         style = MaterialTheme.typography.bodySmall,
-                        color = FilterCoffeeMuted
+                        color = KadaiTheme.colors.filterCoffeeMuted
                     )
                 }
                 is AppUpdateUiState.UpToDate -> {
@@ -865,37 +857,37 @@ fun AppUpdatesSettingsCard(
                         Icon(
                             imageVector = Icons.Rounded.CheckCircle,
                             contentDescription = null,
-                            tint = BananaLeaf,
+                            tint = KadaiTheme.colors.bananaLeaf,
                             modifier = Modifier.size(16.dp)
                         )
                         Text(
                             text = strings.appUpToDateMsg.format("v${state.installedVersionName}"),
                             style = MaterialTheme.typography.bodySmall,
-                            color = BananaLeaf,
+                            color = KadaiTheme.colors.bananaLeaf,
                             fontWeight = FontWeight.Medium
                         )
                     }
                 }
                 is AppUpdateUiState.UpdateAvailable -> {
-                    HorizontalDivider(color = Steel)
+                    HorizontalDivider(color = KadaiTheme.colors.steel)
                     Text(
                         text = strings.appUpdateAvailableTitle.format(state.release.latestVersionName),
                         style = MaterialTheme.typography.titleSmall,
                         fontWeight = FontWeight.Bold,
-                        color = BananaLeaf
+                        color = KadaiTheme.colors.bananaLeaf
                     )
                     if (state.release.releaseNotes.isNotBlank()) {
                         Text(
                             text = state.release.releaseNotes,
                             style = MaterialTheme.typography.bodySmall,
-                            color = FilterCoffeeMuted,
+                            color = KadaiTheme.colors.filterCoffeeMuted,
                             maxLines = 6,
                             overflow = TextOverflow.Ellipsis
                         )
                     }
                     Button(
                         onClick = { viewModel.startUpdateDownloadAndInstall(context, state.release) },
-                        colors = ButtonDefaults.buttonColors(containerColor = BananaLeaf),
+                        colors = ButtonDefaults.buttonColors(containerColor = KadaiTheme.colors.bananaLeaf),
                         modifier = Modifier
                             .fillMaxWidth()
                             .height(48.dp)
@@ -909,44 +901,44 @@ fun AppUpdatesSettingsCard(
                     }
                 }
                 is AppUpdateUiState.Downloading -> {
-                    HorizontalDivider(color = Steel)
+                    HorizontalDivider(color = KadaiTheme.colors.steel)
                     val pct = state.progressPercent
                     if (pct != null) {
                         LinearProgressIndicator(
                             progress = { (pct / 100f).coerceIn(0f, 1f) },
-                            color = BananaLeaf,
-                            trackColor = Steel,
+                            color = KadaiTheme.colors.bananaLeaf,
+                            trackColor = KadaiTheme.colors.steel,
                             modifier = Modifier.fillMaxWidth()
                         )
                         Text(
                             text = strings.appUpdateDownloadingMsg.format(pct),
                             style = MaterialTheme.typography.bodySmall,
-                            color = FilterCoffeeMuted
+                            color = KadaiTheme.colors.filterCoffeeMuted
                         )
                     } else {
                         LinearProgressIndicator(
-                            color = BananaLeaf,
-                            trackColor = Steel,
+                            color = KadaiTheme.colors.bananaLeaf,
+                            trackColor = KadaiTheme.colors.steel,
                             modifier = Modifier.fillMaxWidth()
                         )
                         Text(
                             text = strings.appUpdateDownloadingUnknownMsg,
                             style = MaterialTheme.typography.bodySmall,
-                            color = FilterCoffeeMuted
+                            color = KadaiTheme.colors.filterCoffeeMuted
                         )
                     }
                 }
                 is AppUpdateUiState.ReadyToInstall -> {
-                    HorizontalDivider(color = Steel)
+                    HorizontalDivider(color = KadaiTheme.colors.steel)
                     if (state.needsInstallPermission) {
                         Text(
                             text = strings.appUpdatePermissionMsg,
                             style = MaterialTheme.typography.bodySmall,
-                            color = FilterCoffee
+                            color = KadaiTheme.colors.filterCoffee
                         )
                         Button(
                             onClick = { viewModel.requestInstallPermissionAndResume(context) },
-                            colors = ButtonDefaults.buttonColors(containerColor = BananaLeaf),
+                            colors = ButtonDefaults.buttonColors(containerColor = KadaiTheme.colors.bananaLeaf),
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .height(48.dp)
@@ -962,11 +954,11 @@ fun AppUpdatesSettingsCard(
                         Text(
                             text = strings.appUpdateReadyInstallerMsg,
                             style = MaterialTheme.typography.bodySmall,
-                            color = BananaLeaf
+                            color = KadaiTheme.colors.bananaLeaf
                         )
                         Button(
                             onClick = { viewModel.startUpdateDownloadAndInstall(context, state.release) },
-                            colors = ButtonDefaults.buttonColors(containerColor = BananaLeaf),
+                            colors = ButtonDefaults.buttonColors(containerColor = KadaiTheme.colors.bananaLeaf),
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .height(48.dp)
@@ -988,19 +980,19 @@ fun AppUpdatesSettingsCard(
                         Icon(
                             imageVector = AppIcons.ErrorOutline,
                             contentDescription = null,
-                            tint = Chilli,
+                            tint = KadaiTheme.colors.chilli,
                             modifier = Modifier.size(16.dp)
                         )
                         Text(
                             text = state.message,
                             style = MaterialTheme.typography.bodySmall,
-                            color = Chilli
+                            color = KadaiTheme.colors.chilli
                         )
                     }
                     state.release?.let { release ->
                         Button(
                             onClick = { viewModel.startUpdateDownloadAndInstall(context, release) },
-                            colors = ButtonDefaults.buttonColors(containerColor = BananaLeaf),
+                            colors = ButtonDefaults.buttonColors(containerColor = KadaiTheme.colors.bananaLeaf),
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .height(48.dp)
@@ -1020,7 +1012,7 @@ fun AppUpdatesSettingsCard(
                 OutlinedButton(
                     onClick = { viewModel.checkForAppUpdate(silent = false) },
                     enabled = updateState !is AppUpdateUiState.Checking,
-                    border = BorderStroke(1.dp, Steel),
+                    border = BorderStroke(1.dp, KadaiTheme.colors.steel),
                     modifier = Modifier
                         .fillMaxWidth()
                         .height(48.dp)
@@ -1029,7 +1021,7 @@ fun AppUpdatesSettingsCard(
                     Icon(
                         imageVector = Icons.Rounded.Refresh,
                         contentDescription = null,
-                        tint = BananaLeaf,
+                        tint = KadaiTheme.colors.bananaLeaf,
                         modifier = Modifier.size(18.dp)
                     )
                     Spacer(Modifier.size(8.dp))
@@ -1039,7 +1031,7 @@ fun AppUpdatesSettingsCard(
                         } else {
                             strings.checkForUpdatesButton
                         },
-                        color = FilterCoffee,
+                        color = KadaiTheme.colors.filterCoffee,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
                     )

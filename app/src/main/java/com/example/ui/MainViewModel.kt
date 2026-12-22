@@ -45,14 +45,16 @@ import com.example.data.preferences.SmartAlertShopMetrics
 import com.example.data.preferences.TableManagementPrefs
 import com.example.data.repository.ObservedCollection
 import com.example.data.repository.ObservedProfile
-import com.example.data.repository.RestaurantRepository
+import com.example.data.repository.RestaurantDataSource
 import com.example.data.repository.SeatConflictException
 import com.example.i18n.AppStrings
 import com.example.util.StoreBackupPlan
 import com.example.util.StoreBackupRestoreResult
 import com.example.security.AppSettingsSessionManager
 import com.example.security.InputSanitizer
+import com.example.security.NoOpPreviewAuditTracker
 import com.example.security.PinSecurity
+import com.example.security.PreviewAuditTracker
 import com.example.security.SettingsSessionManager
 import com.example.BuildConfig
 import com.example.data.local.LocalOrderMergePolicy
@@ -291,7 +293,7 @@ data class RestaurantSnapshot(
 }
 
 class MainViewModel(
-    private val repository: RestaurantRepository,
+    private val repository: RestaurantDataSource,
     connectivityObserver: ConnectivityObserver,
     private val currentUserId: String,
     private val settingsSessionManager: SettingsSessionManager = AppSettingsSessionManager,
@@ -314,7 +316,9 @@ class MainViewModel(
     private val orderRecordDao: OrderRecordDao? = null,
     private val onEnqueuePendingOrderSync: (() -> Unit)? = null,
     private val onSyncWidgetSnapshot: (suspend (RestaurantSnapshot, String) -> Unit)? = null,
-    private val onRefreshWidgets: (() -> Unit)? = null
+    private val onRefreshWidgets: (() -> Unit)? = null,
+    private val isPreviewSandbox: Boolean = false,
+    private val previewAuditTracker: PreviewAuditTracker = NoOpPreviewAuditTracker
 ) : ViewModel() {
 
     private val _sessionActive = MutableStateFlow(true)
@@ -625,6 +629,9 @@ class MainViewModel(
         if (!_sessionActive.value) {
             _sessionActive.value = true
             _retryTrigger.value += 1
+        }
+        if (isPreviewSandbox) {
+            previewAuditTracker.recordAction("PREVIEW_APP_READY", currentUserId)
         }
         triggerSyncAndAuthRefresh(SyncTrigger.APP_OPEN)
         replayPendingOrdersNonBlocking()
@@ -1105,7 +1112,7 @@ class MainViewModel(
             try {
                 val forceToken = trigger == SyncTrigger.NETWORK_RECONNECT || trigger == SyncTrigger.MANUAL
                 val authRes = repository.refreshAuthSession(forceTokenRefresh = forceToken)
-                if (authRes.isFailure && Firebase.auth.currentUser == null) {
+                if (authRes.isFailure && !isPreviewSandbox && Firebase.auth.currentUser == null) {
                     onResult?.invoke(authRes)
                     return@launch
                 }

@@ -6,34 +6,34 @@ import androidx.glance.unit.ColorProvider
 
 object KadaiWidgetPalette {
     val KolamWhiteDay = Color(0xFFF8FAF7)
-    val KolamWhiteNight = Color(0xFF1E1916)
+    val KolamWhiteNight = Color(0xFF0E0F11)
 
     val SurfaceWhiteDay = Color(0xFFFFFFFF)
-    val SurfaceWhiteNight = Color(0xFF28211D)
+    val SurfaceWhiteNight = Color(0xFF17191C)
 
     val SurfaceMutedDay = Color(0xFFEEF2EF)
-    val SurfaceMutedNight = Color(0xFF322A25)
+    val SurfaceMutedNight = Color(0xFF202327)
 
     val SteelDay = Color(0xFFDDE3E1)
-    val SteelNight = Color(0xFF3D332D)
+    val SteelNight = Color(0xFF2C3036)
 
     val BananaLeafDay = Color(0xFF1E6B45)
     val BananaLeafNight = Color(0xFF47B07B)
 
     val BananaLeafSoftDay = Color(0xFFE6F2EC)
-    val BananaLeafSoftNight = Color(0xFF193A28)
+    val BananaLeafSoftNight = Color(0xFF153325)
 
     val TurmericDay = Color(0xFFD99A10)
     val TurmericNight = Color(0xFFF4BD3E)
 
     val TurmericSoftDay = Color(0xFFFFF5DB)
-    val TurmericSoftNight = Color(0xFF3B2E12)
+    val TurmericSoftNight = Color(0xFF332910)
 
     val FilterCoffeeDay = Color(0xFF3B2A20)
-    val FilterCoffeeNight = Color(0xFFF3ECE7)
+    val FilterCoffeeNight = Color(0xFFF4F5F7)
 
     val FilterCoffeeMutedDay = Color(0xFF6B584C)
-    val FilterCoffeeMutedNight = Color(0xFFBBAE9F)
+    val FilterCoffeeMutedNight = Color(0xFF9CA3AF)
 
     val cardCanvas: ColorProvider = ColorProvider(day = KolamWhiteDay, night = KolamWhiteNight)
     val cardSurface: ColorProvider = ColorProvider(day = SurfaceWhiteDay, night = SurfaceWhiteNight)

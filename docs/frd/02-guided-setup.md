@@ -2,6 +2,8 @@
 
 **Primary File**: `app/src/main/java/com/example/ui/setup/GuidedSetupScreen.kt`
 
+**Related Test Cases**: [`../test-cases/02-guided-setup.md`](../test-cases/02-guided-setup.md)
+
 ## 1. Purpose
 Guide newly signed-in restaurant or shop owners through initial store configuration, security passcode creation, starter menu items, and initial dining tables before entering the main shell.
 

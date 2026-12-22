@@ -46,13 +46,7 @@ import com.example.ui.MainViewModel
 import com.example.ui.RestaurantSnapshot
 import com.example.ui.components.DietaryMark
 import com.example.ui.theme.AppIcons
-import com.example.ui.theme.BananaLeaf
-import com.example.ui.theme.BananaLeafSoft
-import com.example.ui.theme.FilterCoffee
-import com.example.ui.theme.FilterCoffeeMuted
-import com.example.ui.theme.Steel
-import com.example.ui.theme.SurfaceWhite
-import com.example.ui.theme.TurmericSoft
+import com.example.ui.theme.KadaiTheme
 import com.example.util.TrackScrollJankState
 
 @Composable
@@ -78,8 +72,8 @@ internal fun MenuCatalogHubPane(
         item(key = "hub_items_categories", contentType = "hub_nav_card") {
             Surface(
                 shape = MaterialTheme.shapes.large,
-                color = SurfaceWhite,
-                border = BorderStroke(1.dp, Steel),
+                color = KadaiTheme.colors.surfaceWhite,
+                border = BorderStroke(1.dp, KadaiTheme.colors.steel),
                 modifier = Modifier
                     .fillMaxWidth()
                     .clickable(onClick = onOpenItemsAndCategories)
@@ -95,12 +89,12 @@ internal fun MenuCatalogHubPane(
                         modifier = Modifier
                             .size(42.dp)
                             .clip(RoundedCornerShape(12.dp))
-                            .background(BananaLeafSoft)
+                            .background(KadaiTheme.colors.bananaLeafSoft)
                     ) {
                         Icon(
                             imageVector = AppIcons.RestaurantMenu,
                             contentDescription = null,
-                            tint = BananaLeaf,
+                            tint = KadaiTheme.colors.bananaLeaf,
                             modifier = Modifier.size(22.dp)
                         )
                     }
@@ -112,14 +106,14 @@ internal fun MenuCatalogHubPane(
                             text = strings.menuHubItemsCategoriesTitle,
                             style = MaterialTheme.typography.titleMedium,
                             fontWeight = FontWeight.SemiBold,
-                            color = FilterCoffee,
+                            color = KadaiTheme.colors.filterCoffee,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis
                         )
                         Text(
                             text = "$activeItemsCount ${strings.itemsTab} · $categoriesCount ${strings.categoriesTab}",
                             style = MaterialTheme.typography.bodySmall,
-                            color = FilterCoffeeMuted,
+                            color = KadaiTheme.colors.filterCoffeeMuted,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis
                         )
@@ -127,7 +121,7 @@ internal fun MenuCatalogHubPane(
                     Icon(
                         imageVector = Icons.AutoMirrored.Rounded.KeyboardArrowRight,
                         contentDescription = null,
-                        tint = FilterCoffeeMuted
+                        tint = KadaiTheme.colors.filterCoffeeMuted
                     )
                 }
             }
@@ -136,8 +130,8 @@ internal fun MenuCatalogHubPane(
         item(key = "hub_prefs_data", contentType = "hub_nav_card") {
             Surface(
                 shape = MaterialTheme.shapes.large,
-                color = SurfaceWhite,
-                border = BorderStroke(1.dp, Steel),
+                color = KadaiTheme.colors.surfaceWhite,
+                border = BorderStroke(1.dp, KadaiTheme.colors.steel),
                 modifier = Modifier
                     .fillMaxWidth()
                     .clickable(onClick = onOpenPreferencesAndData)
@@ -153,12 +147,12 @@ internal fun MenuCatalogHubPane(
                         modifier = Modifier
                             .size(42.dp)
                             .clip(RoundedCornerShape(12.dp))
-                            .background(TurmericSoft)
+                            .background(KadaiTheme.colors.turmericSoft)
                     ) {
                         Icon(
                             imageVector = AppIcons.Tune,
                             contentDescription = null,
-                            tint = FilterCoffee,
+                            tint = KadaiTheme.colors.filterCoffee,
                             modifier = Modifier.size(22.dp)
                         )
                     }
@@ -170,14 +164,14 @@ internal fun MenuCatalogHubPane(
                             text = strings.menuHubPrefsDataTitle,
                             style = MaterialTheme.typography.titleMedium,
                             fontWeight = FontWeight.SemiBold,
-                            color = FilterCoffee,
+                            color = KadaiTheme.colors.filterCoffee,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis
                         )
                         Text(
                             text = strings.menuHubPrefsDataSub,
                             style = MaterialTheme.typography.bodySmall,
-                            color = FilterCoffeeMuted,
+                            color = KadaiTheme.colors.filterCoffeeMuted,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis
                         )
@@ -185,7 +179,7 @@ internal fun MenuCatalogHubPane(
                     Icon(
                         imageVector = Icons.AutoMirrored.Rounded.KeyboardArrowRight,
                         contentDescription = null,
-                        tint = FilterCoffeeMuted
+                        tint = KadaiTheme.colors.filterCoffeeMuted
                     )
                 }
             }
@@ -228,7 +222,7 @@ internal fun CatalogPreferencesDataPane(
                 text = strings.catalogTogglesSectionHeader,
                 style = MaterialTheme.typography.labelLarge,
                 fontWeight = FontWeight.Bold,
-                color = FilterCoffeeMuted,
+                color = KadaiTheme.colors.filterCoffeeMuted,
                 modifier = Modifier.padding(start = 4.dp)
             )
         }
@@ -236,10 +230,10 @@ internal fun CatalogPreferencesDataPane(
         item(key = "enable_combos_card", contentType = "toggle_card") {
             Surface(
                 shape = MaterialTheme.shapes.large,
-                color = SurfaceWhite,
+                color = KadaiTheme.colors.surfaceWhite,
                 border = BorderStroke(
                     1.dp,
-                    if (combosEnabled) BananaLeaf.copy(alpha = 0.45f) else Steel
+                    if (combosEnabled) KadaiTheme.colors.bananaLeaf.copy(alpha = 0.45f) else KadaiTheme.colors.steel
                 ),
                 modifier = Modifier
                     .fillMaxWidth()
@@ -256,12 +250,12 @@ internal fun CatalogPreferencesDataPane(
                         modifier = Modifier
                             .size(40.dp)
                             .clip(RoundedCornerShape(10.dp))
-                            .background(if (combosEnabled) BananaLeafSoft else TurmericSoft)
+                            .background(if (combosEnabled) KadaiTheme.colors.bananaLeafSoft else KadaiTheme.colors.turmericSoft)
                     ) {
                         Icon(
                             imageVector = AppIcons.RestaurantMenu,
                             contentDescription = null,
-                            tint = if (combosEnabled) BananaLeaf else FilterCoffee,
+                            tint = if (combosEnabled) KadaiTheme.colors.bananaLeaf else KadaiTheme.colors.filterCoffee,
                             modifier = Modifier.size(20.dp)
                         )
                     }
@@ -270,12 +264,12 @@ internal fun CatalogPreferencesDataPane(
                             text = strings.enableCombosTitle,
                             style = MaterialTheme.typography.titleMedium,
                             fontWeight = FontWeight.SemiBold,
-                            color = FilterCoffee
+                            color = KadaiTheme.colors.filterCoffee
                         )
                         Text(
                             text = if (combosEnabled) strings.enableCombosOnSub else strings.enableCombosOffSub,
                             style = MaterialTheme.typography.bodySmall,
-                            color = FilterCoffeeMuted
+                            color = KadaiTheme.colors.filterCoffeeMuted
                         )
                     }
                     Switch(
@@ -283,9 +277,9 @@ internal fun CatalogPreferencesDataPane(
                         onCheckedChange = { viewModel.setCombosEnabled(it) },
                         colors = SwitchDefaults.colors(
                             checkedThumbColor = Color.White,
-                            checkedTrackColor = BananaLeaf,
-                            uncheckedThumbColor = FilterCoffeeMuted,
-                            uncheckedTrackColor = Steel
+                            checkedTrackColor = KadaiTheme.colors.bananaLeaf,
+                            uncheckedThumbColor = KadaiTheme.colors.filterCoffeeMuted,
+                            uncheckedTrackColor = KadaiTheme.colors.steel
                         ),
                         modifier = Modifier.testTag("menu_enable_combos_switch")
                     )
@@ -298,8 +292,8 @@ internal fun CatalogPreferencesDataPane(
                 val activeComboCount = remember(combos) { combos.count { it.active } }
                 Surface(
                     shape = MaterialTheme.shapes.large,
-                    color = BananaLeafSoft.copy(alpha = 0.55f),
-                    border = BorderStroke(1.dp, BananaLeaf.copy(alpha = 0.45f)),
+                    color = KadaiTheme.colors.bananaLeafSoft.copy(alpha = 0.55f),
+                    border = BorderStroke(1.dp, KadaiTheme.colors.bananaLeaf.copy(alpha = 0.45f)),
                     modifier = Modifier
                         .fillMaxWidth()
                         .clickable(onClick = onOpenManageCombos)
@@ -315,18 +309,18 @@ internal fun CatalogPreferencesDataPane(
                                 text = strings.manageCombosTitle,
                                 style = MaterialTheme.typography.titleMedium,
                                 fontWeight = FontWeight.Bold,
-                                color = BananaLeaf
+                                color = KadaiTheme.colors.bananaLeaf
                             )
                             Text(
                                 text = strings.manageCombosSub.format(activeComboCount, combos.size),
                                 style = MaterialTheme.typography.bodySmall,
-                                color = FilterCoffeeMuted
+                                color = KadaiTheme.colors.filterCoffeeMuted
                             )
                         }
                         Icon(
                             imageVector = Icons.AutoMirrored.Rounded.KeyboardArrowRight,
                             contentDescription = null,
-                            tint = BananaLeaf
+                            tint = KadaiTheme.colors.bananaLeaf
                         )
                     }
                 }
@@ -336,10 +330,10 @@ internal fun CatalogPreferencesDataPane(
         item(key = "dietary_badges_card", contentType = "toggle_card") {
             Surface(
                 shape = MaterialTheme.shapes.large,
-                color = SurfaceWhite,
+                color = KadaiTheme.colors.surfaceWhite,
                 border = BorderStroke(
                     1.dp,
-                    if (dietaryBadgesEnabled) BananaLeaf.copy(alpha = 0.45f) else Steel
+                    if (dietaryBadgesEnabled) KadaiTheme.colors.bananaLeaf.copy(alpha = 0.45f) else KadaiTheme.colors.steel
                 ),
                 modifier = Modifier
                     .fillMaxWidth()
@@ -356,7 +350,7 @@ internal fun CatalogPreferencesDataPane(
                         modifier = Modifier
                             .size(40.dp)
                             .clip(RoundedCornerShape(10.dp))
-                            .background(if (dietaryBadgesEnabled) BananaLeafSoft else TurmericSoft)
+                            .background(if (dietaryBadgesEnabled) KadaiTheme.colors.bananaLeafSoft else KadaiTheme.colors.turmericSoft)
                     ) {
                         DietaryMark(isVeg = true, size = 18.dp)
                     }
@@ -365,12 +359,12 @@ internal fun CatalogPreferencesDataPane(
                             text = strings.enableDietaryBadgesTitle,
                             style = MaterialTheme.typography.titleMedium,
                             fontWeight = FontWeight.SemiBold,
-                            color = FilterCoffee
+                            color = KadaiTheme.colors.filterCoffee
                         )
                         Text(
                             text = if (dietaryBadgesEnabled) strings.enableDietaryBadgesOnSub else strings.enableDietaryBadgesOffSub,
                             style = MaterialTheme.typography.bodySmall,
-                            color = FilterCoffeeMuted
+                            color = KadaiTheme.colors.filterCoffeeMuted
                         )
                     }
                     Switch(
@@ -378,9 +372,9 @@ internal fun CatalogPreferencesDataPane(
                         onCheckedChange = { viewModel.setDietaryBadgesEnabled(it) },
                         colors = SwitchDefaults.colors(
                             checkedThumbColor = Color.White,
-                            checkedTrackColor = BananaLeaf,
-                            uncheckedThumbColor = FilterCoffeeMuted,
-                            uncheckedTrackColor = Steel
+                            checkedTrackColor = KadaiTheme.colors.bananaLeaf,
+                            uncheckedThumbColor = KadaiTheme.colors.filterCoffeeMuted,
+                            uncheckedTrackColor = KadaiTheme.colors.steel
                         ),
                         modifier = Modifier.testTag("menu_dietary_badges_switch")
                     )
@@ -393,7 +387,7 @@ internal fun CatalogPreferencesDataPane(
                 text = strings.catalogDataSectionHeader,
                 style = MaterialTheme.typography.labelLarge,
                 fontWeight = FontWeight.Bold,
-                color = FilterCoffeeMuted,
+                color = KadaiTheme.colors.filterCoffeeMuted,
                 modifier = Modifier.padding(top = 6.dp, start = 4.dp)
             )
         }
@@ -401,8 +395,8 @@ internal fun CatalogPreferencesDataPane(
         item(key = "import_menu_card", contentType = "data_action_card") {
             Surface(
                 shape = MaterialTheme.shapes.large,
-                color = SurfaceWhite,
-                border = BorderStroke(1.dp, Steel),
+                color = KadaiTheme.colors.surfaceWhite,
+                border = BorderStroke(1.dp, KadaiTheme.colors.steel),
                 modifier = Modifier
                     .fillMaxWidth()
                     .clickable { showImportDialog = true }
@@ -418,12 +412,12 @@ internal fun CatalogPreferencesDataPane(
                         modifier = Modifier
                             .size(42.dp)
                             .clip(RoundedCornerShape(12.dp))
-                            .background(BananaLeafSoft)
+                            .background(KadaiTheme.colors.bananaLeafSoft)
                     ) {
                         Icon(
                             imageVector = Icons.Rounded.Add,
                             contentDescription = null,
-                            tint = BananaLeaf,
+                            tint = KadaiTheme.colors.bananaLeaf,
                             modifier = Modifier.size(22.dp)
                         )
                     }
@@ -435,14 +429,14 @@ internal fun CatalogPreferencesDataPane(
                             text = strings.importMenuTitle,
                             style = MaterialTheme.typography.titleMedium,
                             fontWeight = FontWeight.SemiBold,
-                            color = FilterCoffee,
+                            color = KadaiTheme.colors.filterCoffee,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis
                         )
                         Text(
                             text = strings.menuImportRowSub,
                             style = MaterialTheme.typography.bodySmall,
-                            color = FilterCoffeeMuted,
+                            color = KadaiTheme.colors.filterCoffeeMuted,
                             maxLines = 2,
                             overflow = TextOverflow.Ellipsis
                         )
@@ -450,7 +444,7 @@ internal fun CatalogPreferencesDataPane(
                     Icon(
                         imageVector = Icons.AutoMirrored.Rounded.KeyboardArrowRight,
                         contentDescription = null,
-                        tint = FilterCoffeeMuted
+                        tint = KadaiTheme.colors.filterCoffeeMuted
                     )
                 }
             }
@@ -459,8 +453,8 @@ internal fun CatalogPreferencesDataPane(
         item(key = "export_menu_card", contentType = "data_action_card") {
             Surface(
                 shape = MaterialTheme.shapes.large,
-                color = SurfaceWhite,
-                border = BorderStroke(1.dp, Steel),
+                color = KadaiTheme.colors.surfaceWhite,
+                border = BorderStroke(1.dp, KadaiTheme.colors.steel),
                 modifier = Modifier
                     .fillMaxWidth()
                     .alpha(if (canExport) 1f else 0.55f)
@@ -477,12 +471,12 @@ internal fun CatalogPreferencesDataPane(
                         modifier = Modifier
                             .size(42.dp)
                             .clip(RoundedCornerShape(12.dp))
-                            .background(TurmericSoft)
+                            .background(KadaiTheme.colors.turmericSoft)
                     ) {
                         Icon(
                             imageVector = Icons.Rounded.Share,
                             contentDescription = null,
-                            tint = FilterCoffee,
+                            tint = KadaiTheme.colors.filterCoffee,
                             modifier = Modifier.size(20.dp)
                         )
                     }
@@ -494,7 +488,7 @@ internal fun CatalogPreferencesDataPane(
                             text = strings.exportMenuTitle,
                             style = MaterialTheme.typography.titleMedium,
                             fontWeight = FontWeight.SemiBold,
-                            color = FilterCoffee,
+                            color = KadaiTheme.colors.filterCoffee,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis
                         )
@@ -505,7 +499,7 @@ internal fun CatalogPreferencesDataPane(
                                 strings.menuExportEmptySub
                             },
                             style = MaterialTheme.typography.bodySmall,
-                            color = FilterCoffeeMuted,
+                            color = KadaiTheme.colors.filterCoffeeMuted,
                             maxLines = 2,
                             overflow = TextOverflow.Ellipsis
                         )
@@ -513,7 +507,7 @@ internal fun CatalogPreferencesDataPane(
                     Icon(
                         imageVector = Icons.AutoMirrored.Rounded.KeyboardArrowRight,
                         contentDescription = null,
-                        tint = FilterCoffeeMuted
+                        tint = KadaiTheme.colors.filterCoffeeMuted
                     )
                 }
             }

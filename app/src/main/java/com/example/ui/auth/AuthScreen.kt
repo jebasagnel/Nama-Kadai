@@ -4,8 +4,8 @@ import android.app.Activity
 import android.content.Context
 import android.content.ContextWrapper
 import android.content.Intent
-import android.net.Uri
 import android.util.Log
+import androidx.core.net.toUri
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -78,16 +78,10 @@ import com.example.security.AppSettingsSessionManager
 import com.example.security.AuthSessionCoordinator
 import com.example.security.PinSecurity
 import com.example.ui.components.PasscodeTextField
+import com.example.ui.components.SegmentedTabOption
+import com.example.ui.components.SlidingSegmentedControl
 import com.example.ui.theme.AppIcons
-import com.example.ui.theme.BananaLeaf
-import com.example.ui.theme.BananaLeafSoft
-import com.example.ui.theme.Chilli
-import com.example.ui.theme.ChilliSoft
-import com.example.ui.theme.FilterCoffee
-import com.example.ui.theme.FilterCoffeeMuted
-import com.example.ui.theme.KolamWhite
-import com.example.ui.theme.Steel
-import com.example.ui.theme.Turmeric
+import com.example.ui.theme.KadaiTheme
 import com.example.util.BiometricHelper
 import com.google.android.libraries.identity.googleid.GetGoogleIdOption
 import com.google.android.libraries.identity.googleid.GetSignInWithGoogleOption
@@ -438,7 +432,7 @@ fun AuthScreen(
         color = MaterialTheme.colorScheme.background
     ) {
         Scaffold(
-            containerColor = KolamWhite
+            containerColor = KadaiTheme.colors.kolamWhite
         ) { innerPadding ->
             Box(
                 modifier = Modifier
@@ -456,35 +450,37 @@ fun AuthScreen(
                     horizontalAlignment = Alignment.CenterHorizontally
                 ) {
                     if (!isReturningUser) {
-                        Row(
-                            horizontalArrangement = Arrangement.spacedBy(8.dp),
-                            modifier = Modifier.padding(bottom = 16.dp)
-                        ) {
-                            LanguageChip(
-                                label = "English",
-                                selected = selectedLanguage == AppLanguage.ENGLISH,
-                                onClick = { onLanguageSelected(AppLanguage.ENGLISH) },
-                                testTag = "auth_lang_english"
-                            )
-                            LanguageChip(
-                                label = "தங்கிலீஷ்",
-                                selected = selectedLanguage == AppLanguage.TANGLISH,
-                                onClick = { onLanguageSelected(AppLanguage.TANGLISH) },
-                                testTag = "auth_lang_tanglish"
-                            )
-                            LanguageChip(
-                                label = "हिंग्लिश",
-                                selected = selectedLanguage == AppLanguage.HINGLISH,
-                                onClick = { onLanguageSelected(AppLanguage.HINGLISH) },
-                                testTag = "auth_lang_hinglish"
-                            )
-                        }
+                        SlidingSegmentedControl(
+                            options = listOf(
+                                SegmentedTabOption(label = "English", testTag = "auth_lang_english"),
+                                SegmentedTabOption(label = "தங்கிலீஷ்", testTag = "auth_lang_tanglish"),
+                                SegmentedTabOption(label = "हिंग्लिश", testTag = "auth_lang_hinglish")
+                            ),
+                            selectedIndex = when (selectedLanguage) {
+                                AppLanguage.ENGLISH -> 0
+                                AppLanguage.TANGLISH -> 1
+                                AppLanguage.HINGLISH -> 2
+                            },
+                            onSelect = { idx ->
+                                onLanguageSelected(
+                                    when (idx) {
+                                        0 -> AppLanguage.ENGLISH
+                                        1 -> AppLanguage.TANGLISH
+                                        else -> AppLanguage.HINGLISH
+                                    }
+                                )
+                            },
+                            labelPrefix = "authLang",
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(bottom = 16.dp)
+                        )
                     }
 
                     Surface(
                         shape = RoundedCornerShape(24.dp),
-                        border = BorderStroke(1.dp, Steel),
-                        color = Color.White,
+                        border = BorderStroke(1.dp, KadaiTheme.colors.steel),
+                        color = KadaiTheme.colors.surfaceWhite,
                         modifier = Modifier.fillMaxWidth()
                     ) {
                         Column(
@@ -504,7 +500,7 @@ fun AuthScreen(
                                 text = strings.appTitle,
                                 style = MaterialTheme.typography.headlineMedium,
                                 fontWeight = FontWeight.Bold,
-                                color = FilterCoffee
+                                color = KadaiTheme.colors.filterCoffee
                             )
                             Spacer(modifier = Modifier.height(6.dp))
                             Text(
@@ -529,7 +525,7 @@ fun AuthScreen(
                                 Text(
                                     text = strings.signInSubtitle,
                                     style = MaterialTheme.typography.bodyMedium,
-                                    color = FilterCoffee,
+                                    color = KadaiTheme.colors.filterCoffee,
                                     textAlign = TextAlign.Center
                                 )
 
@@ -563,8 +559,8 @@ fun AuthScreen(
                                     },
                                     enabled = !isLoading && !isAutoChecking,
                                     colors = ButtonDefaults.buttonColors(
-                                        containerColor = BananaLeaf,
-                                        contentColor = Color.White
+                                        containerColor = KadaiTheme.colors.bananaLeaf,
+                                        contentColor = KadaiTheme.colors.onBananaLeaf
                                     ),
                                     shape = RoundedCornerShape(14.dp),
                                     modifier = Modifier
@@ -575,7 +571,7 @@ fun AuthScreen(
                                     if (isLoading || isAutoChecking) {
                                         CircularProgressIndicator(
                                             modifier = Modifier.size(22.dp),
-                                            color = Color.White,
+                                            color = KadaiTheme.colors.onBananaLeaf,
                                             strokeWidth = 2.dp
                                         )
                                         Spacer(modifier = Modifier.size(10.dp))
@@ -600,7 +596,7 @@ fun AuthScreen(
                                         runCatching {
                                             val intent = Intent(
                                                 Intent.ACTION_VIEW,
-                                                Uri.parse("https://accounts.google.com/signin/recovery")
+                                                "https://accounts.google.com/signin/recovery".toUri()
                                             )
                                             context.startActivity(intent)
                                         }.onFailure {
@@ -613,15 +609,15 @@ fun AuthScreen(
                                 ) {
                                     Text(
                                         text = strings.forgotGooglePassword,
-                                        color = BananaLeaf,
+                                        color = KadaiTheme.colors.bananaLeaf,
                                         style = MaterialTheme.typography.bodyMedium
                                     )
                                 }
                             } else {
                                 Surface(
                                     shape = RoundedCornerShape(14.dp),
-                                    color = BananaLeafSoft,
-                                    border = BorderStroke(1.dp, BananaLeaf.copy(alpha = 0.25f)),
+                                    color = KadaiTheme.colors.bananaLeafSoft,
+                                    border = BorderStroke(1.dp, KadaiTheme.colors.bananaLeaf.copy(alpha = 0.25f)),
                                     modifier = Modifier.fillMaxWidth()
                                 ) {
                                     Row(
@@ -632,20 +628,20 @@ fun AuthScreen(
                                         Icon(
                                             imageVector = Icons.Rounded.Lock,
                                             contentDescription = strings.signedInAsLabel,
-                                            tint = BananaLeaf,
+                                            tint = KadaiTheme.colors.bananaLeaf,
                                             modifier = Modifier.size(18.dp)
                                         )
                                         Column(modifier = Modifier.weight(1f)) {
                                             Text(
                                                 text = strings.signedInAsLabel,
                                                 style = MaterialTheme.typography.labelSmall,
-                                                color = FilterCoffeeMuted
+                                                color = KadaiTheme.colors.filterCoffeeMuted
                                             )
                                             Text(
                                                 text = returningAccount.email,
                                                 style = MaterialTheme.typography.bodyMedium,
                                                 fontWeight = FontWeight.SemiBold,
-                                                color = FilterCoffee,
+                                                color = KadaiTheme.colors.filterCoffee,
                                                 maxLines = 1,
                                                 overflow = TextOverflow.Ellipsis,
                                                 modifier = Modifier.testTag("auth_signed_in_email")
@@ -658,7 +654,7 @@ fun AuthScreen(
                                 Text(
                                     text = strings.unlockSessionSubtitle,
                                     style = MaterialTheme.typography.bodyMedium,
-                                    color = FilterCoffeeMuted,
+                                    color = KadaiTheme.colors.filterCoffeeMuted,
                                     textAlign = TextAlign.Center
                                 )
 
@@ -708,8 +704,8 @@ fun AuthScreen(
                                         },
                                         enabled = returningActionsEnabled && passwordInput.isNotEmpty(),
                                         colors = ButtonDefaults.buttonColors(
-                                            containerColor = BananaLeaf,
-                                            contentColor = Color.White
+                                            containerColor = KadaiTheme.colors.bananaLeaf,
+                                            contentColor = KadaiTheme.colors.onBananaLeaf
                                         ),
                                         shape = RoundedCornerShape(14.dp),
                                         modifier = Modifier
@@ -720,7 +716,7 @@ fun AuthScreen(
                                         if (isVerifyingPin) {
                                             CircularProgressIndicator(
                                                 modifier = Modifier.size(20.dp),
-                                                color = Color.White,
+                                                color = KadaiTheme.colors.onBananaLeaf,
                                                 strokeWidth = 2.dp
                                             )
                                             Spacer(modifier = Modifier.width(10.dp))
@@ -742,8 +738,8 @@ fun AuthScreen(
                                                 launchFingerprintPrompt()
                                             },
                                             enabled = returningActionsEnabled,
-                                            border = BorderStroke(1.dp, BananaLeaf),
-                                            colors = ButtonDefaults.outlinedButtonColors(contentColor = BananaLeaf),
+                                            border = BorderStroke(1.dp, KadaiTheme.colors.bananaLeaf),
+                                            colors = ButtonDefaults.outlinedButtonColors(contentColor = KadaiTheme.colors.bananaLeaf),
                                             shape = RoundedCornerShape(14.dp),
                                             modifier = Modifier
                                                 .fillMaxWidth()
@@ -768,8 +764,8 @@ fun AuthScreen(
                                             onClick = { launchFingerprintPrompt() },
                                             enabled = returningActionsEnabled,
                                             colors = ButtonDefaults.buttonColors(
-                                                containerColor = BananaLeaf,
-                                                contentColor = Color.White
+                                                containerColor = KadaiTheme.colors.bananaLeaf,
+                                                contentColor = KadaiTheme.colors.onBananaLeaf
                                             ),
                                             shape = RoundedCornerShape(14.dp),
                                             modifier = Modifier
@@ -797,8 +793,8 @@ fun AuthScreen(
                                                     usePasswordMode = true
                                                 },
                                                 enabled = returningActionsEnabled,
-                                                border = BorderStroke(1.dp, BananaLeaf),
-                                                colors = ButtonDefaults.outlinedButtonColors(contentColor = BananaLeaf),
+                                                border = BorderStroke(1.dp, KadaiTheme.colors.bananaLeaf),
+                                                colors = ButtonDefaults.outlinedButtonColors(contentColor = KadaiTheme.colors.bananaLeaf),
                                                 shape = RoundedCornerShape(14.dp),
                                                 modifier = Modifier
                                                     .fillMaxWidth()
@@ -841,8 +837,8 @@ fun AuthScreen(
                                             },
                                             enabled = returningActionsEnabled,
                                             colors = ButtonDefaults.buttonColors(
-                                                containerColor = BananaLeaf,
-                                                contentColor = Color.White
+                                                containerColor = KadaiTheme.colors.bananaLeaf,
+                                                contentColor = KadaiTheme.colors.onBananaLeaf
                                             ),
                                             shape = RoundedCornerShape(14.dp),
                                             modifier = Modifier
@@ -853,7 +849,7 @@ fun AuthScreen(
                                             if (isVerifyingForgotPassword) {
                                                 CircularProgressIndicator(
                                                     modifier = Modifier.size(20.dp),
-                                                    color = Color.White,
+                                                    color = KadaiTheme.colors.onBananaLeaf,
                                                     strokeWidth = 2.dp
                                                 )
                                                 Spacer(modifier = Modifier.width(10.dp))
@@ -904,19 +900,19 @@ fun AuthScreen(
                                     if (isVerifyingForgotPassword) {
                                         CircularProgressIndicator(
                                             modifier = Modifier.size(18.dp),
-                                            color = BananaLeaf,
+                                            color = KadaiTheme.colors.bananaLeaf,
                                             strokeWidth = 2.dp
                                         )
                                         Spacer(modifier = Modifier.width(8.dp))
                                         Text(
                                             text = strings.verifyingIdentity,
-                                            color = BananaLeaf,
+                                            color = KadaiTheme.colors.bananaLeaf,
                                             style = MaterialTheme.typography.bodyMedium
                                         )
                                     } else {
                                         Text(
                                             text = strings.forgotPasswordLink,
-                                            color = BananaLeaf,
+                                            color = KadaiTheme.colors.bananaLeaf,
                                             style = MaterialTheme.typography.bodyMedium,
                                             fontWeight = FontWeight.SemiBold
                                         )
@@ -936,7 +932,7 @@ fun AuthScreen(
                                     if (isSwitchingAccount) {
                                         CircularProgressIndicator(
                                             modifier = Modifier.size(16.dp),
-                                            color = FilterCoffeeMuted,
+                                            color = KadaiTheme.colors.filterCoffeeMuted,
                                             strokeWidth = 2.dp
                                         )
                                         Spacer(modifier = Modifier.width(8.dp))
@@ -944,14 +940,14 @@ fun AuthScreen(
                                         Icon(
                                             imageVector = AppIcons.Logout,
                                             contentDescription = strings.switchAccountSignOut,
-                                            tint = FilterCoffeeMuted,
+                                            tint = KadaiTheme.colors.filterCoffeeMuted,
                                             modifier = Modifier.size(16.dp)
                                         )
                                         Spacer(modifier = Modifier.width(6.dp))
                                     }
                                     Text(
                                         text = strings.switchAccountSignOut,
-                                        color = FilterCoffeeMuted,
+                                        color = KadaiTheme.colors.filterCoffeeMuted,
                                         style = MaterialTheme.typography.bodySmall
                                     )
                                 }
@@ -964,7 +960,7 @@ fun AuthScreen(
                         modifier = Modifier
                             .size(10.dp)
                             .clip(CircleShape)
-                            .background(Turmeric)
+                            .background(KadaiTheme.colors.turmeric)
                     )
                 }
             }
@@ -975,34 +971,15 @@ fun AuthScreen(
 @Composable
 private fun AuthErrorBanner(message: String) {
     Surface(
-        color = ChilliSoft,
+        color = KadaiTheme.colors.chilliSoft,
         shape = RoundedCornerShape(12.dp),
         modifier = Modifier.fillMaxWidth()
     ) {
         Text(
             text = message,
-            color = Chilli,
+            color = KadaiTheme.colors.chilli,
             style = MaterialTheme.typography.bodyMedium,
             modifier = Modifier.padding(12.dp)
         )
     }
-}
-
-@Composable
-private fun LanguageChip(
-    label: String,
-    selected: Boolean,
-    onClick: () -> Unit,
-    testTag: String
-) {
-    FilterChip(
-        selected = selected,
-        onClick = onClick,
-        label = { Text(label) },
-        colors = FilterChipDefaults.filterChipColors(
-            selectedContainerColor = BananaLeafSoft,
-            selectedLabelColor = BananaLeaf
-        ),
-        modifier = Modifier.testTag(testTag)
-    )
 }

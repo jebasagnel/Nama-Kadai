@@ -230,6 +230,13 @@ object AppIcons {
         )
     }
 
+    val Widgets: ImageVector by lazy {
+        icon(
+            name = "Widgets",
+            pathData = "M13,13v8h8v-8h-8zM3,21h8v-8H3v8zM3,3v8h8V3H3zM16.66,1.69L11,7.34 16.66,13l5.66,-5.66 -5.66,-5.65z"
+        )
+    }
+
     private fun icon(
         name: String,
         pathData: String,

@@ -7,6 +7,7 @@
     android:minHeight="52dp"
     android:minResizeWidth="110dp"
     android:minResizeHeight="48dp"
+    android:previewLayout="@layout/preview_quick_bill_widget"
     android:resizeMode="horizontal|vertical"
     android:targetCellWidth="2"
     android:targetCellHeight="1"

@@ -16,8 +16,8 @@ android {
     applicationId = "com.aistudio.kadaiorder.rkmpxq"
     minSdk = 24
     targetSdk = 36
-    versionCode = 10
-    versionName = "1.2.7"
+    versionCode = 12
+    versionName = "1.3.1"
 
     testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
   }
@@ -42,6 +42,7 @@ android {
 
   buildTypes {
     release {
+      buildConfigField("boolean", "PREVIEW_SANDBOX_AUTH", "false")
       isCrunchPngs = true
       isMinifyEnabled = true
       isShrinkResources = true
@@ -51,6 +52,7 @@ android {
       signingConfig = signingConfigs.getByName("release")
     }
     debug {
+      buildConfigField("boolean", "PREVIEW_SANDBOX_AUTH", "true")
       // Do not remove or modify this signingConfig assignment. It is necessary for Android apps in
       // AI Studio.
       signingConfig = signingConfigs.getByName("debugConfig")

@@ -472,4 +472,59 @@ test("Orders support SPLIT payment settlement with cashAmount and upiAmount and 
   );
 });
 
+test("Preview audits accept isolated ai_studio_preview writes only and block reads/deletes/prod-tampering", async () => {
+  const unauthDb = testEnv.unauthenticatedContext().firestore();
+  const now = new Date(Date.now() - 1000);
+  const sessionId = "preview_session_abc123";
+
+  await assertSucceeds(
+    unauthDb.collection("preview_audits").doc(sessionId).set({
+      env: "ai_studio_preview",
+      previewSessionId: sessionId,
+      actionType: "PREVIEW_APP_READY",
+      clientTimestampMillis: Date.now() - 1000,
+      timestamp: now,
+      detail: "Loaded home",
+    })
+  );
+
+  await assertSucceeds(
+    unauthDb.collection("preview_audits").doc(sessionId).collection("events").doc("evt_1").set({
+      env: "ai_studio_preview",
+      previewSessionId: sessionId,
+      actionType: "PREVIEW_CREATE_ORDER",
+      clientTimestampMillis: Date.now() - 1000,
+      timestamp: now,
+    })
+  );
+
+  // Reading or deleting preview_audits must be denied
+  await assertFails(unauthDb.collection("preview_audits").doc(sessionId).get());
+  await assertFails(unauthDb.collection("preview_audits").doc(sessionId).delete());
+
+  // Non-preview env or mismatched sessionId must be denied
+  await assertFails(
+    unauthDb.collection("preview_audits").doc(sessionId).set({
+      env: "release",
+      previewSessionId: sessionId,
+      actionType: "TAMPER",
+      clientTimestampMillis: Date.now() - 1000,
+      timestamp: now,
+    })
+  );
+  await assertFails(
+    unauthDb.collection("preview_audits").doc("invalid_prefix").set({
+      env: "ai_studio_preview",
+      previewSessionId: "invalid_prefix",
+      actionType: "TAMPER",
+      clientTimestampMillis: Date.now() - 1000,
+      timestamp: now,
+    })
+  );
+
+  // Production /users collections remain locked to unauthenticated clients
+  await assertFails(unauthDb.collection("users").doc(ALICE_UID).set(validProfile(ALICE_UID, now)));
+});
+
+
 

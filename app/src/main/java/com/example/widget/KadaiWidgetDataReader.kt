@@ -13,9 +13,31 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 
 object KadaiWidgetDataReader {
+    const val MAX_WIDGET_QUERY_LIMIT = 500
 
     /**
-     * Reads cached local Room & preferences data for Glance widgets.
+     * Fast preferences-only snapshot for QuickBillWidget so 2x1 shortcut renders
+     * without opening or querying Room.
+     */
+    fun loadQuickBillSnapshot(context: Context): KadaiWidgetSnapshot {
+        val appContext = context.applicationContext
+        val alertPrefs = SharedPrefsSmartAlertPrefs(appContext)
+        val activeUid = alertPrefs.getActiveUid().trim()
+        if (activeUid.isEmpty()) {
+            return KadaiWidgetSnapshot(isSignedIn = false)
+        }
+        val metrics = alertPrefs.getMetrics(activeUid)
+        val tableMgmtEnabled = SharedPrefsTableManagementPrefs(appContext).isEnabled(activeUid)
+        return KadaiWidgetSnapshot(
+            isSignedIn = true,
+            shopName = metrics.shopName,
+            language = metrics.language,
+            tableManagementEnabled = tableMgmtEnabled
+        )
+    }
+
+    /**
+     * Reads bounded cached local Room & preferences data for Glance widgets.
      * Never performs Firestore or network operations.
      */
     suspend fun loadSnapshot(
@@ -31,10 +53,15 @@ object KadaiWidgetDataReader {
 
         val metrics = alertPrefs.getMetrics(activeUid)
         val tableMgmtEnabled = SharedPrefsTableManagementPrefs(appContext).isEnabled(activeUid)
+        val bizDate = BusinessDayUtils.computeBusinessDate(nowMillis, metrics.businessDayEndMinutes)
         val entities = runCatching {
             KadaiLocalDatabase.getInstance(appContext)
                 .orderRecordDao()
-                .getOrdersForUser(activeUid)
+                .getWidgetRelevantOrders(
+                    uid = activeUid,
+                    todayBizDate = bizDate,
+                    limit = MAX_WIDGET_QUERY_LIMIT
+                )
         }.getOrElse { emptyList() }
 
         return KadaiWidgetSnapshotMapper.buildSnapshot(

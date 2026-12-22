@@ -23,8 +23,8 @@ import androidx.glance.layout.Alignment
 import androidx.glance.layout.Box
 import androidx.glance.layout.Row
 import androidx.glance.layout.Spacer
-import androidx.glance.layout.fillMaxHeight
 import androidx.glance.layout.fillMaxSize
+import androidx.glance.layout.height
 import androidx.glance.layout.padding
 import androidx.glance.layout.size
 import androidx.glance.layout.width
@@ -47,7 +47,7 @@ class QuickBillWidget : GlanceAppWidget() {
     )
 
     override suspend fun provideGlance(context: Context, id: GlanceId) {
-        val snapshot = runCatching { KadaiWidgetDataReader.loadSnapshot(context) }
+        val snapshot = runCatching { KadaiWidgetDataReader.loadQuickBillSnapshot(context) }
             .getOrElse { KadaiWidgetSnapshot(isSignedIn = false) }
         provideContent {
             GlanceTheme {
@@ -65,70 +65,72 @@ private fun QuickBillContent(
     val size = LocalSize.current
     val strings = WidgetLocalizedStrings(snapshot.language)
     val secondaryLabel = strings.secondaryQuickLabel(snapshot.tableManagementEnabled)
+    val showBrandIcon = size.width >= 200.dp
     val showBrandLabel = size.width >= 260.dp
-    val showAddIcon = size.width >= 170.dp
+    val isNarrow = size.width < 200.dp
+    val primaryLabel = if (isNarrow) strings.compactNewOrderLabel else strings.newOrderLabel
 
     Row(
         modifier = GlanceModifier
             .fillMaxSize()
             .background(ImageProvider(R.drawable.widget_card_surface))
             .cornerRadius(22.dp)
-            .padding(horizontal = 10.dp, vertical = 8.dp),
+            .padding(horizontal = if (isNarrow) 8.dp else 10.dp, vertical = 8.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        Box(
-            modifier = GlanceModifier
-                .size(34.dp)
-                .background(ImageProvider(R.drawable.widget_badge_green_soft))
-                .cornerRadius(12.dp)
-                .clickable(WidgetIntents.openRouteAction(context, KadaiWidgetRoutes.ROUTE_TABLES)),
-            contentAlignment = Alignment.Center
-        ) {
-            Image(
-                provider = ImageProvider(R.drawable.ic_stat_kadai),
-                contentDescription = strings.appName,
-                colorFilter = ColorFilter.tint(KadaiWidgetPalette.primaryGreen),
-                modifier = GlanceModifier.size(18.dp)
-            )
-        }
+        if (showBrandIcon) {
+            Box(
+                modifier = GlanceModifier
+                    .size(34.dp)
+                    .background(ImageProvider(R.drawable.widget_badge_green_soft))
+                    .cornerRadius(12.dp)
+                    .clickable(WidgetIntents.openRouteAction(context, KadaiWidgetRoutes.ROUTE_TABLES)),
+                contentAlignment = Alignment.Center
+            ) {
+                Image(
+                    provider = ImageProvider(R.drawable.ic_stat_kadai),
+                    contentDescription = strings.appName,
+                    colorFilter = ColorFilter.tint(KadaiWidgetPalette.primaryGreen),
+                    modifier = GlanceModifier.size(18.dp)
+                )
+            }
 
-        if (showBrandLabel) {
+            if (showBrandLabel) {
+                Spacer(modifier = GlanceModifier.width(8.dp))
+                Text(
+                    text = strings.appName,
+                    style = TextStyle(
+                        color = KadaiWidgetPalette.textPrimary,
+                        fontSize = 13.sp,
+                        fontWeight = FontWeight.Bold
+                    ),
+                    maxLines = 1
+                )
+            }
+
             Spacer(modifier = GlanceModifier.width(8.dp))
-            Text(
-                text = strings.appName,
-                style = TextStyle(
-                    color = KadaiWidgetPalette.textPrimary,
-                    fontSize = 13.sp,
-                    fontWeight = FontWeight.Bold
-                ),
-                maxLines = 1
-            )
         }
-
-        Spacer(modifier = GlanceModifier.width(8.dp))
 
         Row(
             modifier = GlanceModifier
                 .defaultWeight()
-                .fillMaxHeight()
+                .height(40.dp)
                 .background(ImageProvider(R.drawable.widget_pill_green))
                 .cornerRadius(16.dp)
                 .clickable(WidgetIntents.openRouteAction(context, KadaiWidgetRoutes.ROUTE_NEW_ORDER))
-                .padding(horizontal = 10.dp, vertical = 6.dp),
+                .padding(horizontal = 8.dp, vertical = 6.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
-            if (showAddIcon) {
-                Image(
-                    provider = ImageProvider(R.drawable.ic_widget_add),
-                    contentDescription = null,
-                    colorFilter = ColorFilter.tint(KadaiWidgetPalette.onPrimary),
-                    modifier = GlanceModifier.size(16.dp)
-                )
-                Spacer(modifier = GlanceModifier.width(4.dp))
-            }
+            Image(
+                provider = ImageProvider(R.drawable.ic_widget_add),
+                contentDescription = null,
+                colorFilter = ColorFilter.tint(KadaiWidgetPalette.onPrimary),
+                modifier = GlanceModifier.size(14.dp)
+            )
+            Spacer(modifier = GlanceModifier.width(4.dp))
             Text(
-                text = strings.newOrderLabel,
+                text = primaryLabel,
                 style = TextStyle(
                     color = KadaiWidgetPalette.onPrimary,
                     fontSize = 12.sp,
@@ -142,11 +144,11 @@ private fun QuickBillContent(
 
         Box(
             modifier = GlanceModifier
-                .fillMaxHeight()
+                .height(40.dp)
                 .background(ImageProvider(R.drawable.widget_pill_muted))
                 .cornerRadius(16.dp)
                 .clickable(WidgetIntents.openRouteAction(context, KadaiWidgetRoutes.ROUTE_TABLES))
-                .padding(horizontal = 10.dp, vertical = 6.dp),
+                .padding(horizontal = if (isNarrow) 10.dp else 12.dp, vertical = 6.dp),
             contentAlignment = Alignment.Center
         ) {
             Text(

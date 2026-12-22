@@ -109,17 +109,7 @@ import com.example.data.model.buildChairId
 import com.example.data.model.buildChairLabel
 import com.example.data.model.mergeSeatAllocations
 import com.example.i18n.UiStrings
-import com.example.ui.theme.BananaLeaf
-import com.example.ui.theme.BananaLeafSoft
-import com.example.ui.theme.Chilli
-import com.example.ui.theme.ChilliSoft
-import com.example.ui.theme.FilterCoffee
-import com.example.ui.theme.FilterCoffeeMuted
-import com.example.ui.theme.Steel
-import com.example.ui.theme.SurfaceMuted
-import com.example.ui.theme.SurfaceWhite
-import com.example.ui.theme.Turmeric
-import com.example.ui.theme.TurmericSoft
+import com.example.ui.theme.KadaiTheme
 import com.example.util.BusinessDayUtils
 import com.example.util.ImageEncodeResult
 import com.example.util.ImageUtils
@@ -132,7 +122,7 @@ fun DietaryMark(
     size: Dp = 15.dp,
     contentDescription: String? = null
 ) {
-    val markColor = if (isVeg) BananaLeaf else Chilli
+    val markColor = if (isVeg) KadaiTheme.colors.bananaLeaf else KadaiTheme.colors.chilli
     val semanticsModifier = if (contentDescription != null) {
         modifier.semantics { this.contentDescription = contentDescription }
     } else {
@@ -183,14 +173,14 @@ fun DietaryTypeSelector(
         options.forEach { (type, label) ->
             val isSelected = selected == type
             val isVeg = type == DietaryType.VEG
-            val accent = if (isVeg) BananaLeaf else Chilli
-            val softBg = if (isVeg) BananaLeafSoft else ChilliSoft
+            val accent = if (isVeg) KadaiTheme.colors.bananaLeaf else KadaiTheme.colors.chilli
+            val softBg = if (isVeg) KadaiTheme.colors.bananaLeafSoft else KadaiTheme.colors.chilliSoft
             Surface(
                 shape = RoundedCornerShape(if (compact) 10.dp else 12.dp),
-                color = if (isSelected) softBg else SurfaceWhite,
+                color = if (isSelected) softBg else KadaiTheme.colors.surfaceWhite,
                 border = BorderStroke(
                     width = if (isSelected) 1.5.dp else 1.dp,
-                    color = if (isSelected) accent else Steel
+                    color = if (isSelected) accent else KadaiTheme.colors.steel
                 ),
                 modifier = Modifier
                     .weight(1f)
@@ -212,7 +202,7 @@ fun DietaryTypeSelector(
                         text = label,
                         style = if (compact) MaterialTheme.typography.labelLarge else MaterialTheme.typography.bodyLarge,
                         fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
-                        color = if (isSelected) accent else FilterCoffee,
+                        color = if (isSelected) accent else KadaiTheme.colors.filterCoffee,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
                     )
@@ -225,8 +215,8 @@ fun DietaryTypeSelector(
 @Composable
 fun OfflineBanner(text: String) {
     Surface(
-        color = TurmericSoft,
-        border = BorderStroke(1.dp, Turmeric),
+        color = KadaiTheme.colors.turmericSoft,
+        border = BorderStroke(1.dp, KadaiTheme.colors.turmeric),
         modifier = Modifier.fillMaxWidth()
     ) {
         Row(
@@ -239,14 +229,14 @@ fun OfflineBanner(text: String) {
             Icon(
                 imageVector = AppIcons.CloudOff,
                 contentDescription = null,
-                tint = FilterCoffee,
+                tint = KadaiTheme.colors.filterCoffee,
                 modifier = Modifier.size(18.dp)
             )
             Text(
                 text = text,
                 style = MaterialTheme.typography.bodyMedium,
                 fontWeight = FontWeight.SemiBold,
-                color = FilterCoffee
+                color = KadaiTheme.colors.filterCoffee
             )
         }
     }
@@ -261,8 +251,8 @@ fun SkeletonLoadingCards() {
         repeat(3) {
             Surface(
                 shape = MaterialTheme.shapes.medium,
-                color = SurfaceMuted,
-                border = BorderStroke(1.dp, Steel),
+                color = KadaiTheme.colors.surfaceMuted,
+                border = BorderStroke(1.dp, KadaiTheme.colors.steel),
                 modifier = Modifier
                     .fillMaxWidth()
                     .height(84.dp)
@@ -282,8 +272,8 @@ fun ErrorStateView(
 ) {
     Surface(
         shape = MaterialTheme.shapes.large,
-        color = ChilliSoft,
-        border = BorderStroke(1.dp, Chilli.copy(alpha = 0.35f)),
+        color = KadaiTheme.colors.chilliSoft,
+        border = BorderStroke(1.dp, KadaiTheme.colors.chilli.copy(alpha = 0.35f)),
         modifier = modifier
             .fillMaxWidth()
             .padding(16.dp)
@@ -296,17 +286,17 @@ fun ErrorStateView(
             Icon(
                 imageVector = AppIcons.ErrorOutline,
                 contentDescription = null,
-                tint = Chilli,
+                tint = KadaiTheme.colors.chilli,
                 modifier = Modifier.size(36.dp)
             )
             Text(
                 text = message,
                 style = MaterialTheme.typography.bodyLarge,
-                color = FilterCoffee
+                color = KadaiTheme.colors.filterCoffee
             )
             Button(
                 onClick = onRetry,
-                colors = ButtonDefaults.buttonColors(containerColor = BananaLeaf),
+                colors = ButtonDefaults.buttonColors(containerColor = KadaiTheme.colors.bananaLeaf),
                 modifier = Modifier.testTag("retry_button")
             ) {
                 Text(retryLabel)
@@ -314,8 +304,8 @@ fun ErrorStateView(
             if (secondaryLabel != null && onSecondary != null) {
                 OutlinedButton(
                     onClick = onSecondary,
-                    colors = ButtonDefaults.outlinedButtonColors(contentColor = Chilli),
-                    border = BorderStroke(1.dp, Chilli.copy(alpha = 0.6f)),
+                    colors = ButtonDefaults.outlinedButtonColors(contentColor = KadaiTheme.colors.chilli),
+                    border = BorderStroke(1.dp, KadaiTheme.colors.chilli.copy(alpha = 0.6f)),
                     modifier = Modifier.testTag("error_logout_button")
                 ) {
                     Text(secondaryLabel)
@@ -357,18 +347,18 @@ fun TableSeatCard(
 
     val borderColor by animateColorAsState(
         targetValue = when {
-            isHighlighted -> BananaLeaf
-            isFull -> Chilli.copy(alpha = 0.45f)
-            else -> Steel
+            isHighlighted -> KadaiTheme.colors.bananaLeaf
+            isFull -> KadaiTheme.colors.chilli.copy(alpha = 0.45f)
+            else -> KadaiTheme.colors.steel
         },
         animationSpec = tween(180),
         label = "tableBorder"
     )
     val containerColor by animateColorAsState(
         targetValue = when {
-            isHighlighted -> BananaLeafSoft
-            isFull -> ChilliSoft.copy(alpha = 0.55f)
-            else -> SurfaceWhite
+            isHighlighted -> KadaiTheme.colors.bananaLeafSoft
+            isFull -> KadaiTheme.colors.chilliSoft.copy(alpha = 0.55f)
+            else -> KadaiTheme.colors.surfaceWhite
         },
         animationSpec = tween(180),
         label = "tableBg"
@@ -407,7 +397,7 @@ fun TableSeatCard(
                     text = table.name,
                     style = MaterialTheme.typography.titleMedium,
                     fontWeight = FontWeight.Bold,
-                    color = FilterCoffee,
+                    color = KadaiTheme.colors.filterCoffee,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                     modifier = Modifier.weight(1f)
@@ -415,27 +405,27 @@ fun TableSeatCard(
                 if (mergedSelectedSeats > 0) {
                     Surface(
                         shape = RoundedCornerShape(6.dp),
-                        color = BananaLeaf
+                        color = KadaiTheme.colors.bananaLeaf
                     ) {
                         Text(
                             text = strings.linkedSeatsCountLabel.format(mergedSelectedSeats),
                             style = MaterialTheme.typography.labelSmall,
                             fontWeight = FontWeight.Bold,
-                            color = Color.White,
+                            color = KadaiTheme.colors.onBananaLeaf,
                             modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
                         )
                     }
                 } else if (linkedOwnerBadges.isNotEmpty()) {
                     Surface(
                         shape = RoundedCornerShape(6.dp),
-                        color = TurmericSoft,
-                        border = BorderStroke(1.dp, Turmeric)
+                        color = KadaiTheme.colors.turmericSoft,
+                        border = BorderStroke(1.dp, KadaiTheme.colors.turmeric)
                     ) {
                         Text(
                             text = linkedOwnerBadges.joinToString(" "),
                             style = MaterialTheme.typography.labelSmall,
                             fontWeight = FontWeight.Bold,
-                            color = FilterCoffee,
+                            color = KadaiTheme.colors.filterCoffee,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
                             modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
@@ -475,12 +465,12 @@ fun TableSeatCard(
                     text = statusText,
                     style = MaterialTheme.typography.labelMedium,
                     fontWeight = FontWeight.SemiBold,
-                    color = if (isFull) Chilli else BananaLeaf
+                    color = if (isFull) KadaiTheme.colors.chilli else KadaiTheme.colors.bananaLeaf
                 )
                 Text(
                     text = "$takenSeats/$totalSeats",
                     style = MaterialTheme.typography.labelSmall,
-                    color = FilterCoffeeMuted
+                    color = KadaiTheme.colors.filterCoffeeMuted
                 )
             }
         }
@@ -491,17 +481,17 @@ fun TableSeatCard(
 private fun ChairDot(isTaken: Boolean, isFullTable: Boolean) {
     val chairTint by animateColorAsState(
         targetValue = when {
-            !isTaken -> BananaLeaf
-            isFullTable -> Chilli
-            else -> FilterCoffeeMuted.copy(alpha = 0.55f)
+            !isTaken -> KadaiTheme.colors.bananaLeaf
+            isFullTable -> KadaiTheme.colors.chilli
+            else -> KadaiTheme.colors.filterCoffeeMuted.copy(alpha = 0.55f)
         },
         animationSpec = tween(180),
         label = "chairTint"
     )
     Surface(
         shape = RoundedCornerShape(6.dp),
-        color = if (!isTaken) TurmericSoft else if (isFullTable) ChilliSoft else SurfaceMuted,
-        border = BorderStroke(1.dp, if (!isTaken) Turmeric else chairTint.copy(alpha = 0.4f)),
+        color = if (!isTaken) KadaiTheme.colors.turmericSoft else if (isFullTable) KadaiTheme.colors.chilliSoft else KadaiTheme.colors.surfaceMuted,
+        border = BorderStroke(1.dp, if (!isTaken) KadaiTheme.colors.turmeric else chairTint.copy(alpha = 0.4f)),
         modifier = Modifier.size(22.dp)
     ) {
         Box(contentAlignment = Alignment.Center) {
@@ -548,37 +538,37 @@ fun InteractiveChairPicker(
                 text = strings.tapChairsToSelect,
                 style = MaterialTheme.typography.labelLarge,
                 fontWeight = FontWeight.SemiBold,
-                color = FilterCoffee
+                color = KadaiTheme.colors.filterCoffee
             )
             Text(
                 text = strings.seatSelectedCountMsg.format(selectedIndices.size),
                 style = MaterialTheme.typography.labelLarge,
                 fontWeight = FontWeight.Bold,
-                color = BananaLeaf
+                color = KadaiTheme.colors.bananaLeaf
             )
         }
 
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             Surface(
-                color = BananaLeafSoft,
+                color = KadaiTheme.colors.bananaLeafSoft,
                 shape = RoundedCornerShape(8.dp)
             ) {
                 Text(
                     text = strings.availableSeatsCountLabel.format(freeCount),
                     style = MaterialTheme.typography.labelMedium,
-                    color = BananaLeaf,
+                    color = KadaiTheme.colors.bananaLeaf,
                     fontWeight = FontWeight.SemiBold,
                     modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
                 )
             }
             Surface(
-                color = SurfaceMuted,
+                color = KadaiTheme.colors.surfaceMuted,
                 shape = RoundedCornerShape(8.dp)
             ) {
                 Text(
                     text = strings.occupiedSeatsCountLabel.format(effectiveTakenCount),
                     style = MaterialTheme.typography.labelMedium,
-                    color = FilterCoffeeMuted,
+                    color = KadaiTheme.colors.filterCoffeeMuted,
                     fontWeight = FontWeight.SemiBold,
                     modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
                 )
@@ -601,26 +591,26 @@ fun InteractiveChairPicker(
                 val isSelected = !isOccupied && selectedIndices.contains(index)
                 val bgColor by animateColorAsState(
                     targetValue = when {
-                        isOccupied -> SurfaceMuted
-                        isSelected -> BananaLeaf
-                        else -> TurmericSoft
+                        isOccupied -> KadaiTheme.colors.surfaceMuted
+                        isSelected -> KadaiTheme.colors.bananaLeaf
+                        else -> KadaiTheme.colors.turmericSoft
                     },
                     animationSpec = tween(160),
                     label = "chairBg_$index"
                 )
                 val borderColor by animateColorAsState(
                     targetValue = when {
-                        isOccupied -> Steel
-                        isSelected -> BananaLeaf
-                        else -> Turmeric
+                        isOccupied -> KadaiTheme.colors.steel
+                        isSelected -> KadaiTheme.colors.bananaLeaf
+                        else -> KadaiTheme.colors.turmeric
                     },
                     animationSpec = tween(160),
                     label = "chairBorder_$index"
                 )
                 val iconTint = when {
-                    isOccupied -> FilterCoffeeMuted.copy(alpha = 0.45f)
-                    isSelected -> Color.White
-                    else -> FilterCoffee
+                    isOccupied -> KadaiTheme.colors.filterCoffeeMuted.copy(alpha = 0.45f)
+                    isSelected -> KadaiTheme.colors.onBananaLeaf
+                    else -> KadaiTheme.colors.filterCoffee
                 }
 
                 Surface(
@@ -668,15 +658,15 @@ fun InteractiveChairPicker(
                         if (isLinked && state.ownerBadge.isNotBlank()) {
                             Surface(
                                 shape = RoundedCornerShape(4.dp),
-                                color = TurmericSoft,
-                                border = BorderStroke(0.75.dp, Turmeric)
+                                color = KadaiTheme.colors.turmericSoft,
+                                border = BorderStroke(0.75.dp, KadaiTheme.colors.turmeric)
                             ) {
                                 Text(
                                     text = state.ownerBadge,
                                     fontSize = 9.sp,
                                     lineHeight = 11.sp,
                                     fontWeight = FontWeight.Bold,
-                                    color = FilterCoffee,
+                                    color = KadaiTheme.colors.filterCoffee,
                                     maxLines = 1,
                                     modifier = Modifier.padding(horizontal = 4.dp, vertical = 1.dp)
                                 )
@@ -743,8 +733,8 @@ fun LinkSeatsBottomSheet(
     ModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = sheetState,
-        containerColor = SurfaceWhite,
-        contentColor = FilterCoffee
+        containerColor = KadaiTheme.colors.surfaceWhite,
+        contentColor = KadaiTheme.colors.filterCoffee
     ) {
         Column(
             modifier = Modifier
@@ -762,13 +752,13 @@ fun LinkSeatsBottomSheet(
                 Icon(
                     imageVector = AppIcons.TableRestaurant,
                     contentDescription = null,
-                    tint = BananaLeaf
+                    tint = KadaiTheme.colors.bananaLeaf
                 )
                 Text(
                     text = strings.linkSeatsTitle.format(primaryTableName.ifBlank { primaryTableId }),
                     style = MaterialTheme.typography.titleLarge,
                     fontWeight = FontWeight.Bold,
-                    color = FilterCoffee,
+                    color = KadaiTheme.colors.filterCoffee,
                     modifier = Modifier.weight(1f)
                 )
             }
@@ -776,13 +766,13 @@ fun LinkSeatsBottomSheet(
             Text(
                 text = strings.linkSeatsHint,
                 style = MaterialTheme.typography.bodyMedium,
-                color = FilterCoffeeMuted
+                color = KadaiTheme.colors.filterCoffeeMuted
             )
 
             Surface(
                 shape = MaterialTheme.shapes.medium,
-                color = BananaLeafSoft,
-                border = BorderStroke(1.dp, BananaLeaf.copy(alpha = 0.4f)),
+                color = KadaiTheme.colors.bananaLeafSoft,
+                border = BorderStroke(1.dp, KadaiTheme.colors.bananaLeaf.copy(alpha = 0.4f)),
                 modifier = Modifier.fillMaxWidth()
             ) {
                 Column(
@@ -793,12 +783,12 @@ fun LinkSeatsBottomSheet(
                         text = strings.mergedTotalGuestsLabel.format(totalCombinedSeats),
                         style = MaterialTheme.typography.titleMedium,
                         fontWeight = FontWeight.Bold,
-                        color = BananaLeaf
+                        color = KadaiTheme.colors.bananaLeaf
                     )
                     Text(
                         text = previewSummary.joinToString(" + ") { "${it.tableName} (${it.seatsCount})" },
                         style = MaterialTheme.typography.bodyMedium,
-                        color = FilterCoffee
+                        color = KadaiTheme.colors.filterCoffee
                     )
                 }
             }
@@ -806,13 +796,13 @@ fun LinkSeatsBottomSheet(
             if (candidateTables.isEmpty()) {
                 Surface(
                     shape = MaterialTheme.shapes.medium,
-                    color = SurfaceMuted,
+                    color = KadaiTheme.colors.surfaceMuted,
                     modifier = Modifier.fillMaxWidth()
                 ) {
                     Text(
                         text = strings.noOtherTablesToLinkMsg,
                         style = MaterialTheme.typography.bodyMedium,
-                        color = FilterCoffeeMuted,
+                        color = KadaiTheme.colors.filterCoffeeMuted,
                         modifier = Modifier.padding(16.dp)
                     )
                 }
@@ -840,10 +830,10 @@ fun LinkSeatsBottomSheet(
 
                         Surface(
                             shape = MaterialTheme.shapes.medium,
-                            color = if (selectedInTable > 0) BananaLeafSoft.copy(alpha = 0.45f) else SurfaceWhite,
+                            color = if (selectedInTable > 0) KadaiTheme.colors.bananaLeafSoft.copy(alpha = 0.45f) else KadaiTheme.colors.surfaceWhite,
                             border = BorderStroke(
                                 width = if (selectedInTable > 0) 2.dp else 1.dp,
-                                color = if (selectedInTable > 0) BananaLeaf else Steel
+                                color = if (selectedInTable > 0) KadaiTheme.colors.bananaLeaf else KadaiTheme.colors.steel
                             ),
                             modifier = Modifier
                                 .fillMaxWidth()
@@ -862,7 +852,7 @@ fun LinkSeatsBottomSheet(
                                         text = tbl.name,
                                         style = MaterialTheme.typography.titleMedium,
                                         fontWeight = FontWeight.Bold,
-                                        color = FilterCoffee
+                                        color = KadaiTheme.colors.filterCoffee
                                     )
                                     Text(
                                         text = if (selectedInTable > 0) {
@@ -871,7 +861,7 @@ fun LinkSeatsBottomSheet(
                                             strings.freeLabel.format(freeOrOwnedCount)
                                         },
                                         style = MaterialTheme.typography.labelMedium,
-                                        color = if (selectedInTable > 0 || freeOrOwnedCount > 0) BananaLeaf else Chilli,
+                                        color = if (selectedInTable > 0 || freeOrOwnedCount > 0) KadaiTheme.colors.bananaLeaf else KadaiTheme.colors.chilli,
                                         fontWeight = FontWeight.SemiBold
                                     )
                                 }
@@ -906,16 +896,16 @@ fun LinkSeatsBottomSheet(
                                         Surface(
                                             shape = RoundedCornerShape(10.dp),
                                             color = when {
-                                                !isSelectable -> SurfaceMuted
-                                                isSelected -> BananaLeaf
-                                                else -> TurmericSoft
+                                                !isSelectable -> KadaiTheme.colors.surfaceMuted
+                                                isSelected -> KadaiTheme.colors.bananaLeaf
+                                                else -> KadaiTheme.colors.turmericSoft
                                             },
                                             border = BorderStroke(
                                                 width = if (isSelected) 2.dp else 1.dp,
                                                 color = when {
-                                                    !isSelectable -> Steel
-                                                    isSelected -> BananaLeaf
-                                                    else -> Turmeric
+                                                    !isSelectable -> KadaiTheme.colors.steel
+                                                    isSelected -> KadaiTheme.colors.bananaLeaf
+                                                    else -> KadaiTheme.colors.turmeric
                                                 }
                                             ),
                                             modifier = Modifier
@@ -955,9 +945,9 @@ fun LinkSeatsBottomSheet(
                                                     imageVector = AppIcons.EventSeat,
                                                     contentDescription = null,
                                                     tint = when {
-                                                        !isSelectable -> FilterCoffeeMuted.copy(alpha = 0.45f)
-                                                        isSelected -> Color.White
-                                                        else -> FilterCoffee
+                                                        !isSelectable -> KadaiTheme.colors.filterCoffeeMuted.copy(alpha = 0.45f)
+                                                        isSelected -> KadaiTheme.colors.onBananaLeaf
+                                                        else -> KadaiTheme.colors.filterCoffee
                                                     },
                                                     modifier = Modifier.size(18.dp)
                                                 )
@@ -965,24 +955,24 @@ fun LinkSeatsBottomSheet(
                                                     text = "${state.chairIndex + 1}",
                                                     style = MaterialTheme.typography.labelSmall,
                                                     color = when {
-                                                        !isSelectable -> FilterCoffeeMuted.copy(alpha = 0.45f)
-                                                        isSelected -> Color.White
-                                                        else -> FilterCoffee
+                                                        !isSelectable -> KadaiTheme.colors.filterCoffeeMuted.copy(alpha = 0.45f)
+                                                        isSelected -> KadaiTheme.colors.onBananaLeaf
+                                                        else -> KadaiTheme.colors.filterCoffee
                                                     },
                                                     fontWeight = FontWeight.Bold
                                                 )
                                                 if (isOtherLinked && state.ownerBadge.isNotBlank()) {
                                                     Surface(
                                                         shape = RoundedCornerShape(4.dp),
-                                                        color = TurmericSoft,
-                                                        border = BorderStroke(0.75.dp, Turmeric)
+                                                        color = KadaiTheme.colors.turmericSoft,
+                                                        border = BorderStroke(0.75.dp, KadaiTheme.colors.turmeric)
                                                     ) {
                                                         Text(
                                                             text = state.ownerBadge,
                                                             fontSize = 9.sp,
                                                             lineHeight = 11.sp,
                                                             fontWeight = FontWeight.Bold,
-                                                            color = FilterCoffee,
+                                                            color = KadaiTheme.colors.filterCoffee,
                                                             maxLines = 1,
                                                             modifier = Modifier.padding(horizontal = 4.dp, vertical = 1.dp)
                                                         )
@@ -1019,7 +1009,7 @@ fun LinkSeatsBottomSheet(
                 }
                 Button(
                     onClick = { onApply(selectedByChairId.values.toList()) },
-                    colors = ButtonDefaults.buttonColors(containerColor = BananaLeaf),
+                    colors = ButtonDefaults.buttonColors(containerColor = KadaiTheme.colors.bananaLeaf),
                     contentPadding = PaddingValues(horizontal = 14.dp, vertical = 8.dp),
                     modifier = Modifier
                         .weight(1.4f)
@@ -1065,12 +1055,12 @@ fun LinkedChairActionDialog(
                 Text(
                     text = strings.linkedChairOwnedByMsg.format(primaryName),
                     style = MaterialTheme.typography.bodyMedium,
-                    color = FilterCoffee
+                    color = KadaiTheme.colors.filterCoffee
                 )
                 if (ownerOrder != null && onOpenPrimaryBill != null) {
                     Button(
                         onClick = { onOpenPrimaryBill(ownerOrder) },
-                        colors = ButtonDefaults.buttonColors(containerColor = BananaLeaf),
+                        colors = ButtonDefaults.buttonColors(containerColor = KadaiTheme.colors.bananaLeaf),
                         contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp),
                         modifier = Modifier
                             .fillMaxWidth()
@@ -1089,8 +1079,8 @@ fun LinkedChairActionDialog(
                 if (ownerOrder != null && onUnlinkSeat != null) {
                     OutlinedButton(
                         onClick = { onUnlinkSeat(ownerOrder, chairState.chairId) },
-                        colors = ButtonDefaults.outlinedButtonColors(contentColor = Chilli),
-                        border = BorderStroke(1.dp, Chilli),
+                        colors = ButtonDefaults.outlinedButtonColors(contentColor = KadaiTheme.colors.chilli),
+                        border = BorderStroke(1.dp, KadaiTheme.colors.chilli),
                         contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp),
                         modifier = Modifier
                             .fillMaxWidth()
@@ -1180,7 +1170,7 @@ fun MergeTablesDialog(
                 Icon(
                     imageVector = AppIcons.TableRestaurant,
                     contentDescription = null,
-                    tint = BananaLeaf
+                    tint = KadaiTheme.colors.bananaLeaf
                 )
                 Text(strings.mergeTablesTitle, fontWeight = FontWeight.Bold)
             }
@@ -1193,13 +1183,13 @@ fun MergeTablesDialog(
                 Text(
                     text = strings.mergeTablesHint,
                     style = MaterialTheme.typography.bodyMedium,
-                    color = FilterCoffeeMuted
+                    color = KadaiTheme.colors.filterCoffeeMuted
                 )
 
                 Surface(
                     shape = MaterialTheme.shapes.medium,
-                    color = BananaLeafSoft,
-                    border = BorderStroke(1.dp, BananaLeaf.copy(alpha = 0.4f)),
+                    color = KadaiTheme.colors.bananaLeafSoft,
+                    border = BorderStroke(1.dp, KadaiTheme.colors.bananaLeaf.copy(alpha = 0.4f)),
                     modifier = Modifier.fillMaxWidth()
                 ) {
                     Column(
@@ -1210,13 +1200,13 @@ fun MergeTablesDialog(
                             text = strings.mergedTotalGuestsLabel.format(totalSeatsCombined),
                             style = MaterialTheme.typography.titleMedium,
                             fontWeight = FontWeight.Bold,
-                            color = BananaLeaf
+                            color = KadaiTheme.colors.bananaLeaf
                         )
                         if (previewCombined.isNotEmpty()) {
                             Text(
                                 text = previewCombined.joinToString(" + ") { "${it.tableName} (${it.seatsCount})" },
                                 style = MaterialTheme.typography.bodyMedium,
-                                color = FilterCoffee
+                                color = KadaiTheme.colors.filterCoffee
                             )
                         }
                     }
@@ -1225,13 +1215,13 @@ fun MergeTablesDialog(
                 if (candidateTables.isEmpty()) {
                     Surface(
                         shape = MaterialTheme.shapes.medium,
-                        color = SurfaceMuted,
+                        color = KadaiTheme.colors.surfaceMuted,
                         modifier = Modifier.fillMaxWidth()
                     ) {
                         Text(
                             text = strings.noOtherFreeTablesMsg,
                             style = MaterialTheme.typography.bodyMedium,
-                            color = FilterCoffeeMuted,
+                            color = KadaiTheme.colors.filterCoffeeMuted,
                             modifier = Modifier.padding(16.dp)
                         )
                     }
@@ -1251,10 +1241,10 @@ fun MergeTablesDialog(
 
                             Surface(
                                 shape = MaterialTheme.shapes.medium,
-                                color = if (selectedCount > 0) BananaLeafSoft.copy(alpha = 0.45f) else SurfaceWhite,
+                                color = if (selectedCount > 0) KadaiTheme.colors.bananaLeafSoft.copy(alpha = 0.45f) else KadaiTheme.colors.surfaceWhite,
                                 border = BorderStroke(
                                     width = if (selectedCount > 0) 2.dp else 1.dp,
-                                    color = if (selectedCount > 0) BananaLeaf else Steel
+                                    color = if (selectedCount > 0) KadaiTheme.colors.bananaLeaf else KadaiTheme.colors.steel
                                 ),
                                 modifier = Modifier
                                     .fillMaxWidth()
@@ -1274,12 +1264,12 @@ fun MergeTablesDialog(
                                                 text = tbl.name,
                                                 style = MaterialTheme.typography.titleMedium,
                                                 fontWeight = FontWeight.Bold,
-                                                color = FilterCoffee
+                                                color = KadaiTheme.colors.filterCoffee
                                             )
                                             Text(
                                                 text = strings.freeLabel.format(free),
                                                 style = MaterialTheme.typography.labelMedium,
-                                                color = BananaLeaf,
+                                                color = KadaiTheme.colors.bananaLeaf,
                                                 fontWeight = FontWeight.SemiBold
                                             )
                                         }
@@ -1314,16 +1304,16 @@ fun MergeTablesDialog(
                                             Surface(
                                                 shape = RoundedCornerShape(8.dp),
                                                 color = when {
-                                                    isOccupied -> SurfaceMuted
-                                                    isSelected -> BananaLeaf
-                                                    else -> TurmericSoft
+                                                    isOccupied -> KadaiTheme.colors.surfaceMuted
+                                                    isSelected -> KadaiTheme.colors.bananaLeaf
+                                                    else -> KadaiTheme.colors.turmericSoft
                                                 },
                                                 border = BorderStroke(
                                                     width = if (isSelected) 2.dp else 1.dp,
                                                     color = when {
-                                                        isOccupied -> Steel
-                                                        isSelected -> BananaLeaf
-                                                        else -> Turmeric
+                                                        isOccupied -> KadaiTheme.colors.steel
+                                                        isSelected -> KadaiTheme.colors.bananaLeaf
+                                                        else -> KadaiTheme.colors.turmeric
                                                     }
                                                 ),
                                                 modifier = Modifier
@@ -1353,9 +1343,9 @@ fun MergeTablesDialog(
                                                         imageVector = AppIcons.EventSeat,
                                                         contentDescription = null,
                                                         tint = when {
-                                                            isOccupied -> FilterCoffeeMuted.copy(alpha = 0.4f)
-                                                            isSelected -> Color.White
-                                                            else -> FilterCoffee
+                                                            isOccupied -> KadaiTheme.colors.filterCoffeeMuted.copy(alpha = 0.4f)
+                                                            isSelected -> KadaiTheme.colors.onBananaLeaf
+                                                            else -> KadaiTheme.colors.filterCoffee
                                                         },
                                                         modifier = Modifier.size(18.dp)
                                                     )
@@ -1363,9 +1353,9 @@ fun MergeTablesDialog(
                                                         text = "${index + 1}",
                                                         style = MaterialTheme.typography.labelSmall,
                                                         color = when {
-                                                            isOccupied -> FilterCoffeeMuted.copy(alpha = 0.4f)
-                                                            isSelected -> Color.White
-                                                            else -> FilterCoffee
+                                                            isOccupied -> KadaiTheme.colors.filterCoffeeMuted.copy(alpha = 0.4f)
+                                                            isSelected -> KadaiTheme.colors.onBananaLeaf
+                                                            else -> KadaiTheme.colors.filterCoffee
                                                         },
                                                         fontWeight = FontWeight.Bold
                                                     )
@@ -1384,7 +1374,7 @@ fun MergeTablesDialog(
             Button(
                 onClick = { onApply(selectedByTable.toMap()) },
                 enabled = excludedTableIds.isNotEmpty() || totalAddedCount > 0,
-                colors = ButtonDefaults.buttonColors(containerColor = BananaLeaf),
+                colors = ButtonDefaults.buttonColors(containerColor = KadaiTheme.colors.bananaLeaf),
                 modifier = Modifier.testTag("merge_tables_apply_button")
             ) {
                 Text(strings.applyMerge)
@@ -1457,9 +1447,10 @@ fun ItemThumbnail(
             ImageUtils.getCachedBitmapIfPresent(photoBase64) ?: ImageUtils.decodeCachedBitmapAsync(photoBase64)
         }
     }
-    if (bitmap != null) {
+    val currentBitmap = bitmap
+    if (currentBitmap != null) {
         Image(
-            bitmap = bitmap!!.asImageBitmap(),
+            bitmap = currentBitmap.asImageBitmap(),
             contentDescription = name,
             contentScale = ContentScale.Crop,
             modifier = modifier
@@ -1473,13 +1464,13 @@ fun ItemThumbnail(
             modifier = modifier
                 .size(size)
                 .clip(RoundedCornerShape(10.dp))
-                .background(BananaLeafSoft)
+                .background(KadaiTheme.colors.bananaLeafSoft)
         ) {
             Text(
                 text = initial,
                 style = MaterialTheme.typography.titleLarge,
                 fontWeight = FontWeight.Bold,
-                color = BananaLeaf
+                color = KadaiTheme.colors.bananaLeaf
             )
         }
     }
@@ -1500,8 +1491,8 @@ fun QuantityStepper(
     ) {
         Surface(
             shape = CircleShape,
-            color = SurfaceMuted,
-            border = BorderStroke(1.dp, Steel)
+            color = KadaiTheme.colors.surfaceMuted,
+            border = BorderStroke(1.dp, KadaiTheme.colors.steel)
         ) {
             IconButton(
                 onClick = onDecrement,
@@ -1513,7 +1504,7 @@ fun QuantityStepper(
                 Icon(
                     imageVector = AppIcons.Remove,
                     contentDescription = "Decrease quantity",
-                    tint = if (canDecrement) FilterCoffee else FilterCoffeeMuted.copy(alpha = 0.4f)
+                    tint = if (canDecrement) KadaiTheme.colors.filterCoffee else KadaiTheme.colors.filterCoffeeMuted.copy(alpha = 0.4f)
                 )
             }
         }
@@ -1521,13 +1512,13 @@ fun QuantityStepper(
             text = quantity.toString(),
             style = MaterialTheme.typography.titleMedium,
             fontWeight = FontWeight.Bold,
-            color = FilterCoffee,
+            color = KadaiTheme.colors.filterCoffee,
             modifier = Modifier.padding(horizontal = 8.dp)
         )
         Surface(
             shape = CircleShape,
-            color = BananaLeafSoft,
-            border = BorderStroke(1.dp, BananaLeaf.copy(alpha = 0.4f))
+            color = KadaiTheme.colors.bananaLeafSoft,
+            border = BorderStroke(1.dp, KadaiTheme.colors.bananaLeaf.copy(alpha = 0.4f))
         ) {
             IconButton(
                 onClick = onIncrement,
@@ -1539,7 +1530,7 @@ fun QuantityStepper(
                 Icon(
                     imageVector = Icons.Rounded.Add,
                     contentDescription = "Increase quantity",
-                    tint = if (canIncrement) BananaLeaf else FilterCoffeeMuted.copy(alpha = 0.4f)
+                    tint = if (canIncrement) KadaiTheme.colors.bananaLeaf else KadaiTheme.colors.filterCoffeeMuted.copy(alpha = 0.4f)
                 )
             }
         }
@@ -1574,14 +1565,14 @@ fun OrderSummaryCard(
 
     Surface(
         shape = MaterialTheme.shapes.large,
-        color = if (selected) BananaLeafSoft else SurfaceWhite,
+        color = if (selected) KadaiTheme.colors.bananaLeafSoft else KadaiTheme.colors.surfaceWhite,
         border = BorderStroke(
             width = if (selected) 2.dp else 1.dp,
             color = when {
-                selected -> BananaLeaf
-                isCancelled -> Chilli.copy(alpha = 0.35f)
-                isStalePastCutoff -> Chilli.copy(alpha = 0.45f)
-                else -> Steel
+                selected -> KadaiTheme.colors.bananaLeaf
+                isCancelled -> KadaiTheme.colors.chilli.copy(alpha = 0.35f)
+                isStalePastCutoff -> KadaiTheme.colors.chilli.copy(alpha = 0.45f)
+                else -> KadaiTheme.colors.steel
             }
         ),
         modifier = modifier
@@ -1601,9 +1592,9 @@ fun OrderSummaryCard(
                     .clip(RoundedCornerShape(10.dp))
                     .background(
                         when {
-                            isCancelled || isStalePastCutoff -> ChilliSoft
-                            isTakeaway -> TurmericSoft
-                            else -> BananaLeafSoft
+                            isCancelled || isStalePastCutoff -> KadaiTheme.colors.chilliSoft
+                            isTakeaway -> KadaiTheme.colors.turmericSoft
+                            else -> KadaiTheme.colors.bananaLeafSoft
                         }
                     )
             ) {
@@ -1611,9 +1602,9 @@ fun OrderSummaryCard(
                     imageVector = if (isTakeaway) AppIcons.TakeoutDining else AppIcons.Restaurant,
                     contentDescription = null,
                     tint = when {
-                        isCancelled || isStalePastCutoff -> Chilli
-                        isTakeaway -> FilterCoffee
-                        else -> BananaLeaf
+                        isCancelled || isStalePastCutoff -> KadaiTheme.colors.chilli
+                        isTakeaway -> KadaiTheme.colors.filterCoffee
+                        else -> KadaiTheme.colors.bananaLeaf
                     }
                 )
             }
@@ -1622,7 +1613,7 @@ fun OrderSummaryCard(
                     text = title,
                     style = MaterialTheme.typography.titleMedium,
                     fontWeight = FontWeight.Bold,
-                    color = FilterCoffee,
+                    color = KadaiTheme.colors.filterCoffee,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
                 )
@@ -1642,7 +1633,7 @@ fun OrderSummaryCard(
                 Text(
                     text = metaParts.joinToString(" · "),
                     style = MaterialTheme.typography.bodyMedium,
-                    color = FilterCoffeeMuted,
+                    color = KadaiTheme.colors.filterCoffeeMuted,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
                 )
@@ -1656,14 +1647,14 @@ fun OrderSummaryCard(
                     Text(
                         text = comboSummary,
                         style = MaterialTheme.typography.labelSmall,
-                        color = FilterCoffeeMuted,
+                        color = KadaiTheme.colors.filterCoffeeMuted,
                         maxLines = 2,
                         overflow = TextOverflow.Ellipsis
                     )
                 }
                 if (order.isSplitPayment()) {
                     Surface(
-                        color = BananaLeafSoft,
+                        color = KadaiTheme.colors.bananaLeafSoft,
                         shape = RoundedCornerShape(6.dp),
                         modifier = Modifier.testTag("order_split_badge_${order.id}")
                     ) {
@@ -1671,7 +1662,7 @@ fun OrderSummaryCard(
                             text = order.splitBreakdownText(),
                             style = MaterialTheme.typography.labelSmall.copy(fontFeatureSettings = "tnum"),
                             fontWeight = FontWeight.SemiBold,
-                            color = BananaLeaf,
+                            color = KadaiTheme.colors.bananaLeaf,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
                             modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
@@ -1680,7 +1671,7 @@ fun OrderSummaryCard(
                 }
                 if (isCancelled && cancelledBadgeText.isNotBlank()) {
                     Surface(
-                        color = ChilliSoft,
+                        color = KadaiTheme.colors.chilliSoft,
                         shape = RoundedCornerShape(6.dp),
                         modifier = Modifier.testTag("order_cancelled_badge_${order.id}")
                     ) {
@@ -1688,7 +1679,7 @@ fun OrderSummaryCard(
                             text = cancelledBadgeText,
                             style = MaterialTheme.typography.labelSmall,
                             fontWeight = FontWeight.SemiBold,
-                            color = Chilli,
+                            color = KadaiTheme.colors.chilli,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
                             modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
@@ -1697,7 +1688,7 @@ fun OrderSummaryCard(
                 }
                 if (isStalePastCutoff && staleBadgeText.isNotBlank()) {
                     Surface(
-                        color = ChilliSoft,
+                        color = KadaiTheme.colors.chilliSoft,
                         shape = RoundedCornerShape(6.dp),
                         modifier = Modifier.testTag("order_stale_badge_${order.id}")
                     ) {
@@ -1709,14 +1700,14 @@ fun OrderSummaryCard(
                             Icon(
                                 imageVector = AppIcons.Schedule,
                                 contentDescription = null,
-                                tint = Chilli,
+                                tint = KadaiTheme.colors.chilli,
                                 modifier = Modifier.size(13.dp)
                             )
                             Text(
                                 text = staleBadgeText,
                                 style = MaterialTheme.typography.labelSmall,
                                 fontWeight = FontWeight.SemiBold,
-                                color = Chilli,
+                                color = KadaiTheme.colors.chilli,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis
                             )
@@ -1732,16 +1723,16 @@ fun OrderSummaryCard(
                     text = BusinessDayUtils.formatRupees(order.totalPaise),
                     style = MaterialTheme.typography.titleLarge.copy(fontFeatureSettings = "tnum"),
                     fontWeight = FontWeight.Bold,
-                    color = if (isCancelled) Chilli else FilterCoffee
+                    color = if (isCancelled) KadaiTheme.colors.chilli else KadaiTheme.colors.filterCoffee
                 )
                 if (isStalePastCutoff && onQuickSettle != null && settleLabel.isNotBlank()) {
                     OutlinedButton(
                         onClick = onQuickSettle,
                         shape = CircleShape,
-                        border = BorderStroke(1.dp, Chilli.copy(alpha = 0.55f)),
+                        border = BorderStroke(1.dp, KadaiTheme.colors.chilli.copy(alpha = 0.55f)),
                         colors = ButtonDefaults.outlinedButtonColors(
-                            containerColor = ChilliSoft,
-                            contentColor = Chilli
+                            containerColor = KadaiTheme.colors.chilliSoft,
+                            contentColor = KadaiTheme.colors.chilli
                         ),
                         contentPadding = PaddingValues(horizontal = 12.dp, vertical = 4.dp),
                         modifier = Modifier
@@ -1962,13 +1953,13 @@ fun ItemEditorDialog(
                         }
                         if (formState.photoBase64.isNotBlank()) {
                             TextButton(onClick = { formState = formState.copy(photoBase64 = "") }) {
-                                Text(strings.removePhoto, color = Chilli)
+                                Text(strings.removePhoto, color = KadaiTheme.colors.chilli)
                             }
                         }
                     }
                 }
                 if (imageError != null) {
-                    Text(imageError.orEmpty(), color = Chilli, style = MaterialTheme.typography.bodyMedium)
+                    Text(imageError.orEmpty(), color = KadaiTheme.colors.chilli, style = MaterialTheme.typography.bodyMedium)
                 }
 
                 OutlinedTextField(
@@ -1992,7 +1983,7 @@ fun ItemEditorDialog(
                                 } else {
                                     strings.errItemName
                                 },
-                                color = Chilli
+                                color = KadaiTheme.colors.chilli
                             )
                         }
                     } else null,
@@ -2024,7 +2015,7 @@ fun ItemEditorDialog(
                     isError = showPriceError,
                     supportingText = when {
                         showPriceError -> {
-                            { Text(strings.errItemPrice, color = Chilli) }
+                            { Text(strings.errItemPrice, color = KadaiTheme.colors.chilli) }
                         }
                         existingItem != null -> {
                             { Text(strings.priceChangeNewOrdersNote) }
@@ -2065,7 +2056,7 @@ fun ItemEditorDialog(
                         label = { Text(strings.itemCategoryLabel) },
                         isError = showCategoryError,
                         supportingText = if (showCategoryError) {
-                            { Text(strings.errCategoryEmpty, color = Chilli) }
+                            { Text(strings.errCategoryEmpty, color = KadaiTheme.colors.chilli) }
                         } else null,
                         trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded = categoryExpanded) },
                         modifier = Modifier
@@ -2093,7 +2084,7 @@ fun ItemEditorDialog(
                             )
                         }
                         DropdownMenuItem(
-                            text = { Text(strings.unassignedCategoryLabel, color = FilterCoffeeMuted) },
+                            text = { Text(strings.unassignedCategoryLabel, color = KadaiTheme.colors.filterCoffeeMuted) },
                             onClick = {
                                 formState = formState.copy(
                                     selectedCategoryId = UNASSIGNED_CATEGORY_ID,
@@ -2103,7 +2094,7 @@ fun ItemEditorDialog(
                             }
                         )
                         DropdownMenuItem(
-                            text = { Text("+ ${strings.addNewCategoryInline}", color = BananaLeaf, fontWeight = FontWeight.SemiBold) },
+                            text = { Text("+ ${strings.addNewCategoryInline}", color = KadaiTheme.colors.bananaLeaf, fontWeight = FontWeight.SemiBold) },
                             onClick = {
                                 categoryExpanded = false
                                 showNewCatRow = true
@@ -2140,7 +2131,7 @@ fun ItemEditorDialog(
                                 }
                             },
                             enabled = newCatName.trim().isNotEmpty(),
-                            colors = ButtonDefaults.buttonColors(containerColor = BananaLeaf)
+                            colors = ButtonDefaults.buttonColors(containerColor = KadaiTheme.colors.bananaLeaf)
                         ) {
                             Text(strings.add)
                         }
@@ -2152,7 +2143,7 @@ fun ItemEditorDialog(
                         Text(
                             text = strings.dietaryTypeLabel,
                             style = MaterialTheme.typography.labelLarge,
-                            color = FilterCoffeeMuted
+                            color = KadaiTheme.colors.filterCoffeeMuted
                         )
                         DietaryTypeSelector(
                             selected = formState.dietaryType,
@@ -2181,9 +2172,9 @@ fun ItemEditorDialog(
                         onClick = { showDeleteConfirm = true },
                         modifier = Modifier.align(Alignment.Start)
                     ) {
-                        Icon(AppIcons.DeleteOutline, contentDescription = null, tint = Chilli)
+                        Icon(AppIcons.DeleteOutline, contentDescription = null, tint = KadaiTheme.colors.chilli)
                         Spacer(Modifier.width(6.dp))
-                        Text(strings.deleteItem, color = Chilli)
+                        Text(strings.deleteItem, color = KadaiTheme.colors.chilli)
                     }
                 }
             }
@@ -2206,7 +2197,7 @@ fun ItemEditorDialog(
                         )
                     }
                 },
-                colors = ButtonDefaults.buttonColors(containerColor = BananaLeaf),
+                colors = ButtonDefaults.buttonColors(containerColor = KadaiTheme.colors.bananaLeaf),
                 modifier = Modifier.testTag("save_item_button")
             ) {
                 Text(strings.saveItem)
@@ -2230,7 +2221,7 @@ fun ItemEditorDialog(
                         showDeleteConfirm = false
                         onDelete()
                     },
-                    colors = ButtonDefaults.buttonColors(containerColor = Chilli)
+                    colors = ButtonDefaults.buttonColors(containerColor = KadaiTheme.colors.chilli)
                 ) {
                     Text(strings.delete)
                 }

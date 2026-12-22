@@ -590,6 +590,27 @@ interface UiStrings {
     val splitCashBadgeFormat: String
     val splitEnterUpiHint: String
     val paidViaSplit: String
+    val homeWidgetsCardTitle: String
+    val homeWidgetsCardSub: String
+    val homeWidgetQuickBillTitle: String
+    val homeWidgetQuickBillSub: String
+    val homeWidgetSalesPulseTitle: String
+    val homeWidgetSalesPulseSub: String
+    val homeWidgetActiveFloorTitle: String
+    val homeWidgetActiveFloorSub: String
+    val homeWidgetPinButton: String
+    val homeWidgetPinRequestedMsg: String
+    val homeWidgetPinUnsupportedMsg: String
+    val settingsThemeTitle: String
+    val themeModeLight: String
+    val themeModeDark: String
+    val themeModeSystem: String
+    val floorBillAndMinsShort: String
+    val floorMultiBillsAndAmountShort: String
+    val directTableSelectedSub: String
+    val switchTableDraftTitle: String
+    val switchTableDraftMessage: String
+    val switchTableDraftConfirm: String
 }
 
 object AppStrings {
@@ -1178,6 +1199,27 @@ private object EnglishStrings : UiStrings {
     override val splitCashBadgeFormat = "Cash: %1\$s"
     override val splitEnterUpiHint = "Enter UPI amount above for QR"
     override val paidViaSplit = "Split Payment"
+    override val homeWidgetsCardTitle = "Home Screen Widgets"
+    override val homeWidgetsCardSub = "Pin quick shortcuts & live counters to your Android home screen"
+    override val homeWidgetQuickBillTitle = "Quick Bill (2×1)"
+    override val homeWidgetQuickBillSub = "One-tap New Order & Tables"
+    override val homeWidgetSalesPulseTitle = "Today's Pulse (2×2)"
+    override val homeWidgetSalesPulseSub = "Live sales, Cash/UPI & privacy toggle"
+    override val homeWidgetActiveFloorTitle = "Active Floor (4×2)"
+    override val homeWidgetActiveFloorSub = "Up to 3 open bills & pending sync dot"
+    override val homeWidgetPinButton = "Pin"
+    override val homeWidgetPinRequestedMsg = "Confirm the Android prompt to add %1\$s to your home screen."
+    override val homeWidgetPinUnsupportedMsg = "You can drag KadaiOrder widgets onto your home screen from the Android Widgets tray."
+    override val settingsThemeTitle = "Appearance"
+    override val themeModeLight = "Light"
+    override val themeModeDark = "Dark"
+    override val themeModeSystem = "System"
+    override val floorBillAndMinsShort = "%1\$s · %2\$dm"
+    override val floorMultiBillsAndAmountShort = "%1\$d bills · %2\$s"
+    override val directTableSelectedSub = "%1\$s · Tap Back to change seats"
+    override val switchTableDraftTitle = "Switch to %1\$s?"
+    override val switchTableDraftMessage = "You have an unfinished order draft (%1\$s). Discard it and start a new order for %2\$s?"
+    override val switchTableDraftConfirm = "Start %1\$s"
 }
 
 private object TanglishStrings : UiStrings {
@@ -1758,6 +1800,27 @@ private object TanglishStrings : UiStrings {
     override val splitCashBadgeFormat = "கேஷ்: %1\$s"
     override val splitEnterUpiHint = "QR காட்ட யுபிஐ தொகை உள்ளிடவும்"
     override val paidViaSplit = "ஸ்ப்ளிட் பேமெண்ட்"
+    override val homeWidgetsCardTitle = "ஹோம் ஸ்கிரீன் விட்ஜெட்கள்"
+    override val homeWidgetsCardSub = "ஹோம் ஸ்கிரீனில் விரைவு ஷார்ட்கட் & சேல்ஸ் விட்ஜெட்களை பின் செய்யவும்"
+    override val homeWidgetQuickBillTitle = "குயிக் பில் (2×1)"
+    override val homeWidgetQuickBillSub = "நியூ ஆர்டர் & டேபிள் ஷார்ட்கட்"
+    override val homeWidgetSalesPulseTitle = "இன்றைய பல்ஸ் (2×2)"
+    override val homeWidgetSalesPulseSub = "இன்றைய சேல்ஸ், கேஷ்/யுபிஐ & மறைப்பு"
+    override val homeWidgetActiveFloorTitle = "ஆக்டிவ் ஃப்ளோர் (4×2)"
+    override val homeWidgetActiveFloorSub = "3 திறந்த பில் & சிங்க் பாக்கி"
+    override val homeWidgetPinButton = "பின்"
+    override val homeWidgetPinRequestedMsg = "%1\$s விட்ஜெட்டை ஹோம் ஸ்கிரீனில் சேர்க்க உறுதி செய்யவும்."
+    override val homeWidgetPinUnsupportedMsg = "ஆண்ட்ராய்டு விட்ஜெட்ஸ் பட்டியலில் இருந்து KadaiOrder விட்ஜெட்களை சேர்க்கலாம்."
+    override val settingsThemeTitle = "தீம் / தோற்றம்"
+    override val themeModeLight = "லைட்"
+    override val themeModeDark = "டார்க்"
+    override val themeModeSystem = "சிஸ்டம்"
+    override val floorBillAndMinsShort = "%1\$s · %2\$dநி"
+    override val floorMultiBillsAndAmountShort = "%1\$d பில் · %2\$s"
+    override val directTableSelectedSub = "%1\$s · சீட் மாற்ற Back தட்டவும்"
+    override val switchTableDraftTitle = "%1\$s-க்கு மாற்றவா?"
+    override val switchTableDraftMessage = "முடிக்காத ஆர்டர் டிராஃப்ட் (%1\$s) உள்ளது. அதை நீக்கிவிட்டு %2\$s-க்கு புதிய ஆர்டர் தொடங்கவா?"
+    override val switchTableDraftConfirm = "%1\$s தொடங்கு"
 }
 
 private object HinglishStrings : UiStrings {
@@ -2338,4 +2401,25 @@ private object HinglishStrings : UiStrings {
     override val splitCashBadgeFormat = "कैश: %1\$s"
     override val splitEnterUpiHint = "QR के लिए ऊपर UPI राशि दर्ज करें"
     override val paidViaSplit = "स्प्लिट पेमेंट"
+    override val homeWidgetsCardTitle = "होम स्क्रीन विजेट्स"
+    override val homeWidgetsCardSub = "एंड्रॉइड होम स्क्रीन पर क्विक शॉर्टकट और लाइव काउंट पिन करें"
+    override val homeWidgetQuickBillTitle = "क्विक बिल (2×1)"
+    override val homeWidgetQuickBillSub = "नया ऑर्डर और टेबल शॉर्टकट"
+    override val homeWidgetSalesPulseTitle = "आज की पल्स (2×2)"
+    override val homeWidgetSalesPulseSub = "आज की सेल, कैश/UPI व प्राइवेसी टॉगल"
+    override val homeWidgetActiveFloorTitle = "एक्टिव फ्लोर (4×2)"
+    override val homeWidgetActiveFloorSub = "3 खुले बिल और पेंडिंग सिंक स्टेटस"
+    override val homeWidgetPinButton = "पिन"
+    override val homeWidgetPinRequestedMsg = "होम स्क्रीन पर %1\$s जोड़ने के लिए एंड्रॉइड प्रॉम्प्ट कन्फ़र्म करें।"
+    override val homeWidgetPinUnsupportedMsg = "आप एंड्रॉइड विजेट्स ट्रे से कड़ाईऑर्डर विजेट्स को अपनी होम स्क्रीन पर जोड़ सकते हैं।"
+    override val settingsThemeTitle = "थीम / लुक"
+    override val themeModeLight = "लाइट"
+    override val themeModeDark = "डार्क"
+    override val themeModeSystem = "सिस्टम"
+    override val floorBillAndMinsShort = "%1\$s · %2\$dm"
+    override val floorMultiBillsAndAmountShort = "%1\$d बिल · %2\$s"
+    override val directTableSelectedSub = "%1\$s · सीट बदलने के लिए Back दबाएँ"
+    override val switchTableDraftTitle = "%1\$s पर स्विच करें?"
+    override val switchTableDraftMessage = "आपके पास अधूरा ऑर्डर ड्राफ़्ट (%1\$s) है। इसे हटाकर %2\$s के लिए नया ऑर्डर शुरू करें?"
+    override val switchTableDraftConfirm = "%1\$s शुरू करें"
 }

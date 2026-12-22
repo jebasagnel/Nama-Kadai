@@ -56,19 +56,12 @@ import com.example.ui.MainViewModel
 import com.example.ui.RestaurantSnapshot
 import com.example.ui.components.AppUpdatesSettingsCard
 import com.example.ui.components.KadaiSegmentedTabs
+import com.example.ui.components.LocalFloatingBottomBarInset
 import com.example.ui.components.SegmentedTabOption
 import com.example.ui.components.SmartAlertsSettingsCard
 import com.example.ui.theme.AppIcons
-import com.example.ui.theme.BananaLeaf
-import com.example.ui.theme.BananaLeafSoft
+import com.example.ui.theme.KadaiTheme
 import com.example.util.AppUpdateUiState
-import com.example.ui.theme.Chilli
-import com.example.ui.theme.ChilliSoft
-import com.example.ui.theme.FilterCoffee
-import com.example.ui.theme.FilterCoffeeMuted
-import com.example.ui.theme.Steel
-import com.example.ui.theme.SurfaceWhite
-import com.example.ui.theme.TurmericSoft
 import com.example.util.BusinessDayUtils
 import com.example.util.TrackScreenJankState
 import com.example.util.TrackScrollJankState
@@ -191,6 +184,7 @@ fun SettingsScreen(
         }
     }
 
+    val floatingBottomInset = LocalFloatingBottomBarInset.current
     Surface(
         modifier = Modifier.fillMaxSize(),
         color = MaterialTheme.colorScheme.background
@@ -205,9 +199,10 @@ fun SettingsScreen(
                 modifier = Modifier
                     .widthIn(max = 680.dp)
                     .fillMaxSize()
+                    .padding(bottom = if (section != SettingsSection.LIST) floatingBottomInset else 0.dp)
             ) {
                 if (section != SettingsSection.LIST && section != SettingsSection.MENU_MANAGE_COMBOS) {
-                    Surface(color = SurfaceWhite, border = BorderStroke(1.dp, Steel)) {
+                    Surface(color = KadaiTheme.colors.surfaceWhite, border = BorderStroke(1.dp, KadaiTheme.colors.steel)) {
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
@@ -380,7 +375,9 @@ private fun SettingsMenuList(
         BusinessDayUtils.effectiveBusinessDayEndMinutes(profile)
     )
 
+    val colors = KadaiTheme.colors
     val allRows = remember(
+        colors,
         snapshot,
         hasPendingWrites,
         tableManagementEnabled,
@@ -401,8 +398,8 @@ private fun SettingsMenuList(
                 title = strings.settingsMenuCatalogTitle,
                 subtitle = "$activeItemsCount ${strings.itemsTab} • $categoriesCount ${strings.categoriesTab}",
                 icon = AppIcons.RestaurantMenu,
-                iconBg = BananaLeafSoft,
-                iconTint = BananaLeaf,
+                iconBg = colors.bananaLeafSoft,
+                iconTint = colors.bananaLeaf,
                 isStoreGroup = true
             ),
             SettingsRowModel(
@@ -414,8 +411,8 @@ private fun SettingsMenuList(
                     else -> strings.quickModePayLaterPill
                 },
                 icon = AppIcons.TableRestaurant,
-                iconBg = TurmericSoft,
-                iconTint = FilterCoffee,
+                iconBg = colors.turmericSoft,
+                iconTint = colors.filterCoffee,
                 isStoreGroup = true
             ),
             SettingsRowModel(
@@ -423,8 +420,8 @@ private fun SettingsMenuList(
                 title = strings.settingsBillingBizDayTitle,
                 subtitle = "${if (upiConfigured) strings.upiConfiguredStatus else strings.upiNotConfiguredStatus} • ${strings.businessDayEndsAt}: $endTimeLabel",
                 icon = AppIcons.QrCode2,
-                iconBg = BananaLeafSoft,
-                iconTint = BananaLeaf,
+                iconBg = colors.bananaLeafSoft,
+                iconTint = colors.bananaLeaf,
                 isStoreGroup = true
             ),
             SettingsRowModel(
@@ -432,8 +429,8 @@ private fun SettingsMenuList(
                 title = strings.settingsDataBackupSyncTitle,
                 subtitle = if (hasPendingWrites) strings.pendingSyncStatusLabel else strings.syncedStatusLabel,
                 icon = AppIcons.CloudDone,
-                iconBg = BananaLeafSoft,
-                iconTint = BananaLeaf,
+                iconBg = colors.bananaLeafSoft,
+                iconTint = colors.bananaLeaf,
                 isStoreGroup = false
             ),
             SettingsRowModel(
@@ -445,8 +442,8 @@ private fun SettingsMenuList(
                     "${profile?.restaurantName?.ifBlank { profile.ownerName }.orEmpty()} · $languageLabel"
                 },
                 icon = Icons.Rounded.Person,
-                iconBg = TurmericSoft,
-                iconTint = FilterCoffee,
+                iconBg = colors.turmericSoft,
+                iconTint = colors.filterCoffee,
                 isStoreGroup = false
             )
         )
@@ -458,9 +455,15 @@ private fun SettingsMenuList(
     val listState = rememberLazyListState()
     TrackScrollJankState("settings_list", listState)
 
+    val floatingBottomInset = LocalFloatingBottomBarInset.current
     LazyColumn(
         state = listState,
-        contentPadding = PaddingValues(16.dp),
+        contentPadding = PaddingValues(
+            start = 16.dp,
+            top = 16.dp,
+            end = 16.dp,
+            bottom = 16.dp + floatingBottomInset
+        ),
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
         item(key = "settings_filter_tabs", contentType = "segmented_tabs") {
@@ -478,7 +481,7 @@ private fun SettingsMenuList(
                         text = strings.settingsGroupStore,
                         style = MaterialTheme.typography.labelLarge,
                         fontWeight = FontWeight.Bold,
-                        color = FilterCoffeeMuted,
+                        color = KadaiTheme.colors.filterCoffeeMuted,
                         modifier = Modifier.padding(top = 4.dp, start = 4.dp)
                     )
                 }
@@ -508,7 +511,7 @@ private fun SettingsMenuList(
                         text = strings.settingsGroupAccount,
                         style = MaterialTheme.typography.labelLarge,
                         fontWeight = FontWeight.Bold,
-                        color = FilterCoffeeMuted,
+                        color = KadaiTheme.colors.filterCoffeeMuted,
                         modifier = Modifier.padding(top = 6.dp, start = 4.dp)
                     )
                 }
@@ -539,8 +542,8 @@ private fun SettingsRowCard(
 ) {
     Surface(
         shape = MaterialTheme.shapes.large,
-        color = SurfaceWhite,
-        border = BorderStroke(1.dp, if (row.isDanger) Chilli.copy(alpha = 0.25f) else Steel),
+        color = KadaiTheme.colors.surfaceWhite,
+        border = BorderStroke(1.dp, if (row.isDanger) KadaiTheme.colors.chilli.copy(alpha = 0.25f) else KadaiTheme.colors.steel),
         modifier = Modifier
             .fillMaxWidth()
             .clickable { onSelect(row.section) }
@@ -573,7 +576,7 @@ private fun SettingsRowCard(
                     text = row.title,
                     style = MaterialTheme.typography.titleMedium,
                     fontWeight = FontWeight.SemiBold,
-                    color = if (row.isDanger) Chilli else FilterCoffee,
+                    color = if (row.isDanger) KadaiTheme.colors.chilli else KadaiTheme.colors.filterCoffee,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
                 )
@@ -581,7 +584,7 @@ private fun SettingsRowCard(
                     Text(
                         text = row.subtitle,
                         style = MaterialTheme.typography.bodySmall,
-                        color = FilterCoffeeMuted,
+                        color = KadaiTheme.colors.filterCoffeeMuted,
                         maxLines = 2,
                         overflow = TextOverflow.Ellipsis,
                         lineHeight = 16.sp
@@ -591,7 +594,7 @@ private fun SettingsRowCard(
             Icon(
                 imageVector = Icons.AutoMirrored.Rounded.KeyboardArrowRight,
                 contentDescription = null,
-                tint = FilterCoffeeMuted
+                tint = KadaiTheme.colors.filterCoffeeMuted
             )
         }
     }

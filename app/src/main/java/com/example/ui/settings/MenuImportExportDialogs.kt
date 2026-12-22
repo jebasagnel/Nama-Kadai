@@ -80,16 +80,7 @@ import com.example.data.model.MenuItem
 import com.example.i18n.UiStrings
 import com.example.ui.components.DietaryTypeSelector
 import com.example.ui.theme.AppIcons
-import com.example.ui.theme.BananaLeaf
-import com.example.ui.theme.BananaLeafSoft
-import com.example.ui.theme.Chilli
-import com.example.ui.theme.ChilliSoft
-import com.example.ui.theme.FilterCoffee
-import com.example.ui.theme.FilterCoffeeMuted
-import com.example.ui.theme.Steel
-import com.example.ui.theme.SurfaceMuted
-import com.example.ui.theme.SurfaceWhite
-import com.example.ui.theme.TurmericSoft
+import com.example.ui.theme.KadaiTheme
 import com.example.util.ImportMenuBatchItem
 import com.example.util.MenuCatalogExporter
 import com.example.util.MenuImportParser
@@ -216,8 +207,8 @@ internal fun MenuImportDialog(
     ) {
         Surface(
             shape = RoundedCornerShape(24.dp),
-            color = SurfaceWhite,
-            border = BorderStroke(1.dp, Steel),
+            color = KadaiTheme.colors.surfaceWhite,
+            border = BorderStroke(1.dp, KadaiTheme.colors.steel),
             shadowElevation = 8.dp,
             modifier = Modifier
                 .fillMaxWidth(0.95f)
@@ -244,7 +235,7 @@ internal fun MenuImportDialog(
                         text = strings.importMenuTitle,
                         style = MaterialTheme.typography.titleLarge,
                         fontWeight = FontWeight.Bold,
-                        color = FilterCoffee,
+                        color = KadaiTheme.colors.filterCoffee,
                         modifier = Modifier.weight(1f)
                     )
                     IconButton(
@@ -254,11 +245,11 @@ internal fun MenuImportDialog(
                             .size(48.dp)
                             .testTag("menu_import_close_button")
                     ) {
-                        Icon(Icons.Rounded.Close, contentDescription = strings.close, tint = FilterCoffeeMuted)
+                        Icon(Icons.Rounded.Close, contentDescription = strings.close, tint = KadaiTheme.colors.filterCoffeeMuted)
                     }
                 }
 
-                HorizontalDivider(color = Steel)
+                HorizontalDivider(color = KadaiTheme.colors.steel)
 
                 if (!inPreviewStep) {
                     Column(
@@ -270,8 +261,8 @@ internal fun MenuImportDialog(
                     ) {
                         Surface(
                             shape = MaterialTheme.shapes.medium,
-                            color = TurmericSoft.copy(alpha = 0.7f),
-                            border = BorderStroke(1.dp, BananaLeaf.copy(alpha = 0.25f)),
+                            color = KadaiTheme.colors.turmericSoft.copy(alpha = 0.7f),
+                            border = BorderStroke(1.dp, KadaiTheme.colors.bananaLeaf.copy(alpha = 0.25f)),
                             modifier = Modifier.fillMaxWidth()
                         ) {
                             Column(
@@ -281,7 +272,7 @@ internal fun MenuImportDialog(
                                 Text(
                                     text = strings.importPromptHint,
                                     style = MaterialTheme.typography.bodySmall,
-                                    color = FilterCoffee
+                                    color = KadaiTheme.colors.filterCoffee
                                 )
                                 Row(
                                     horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -294,7 +285,7 @@ internal fun MenuImportDialog(
                                             onShowMessage(strings.importPromptCopiedMsg)
                                         },
                                         shape = CircleShape,
-                                        border = BorderStroke(1.dp, BananaLeaf),
+                                        border = BorderStroke(1.dp, KadaiTheme.colors.bananaLeaf),
                                         contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
                                         modifier = Modifier
                                             .weight(1f)
@@ -303,7 +294,7 @@ internal fun MenuImportDialog(
                                     ) {
                                         Text(
                                             text = if (promptCopiedNotice) strings.importPromptCopiedMsg else strings.importCopyPromptButton,
-                                            color = BananaLeaf,
+                                            color = KadaiTheme.colors.bananaLeaf,
                                             textAlign = TextAlign.Center,
                                             maxLines = 2,
                                             overflow = TextOverflow.Ellipsis
@@ -321,7 +312,7 @@ internal fun MenuImportDialog(
                                         },
                                         enabled = !isImporting,
                                         shape = CircleShape,
-                                        border = BorderStroke(1.dp, BananaLeaf),
+                                        border = BorderStroke(1.dp, KadaiTheme.colors.bananaLeaf),
                                         contentPadding = PaddingValues(horizontal = 14.dp, vertical = 8.dp),
                                         modifier = Modifier
                                             .heightIn(min = 48.dp)
@@ -329,7 +320,7 @@ internal fun MenuImportDialog(
                                     ) {
                                         Text(
                                             text = strings.importPasteClipboardButton,
-                                            color = BananaLeaf,
+                                            color = KadaiTheme.colors.bananaLeaf,
                                             maxLines = 1,
                                             softWrap = false,
                                             overflow = TextOverflow.Ellipsis
@@ -361,13 +352,13 @@ internal fun MenuImportDialog(
                         if (liveDetectedCount > 0) {
                             Surface(
                                 shape = RoundedCornerShape(10.dp),
-                                color = BananaLeafSoft,
+                                color = KadaiTheme.colors.bananaLeafSoft,
                                 modifier = Modifier.fillMaxWidth()
                             ) {
                                 Text(
                                     text = strings.importLiveDetectedCount.format(liveDetectedCount),
                                     style = MaterialTheme.typography.labelLarge,
-                                    color = BananaLeaf,
+                                    color = KadaiTheme.colors.bananaLeaf,
                                     fontWeight = FontWeight.SemiBold,
                                     modifier = Modifier
                                         .padding(horizontal = 12.dp, vertical = 8.dp)
@@ -379,14 +370,14 @@ internal fun MenuImportDialog(
                         if (!inputError.isNullOrBlank()) {
                             Text(
                                 text = inputError.orEmpty(),
-                                color = Chilli,
+                                color = KadaiTheme.colors.chilli,
                                 style = MaterialTheme.typography.bodySmall,
                                 modifier = Modifier.testTag("menu_import_error_text")
                             )
                         }
                     }
 
-                    HorizontalDivider(color = Steel)
+                    HorizontalDivider(color = KadaiTheme.colors.steel)
 
                     Row(
                         modifier = Modifier
@@ -419,7 +410,7 @@ internal fun MenuImportDialog(
                             onClick = { parseAndOpenPreview(rawInput) },
                             enabled = rawInput.isNotBlank() && !isImporting,
                             shape = CircleShape,
-                            colors = ButtonDefaults.buttonColors(containerColor = BananaLeaf),
+                            colors = ButtonDefaults.buttonColors(containerColor = KadaiTheme.colors.bananaLeaf),
                             contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
                             modifier = Modifier
                                 .weight(1.1f)
@@ -455,7 +446,7 @@ internal fun MenuImportDialog(
                     ) {
                         Surface(
                             shape = RoundedCornerShape(12.dp),
-                            color = if (dupCount > 0 || needsFixCount > 0) TurmericSoft else BananaLeafSoft,
+                            color = if (dupCount > 0 || needsFixCount > 0) KadaiTheme.colors.turmericSoft else KadaiTheme.colors.bananaLeafSoft,
                             modifier = Modifier.fillMaxWidth()
                         ) {
                             Text(
@@ -467,7 +458,7 @@ internal fun MenuImportDialog(
                                 ),
                                 style = MaterialTheme.typography.labelLarge,
                                 fontWeight = FontWeight.Bold,
-                                color = if (dupCount > 0 || needsFixCount > 0) FilterCoffee else BananaLeaf,
+                                color = if (dupCount > 0 || needsFixCount > 0) KadaiTheme.colors.filterCoffee else KadaiTheme.colors.bananaLeaf,
                                 modifier = Modifier
                                     .padding(horizontal = 12.dp, vertical = 8.dp)
                                     .testTag("menu_import_summary_text")
@@ -483,7 +474,7 @@ internal fun MenuImportDialog(
                                 enabled = !isImporting,
                                 modifier = Modifier.testTag("menu_import_back_button")
                             ) {
-                                Text(strings.importBackToInput, color = FilterCoffee)
+                                Text(strings.importBackToInput, color = KadaiTheme.colors.filterCoffee)
                             }
                             Spacer(Modifier.weight(1f))
                             if (anyDuplicatesInList) {
@@ -495,13 +486,13 @@ internal fun MenuImportDialog(
                                     },
                                     enabled = !isImporting,
                                     shape = CircleShape,
-                                    border = BorderStroke(1.dp, Chilli.copy(alpha = 0.5f)),
+                                    border = BorderStroke(1.dp, KadaiTheme.colors.chilli.copy(alpha = 0.5f)),
                                     contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
                                     modifier = Modifier
                                         .heightIn(min = 48.dp)
                                         .testTag("menu_import_skip_duplicates_button")
                                 ) {
-                                    Text(strings.importSkipDuplicates, color = Chilli)
+                                    Text(strings.importSkipDuplicates, color = KadaiTheme.colors.chilli)
                                 }
                             }
                         }
@@ -576,7 +567,7 @@ internal fun MenuImportDialog(
                         }
                     }
 
-                    HorizontalDivider(color = Steel)
+                    HorizontalDivider(color = KadaiTheme.colors.steel)
 
                     val importButtonLabel = if (readyRows.size == 1) {
                         strings.importConfirmSingleButton
@@ -624,7 +615,7 @@ internal fun MenuImportDialog(
                             },
                             enabled = readyRows.isNotEmpty() && !isImporting,
                             shape = CircleShape,
-                            colors = ButtonDefaults.buttonColors(containerColor = BananaLeaf),
+                            colors = ButtonDefaults.buttonColors(containerColor = KadaiTheme.colors.bananaLeaf),
                             modifier = Modifier
                                 .weight(1.4f)
                                 .heightIn(min = 48.dp)
@@ -654,18 +645,18 @@ private fun StagedImportRowCard(
     Surface(
         shape = MaterialTheme.shapes.medium,
         color = when {
-            !row.selected -> SurfaceMuted
-            !row.isValid -> ChilliSoft.copy(alpha = 0.45f)
-            row.hasDuplicateFlag -> TurmericSoft.copy(alpha = 0.55f)
-            else -> SurfaceWhite
+            !row.selected -> KadaiTheme.colors.surfaceMuted
+            !row.isValid -> KadaiTheme.colors.chilliSoft.copy(alpha = 0.45f)
+            row.hasDuplicateFlag -> KadaiTheme.colors.turmericSoft.copy(alpha = 0.55f)
+            else -> KadaiTheme.colors.surfaceWhite
         },
         border = BorderStroke(
             width = 1.dp,
             color = when {
-                !row.isValid -> Chilli
-                row.selected && row.hasDuplicateFlag -> Chilli.copy(alpha = 0.45f)
-                row.selected -> BananaLeaf.copy(alpha = 0.45f)
-                else -> Steel
+                !row.isValid -> KadaiTheme.colors.chilli
+                row.selected && row.hasDuplicateFlag -> KadaiTheme.colors.chilli.copy(alpha = 0.45f)
+                row.selected -> KadaiTheme.colors.bananaLeaf.copy(alpha = 0.45f)
+                else -> KadaiTheme.colors.steel
             }
         ),
         modifier = Modifier
@@ -685,7 +676,7 @@ private fun StagedImportRowCard(
                     checked = row.selected,
                     onCheckedChange = { checked -> onUpdate(row.copy(selected = checked)) },
                     enabled = enabled,
-                    colors = CheckboxDefaults.colors(checkedColor = BananaLeaf),
+                    colors = CheckboxDefaults.colors(checkedColor = KadaiTheme.colors.bananaLeaf),
                     modifier = Modifier.testTag("menu_import_row_check_$index")
                 )
                 Row(
@@ -698,38 +689,38 @@ private fun StagedImportRowCard(
                     when {
                         !row.selected -> StatusBadgePill(
                             text = strings.importSkippedBadge,
-                            bg = SurfaceWhite,
-                            fg = FilterCoffeeMuted
+                            bg = KadaiTheme.colors.surfaceWhite,
+                            fg = KadaiTheme.colors.filterCoffeeMuted
                         )
                         !row.isValidName && !row.isValidPrice -> StatusBadgePill(
                             text = strings.importInvalidBadge,
-                            bg = ChilliSoft,
-                            fg = Chilli
+                            bg = KadaiTheme.colors.chilliSoft,
+                            fg = KadaiTheme.colors.chilli
                         )
                         !row.isValidName -> StatusBadgePill(
                             text = strings.importInvalidNameBadge,
-                            bg = ChilliSoft,
-                            fg = Chilli
+                            bg = KadaiTheme.colors.chilliSoft,
+                            fg = KadaiTheme.colors.chilli
                         )
                         !row.isValidPrice -> StatusBadgePill(
                             text = strings.importInvalidPriceBadge,
-                            bg = ChilliSoft,
-                            fg = Chilli
+                            bg = KadaiTheme.colors.chilliSoft,
+                            fg = KadaiTheme.colors.chilli
                         )
                         row.isDuplicateExisting -> StatusBadgePill(
                             text = strings.importDuplicateBadge,
-                            bg = ChilliSoft,
-                            fg = Chilli
+                            bg = KadaiTheme.colors.chilliSoft,
+                            fg = KadaiTheme.colors.chilli
                         )
                         row.isDuplicateInBatch -> StatusBadgePill(
                             text = strings.importDuplicateBatchBadge,
-                            bg = TurmericSoft,
-                            fg = FilterCoffee
+                            bg = KadaiTheme.colors.turmericSoft,
+                            fg = KadaiTheme.colors.filterCoffee
                         )
                         else -> StatusBadgePill(
                             text = strings.importReadyBadge,
-                            bg = BananaLeafSoft,
-                            fg = BananaLeaf
+                            bg = KadaiTheme.colors.bananaLeafSoft,
+                            fg = KadaiTheme.colors.bananaLeaf
                         )
                     }
                 }
@@ -738,7 +729,7 @@ private fun StagedImportRowCard(
                         onClick = onInsertOne,
                         enabled = enabled && !isInsertingThisRow,
                         shape = CircleShape,
-                        border = BorderStroke(1.dp, BananaLeaf),
+                        border = BorderStroke(1.dp, KadaiTheme.colors.bananaLeaf),
                         contentPadding = PaddingValues(horizontal = 10.dp, vertical = 2.dp),
                         modifier = Modifier
                             .heightIn(min = 48.dp)
@@ -746,7 +737,7 @@ private fun StagedImportRowCard(
                     ) {
                         Text(
                             text = strings.importInsertOneAction,
-                            color = BananaLeaf,
+                            color = KadaiTheme.colors.bananaLeaf,
                             fontWeight = FontWeight.SemiBold,
                             maxLines = 1
                         )
@@ -759,7 +750,7 @@ private fun StagedImportRowCard(
                         .size(48.dp)
                         .testTag("menu_import_row_remove_$index")
                 ) {
-                    Icon(AppIcons.DeleteOutline, contentDescription = strings.remove, tint = Chilli)
+                    Icon(AppIcons.DeleteOutline, contentDescription = strings.remove, tint = KadaiTheme.colors.chilli)
                 }
             }
 
@@ -816,7 +807,7 @@ private fun StagedImportRowCard(
                             onClick = { onUpdate(row.copy(name = row.suggestedRename)) },
                             enabled = enabled,
                             shape = CircleShape,
-                            border = BorderStroke(1.dp, BananaLeaf),
+                            border = BorderStroke(1.dp, KadaiTheme.colors.bananaLeaf),
                             contentPadding = PaddingValues(horizontal = 12.dp, vertical = 4.dp),
                             modifier = Modifier
                                 .heightIn(min = 48.dp)
@@ -824,7 +815,7 @@ private fun StagedImportRowCard(
                         ) {
                             Text(
                                 text = strings.importRenameDuplicateAction.format(row.suggestedRename),
-                                color = BananaLeaf,
+                                color = KadaiTheme.colors.bananaLeaf,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis
                             )
@@ -834,7 +825,7 @@ private fun StagedImportRowCard(
                         onClick = { onUpdate(row.copy(selected = false)) },
                         enabled = enabled,
                         shape = CircleShape,
-                        border = BorderStroke(1.dp, Chilli.copy(alpha = 0.5f)),
+                        border = BorderStroke(1.dp, KadaiTheme.colors.chilli.copy(alpha = 0.5f)),
                         contentPadding = PaddingValues(horizontal = 12.dp, vertical = 4.dp),
                         modifier = Modifier
                             .heightIn(min = 48.dp)
@@ -842,7 +833,7 @@ private fun StagedImportRowCard(
                     ) {
                         Text(
                             text = strings.importSkipAction,
-                            color = Chilli,
+                            color = KadaiTheme.colors.chilli,
                             maxLines = 1,
                             softWrap = false,
                             overflow = TextOverflow.Ellipsis
@@ -861,7 +852,7 @@ private fun StagedImportRowCard(
                             .heightIn(min = 48.dp)
                             .testTag("menu_import_row_include_$index")
                     ) {
-                        Text(strings.importIncludeAction, color = BananaLeaf)
+                        Text(strings.importIncludeAction, color = KadaiTheme.colors.bananaLeaf)
                     }
                 }
             }
@@ -954,7 +945,7 @@ internal fun BulkMoveCategoryDialog(
                 }
 
                 if (!inlineError.isNullOrBlank()) {
-                    Text(inlineError.orEmpty(), color = Chilli, style = MaterialTheme.typography.bodySmall)
+                    Text(inlineError.orEmpty(), color = KadaiTheme.colors.chilli, style = MaterialTheme.typography.bodySmall)
                 }
 
                 LazyColumn(
@@ -967,8 +958,8 @@ internal fun BulkMoveCategoryDialog(
                         val selected = selectedCatId == cat.id
                         Surface(
                             shape = RoundedCornerShape(12.dp),
-                            color = if (selected) BananaLeafSoft else SurfaceWhite,
-                            border = BorderStroke(if (selected) 2.dp else 1.dp, if (selected) BananaLeaf else Steel),
+                            color = if (selected) KadaiTheme.colors.bananaLeafSoft else KadaiTheme.colors.surfaceWhite,
+                            border = BorderStroke(if (selected) 2.dp else 1.dp, if (selected) KadaiTheme.colors.bananaLeaf else KadaiTheme.colors.steel),
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .clickable(enabled = !isMoving) { selectedCatId = cat.id }
@@ -982,12 +973,12 @@ internal fun BulkMoveCategoryDialog(
                                 RadioButton(
                                     selected = selected,
                                     onClick = { selectedCatId = cat.id },
-                                    colors = RadioButtonDefaults.colors(selectedColor = BananaLeaf)
+                                    colors = RadioButtonDefaults.colors(selectedColor = KadaiTheme.colors.bananaLeaf)
                                 )
                                 Text(
                                     text = cat.name,
                                     style = MaterialTheme.typography.titleMedium,
-                                    color = FilterCoffee,
+                                    color = KadaiTheme.colors.filterCoffee,
                                     modifier = Modifier.weight(1f)
                                 )
                             }
@@ -1005,7 +996,7 @@ internal fun BulkMoveCategoryDialog(
             Button(
                 onClick = { selectedCatId?.let(onConfirmCategoryId) },
                 enabled = selectedCatId != null && !isMoving,
-                colors = ButtonDefaults.buttonColors(containerColor = BananaLeaf),
+                colors = ButtonDefaults.buttonColors(containerColor = KadaiTheme.colors.bananaLeaf),
                 modifier = Modifier.testTag("menu_bulk_move_confirm_button")
             ) {
                 Text(strings.confirm)
@@ -1088,13 +1079,13 @@ internal fun MenuExportDialog(
                 Text(
                     text = "$activeItemsCount ${strings.itemsTab} · ${categories.size} ${strings.categoriesTab}",
                     style = MaterialTheme.typography.bodyMedium,
-                    color = FilterCoffeeMuted
+                    color = KadaiTheme.colors.filterCoffeeMuted
                 )
 
                 Surface(
                     shape = RoundedCornerShape(12.dp),
-                    color = if (isJsonFormat) BananaLeafSoft else SurfaceWhite,
-                    border = BorderStroke(if (isJsonFormat) 2.dp else 1.dp, if (isJsonFormat) BananaLeaf else Steel),
+                    color = if (isJsonFormat) KadaiTheme.colors.bananaLeafSoft else KadaiTheme.colors.surfaceWhite,
+                    border = BorderStroke(if (isJsonFormat) 2.dp else 1.dp, if (isJsonFormat) KadaiTheme.colors.bananaLeaf else KadaiTheme.colors.steel),
                     modifier = Modifier
                         .fillMaxWidth()
                         .clickable(enabled = !isBusy) { isJsonFormat = true }
@@ -1105,15 +1096,15 @@ internal fun MenuExportDialog(
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.SpaceBetween
                     ) {
-                        Text(strings.exportJsonFormat, fontWeight = FontWeight.SemiBold, color = FilterCoffee)
-                        if (isJsonFormat) Icon(Icons.Rounded.CheckCircle, contentDescription = null, tint = BananaLeaf)
+                        Text(strings.exportJsonFormat, fontWeight = FontWeight.SemiBold, color = KadaiTheme.colors.filterCoffee)
+                        if (isJsonFormat) Icon(Icons.Rounded.CheckCircle, contentDescription = null, tint = KadaiTheme.colors.bananaLeaf)
                     }
                 }
 
                 Surface(
                     shape = RoundedCornerShape(12.dp),
-                    color = if (!isJsonFormat) BananaLeafSoft else SurfaceWhite,
-                    border = BorderStroke(if (!isJsonFormat) 2.dp else 1.dp, if (!isJsonFormat) BananaLeaf else Steel),
+                    color = if (!isJsonFormat) KadaiTheme.colors.bananaLeafSoft else KadaiTheme.colors.surfaceWhite,
+                    border = BorderStroke(if (!isJsonFormat) 2.dp else 1.dp, if (!isJsonFormat) KadaiTheme.colors.bananaLeaf else KadaiTheme.colors.steel),
                     modifier = Modifier
                         .fillMaxWidth()
                         .clickable(enabled = !isBusy) { isJsonFormat = false }
@@ -1124,13 +1115,13 @@ internal fun MenuExportDialog(
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.SpaceBetween
                     ) {
-                        Text(strings.exportCsvFormat, fontWeight = FontWeight.SemiBold, color = FilterCoffee)
-                        if (!isJsonFormat) Icon(Icons.Rounded.CheckCircle, contentDescription = null, tint = BananaLeaf)
+                        Text(strings.exportCsvFormat, fontWeight = FontWeight.SemiBold, color = KadaiTheme.colors.filterCoffee)
+                        if (!isJsonFormat) Icon(Icons.Rounded.CheckCircle, contentDescription = null, tint = KadaiTheme.colors.bananaLeaf)
                     }
                 }
 
                 if (!exportError.isNullOrBlank()) {
-                    Text(exportError.orEmpty(), color = Chilli, style = MaterialTheme.typography.bodySmall)
+                    Text(exportError.orEmpty(), color = KadaiTheme.colors.chilli, style = MaterialTheme.typography.bodySmall)
                 }
 
                 Row(
@@ -1163,9 +1154,9 @@ internal fun MenuExportDialog(
                             .heightIn(min = 48.dp)
                             .testTag("menu_export_share_button")
                     ) {
-                        Icon(Icons.Rounded.Share, contentDescription = null, tint = BananaLeaf, modifier = Modifier.size(18.dp))
+                        Icon(Icons.Rounded.Share, contentDescription = null, tint = KadaiTheme.colors.bananaLeaf, modifier = Modifier.size(18.dp))
                         Spacer(Modifier.width(6.dp))
-                        Text(strings.exportShareAction, color = BananaLeaf)
+                        Text(strings.exportShareAction, color = KadaiTheme.colors.bananaLeaf)
                     }
                     Button(
                         enabled = !isBusy && activeItemsCount > 0,
@@ -1177,7 +1168,7 @@ internal fun MenuExportDialog(
                             }
                         },
                         shape = CircleShape,
-                        colors = ButtonDefaults.buttonColors(containerColor = BananaLeaf),
+                        colors = ButtonDefaults.buttonColors(containerColor = KadaiTheme.colors.bananaLeaf),
                         modifier = Modifier
                             .weight(1f)
                             .heightIn(min = 48.dp)

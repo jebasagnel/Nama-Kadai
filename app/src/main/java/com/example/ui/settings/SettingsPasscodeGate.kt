@@ -55,11 +55,7 @@ import com.example.security.PinSecurity
 import com.example.ui.components.PasscodeTextField
 import com.example.ui.auth.findActivity
 import com.example.ui.theme.AppIcons
-import com.example.ui.theme.BananaLeaf
-import com.example.ui.theme.Chilli
-import com.example.ui.theme.FilterCoffeeMuted
-import com.example.ui.theme.Steel
-import com.example.ui.theme.SurfaceWhite
+import com.example.ui.theme.KadaiTheme
 import com.example.util.BiometricHelper
 import com.google.android.libraries.identity.googleid.GetSignInWithGoogleOption
 import com.google.android.libraries.identity.googleid.GoogleIdTokenCredential
@@ -143,8 +139,8 @@ internal fun SettingsPasscodeGate(
     ) {
         Surface(
             shape = MaterialTheme.shapes.large,
-            color = SurfaceWhite,
-            border = BorderStroke(1.dp, Steel),
+            color = KadaiTheme.colors.surfaceWhite,
+            border = BorderStroke(1.dp, KadaiTheme.colors.steel),
             modifier = Modifier
                 .widthIn(max = 440.dp)
                 .fillMaxWidth()
@@ -153,7 +149,7 @@ internal fun SettingsPasscodeGate(
                 modifier = Modifier.padding(22.dp),
                 verticalArrangement = Arrangement.spacedBy(12.dp)
             ) {
-                Icon(Icons.Rounded.Lock, contentDescription = null, tint = BananaLeaf, modifier = Modifier.size(32.dp))
+                Icon(Icons.Rounded.Lock, contentDescription = null, tint = KadaiTheme.colors.bananaLeaf, modifier = Modifier.size(32.dp))
                 Text(
                     text = if (hasExistingPin) strings.unlockSettingsTitle else strings.setPasscodeTitle,
                     style = MaterialTheme.typography.titleLarge,
@@ -162,7 +158,7 @@ internal fun SettingsPasscodeGate(
                 Text(
                     text = if (hasExistingPin) strings.unlockSettingsPrompt else strings.setPasscodePrompt,
                     style = MaterialTheme.typography.bodyMedium,
-                    color = FilterCoffeeMuted
+                    color = KadaiTheme.colors.filterCoffeeMuted
                 )
                 PasscodeTextField(
                     value = input,
@@ -185,7 +181,7 @@ internal fun SettingsPasscodeGate(
                     )
                 }
                 if (errorMsg != null) {
-                    Text(errorMsg.orEmpty(), color = Chilli, style = MaterialTheme.typography.bodyMedium)
+                    Text(errorMsg.orEmpty(), color = KadaiTheme.colors.chilli, style = MaterialTheme.typography.bodyMedium)
                 }
                 Button(
                     onClick = {
@@ -216,7 +212,7 @@ internal fun SettingsPasscodeGate(
                             }
                         }
                     },
-                    colors = ButtonDefaults.buttonColors(containerColor = BananaLeaf),
+                    colors = ButtonDefaults.buttonColors(containerColor = KadaiTheme.colors.bananaLeaf),
                     modifier = Modifier
                         .fillMaxWidth()
                         .height(50.dp)
@@ -242,9 +238,9 @@ internal fun SettingsPasscodeGate(
                             .height(48.dp)
                             .testTag("unlock_settings_fingerprint_button")
                     ) {
-                        Icon(AppIcons.Fingerprint, contentDescription = null, tint = BananaLeaf)
+                        Icon(AppIcons.Fingerprint, contentDescription = null, tint = KadaiTheme.colors.bananaLeaf)
                         Spacer(Modifier.width(8.dp))
-                        Text(strings.unlockWithFingerprint, color = BananaLeaf)
+                        Text(strings.unlockWithFingerprint, color = KadaiTheme.colors.bananaLeaf)
                     }
                 }
 
@@ -293,7 +289,7 @@ internal fun SettingsPasscodeGate(
                             .align(Alignment.CenterHorizontally)
                             .testTag("forgot_passcode_button")
                     ) {
-                        Text(strings.forgotPasscode, color = BananaLeaf)
+                        Text(strings.forgotPasscode, color = KadaiTheme.colors.bananaLeaf)
                     }
                 }
             }
@@ -321,7 +317,7 @@ internal fun SettingsPasscodeGate(
                         modifier = Modifier.fillMaxWidth()
                     )
                     if (resetPinError != null) {
-                        Text(resetPinError.orEmpty(), color = Chilli, style = MaterialTheme.typography.bodyMedium)
+                        Text(resetPinError.orEmpty(), color = KadaiTheme.colors.chilli, style = MaterialTheme.typography.bodyMedium)
                     }
                 }
             },
@@ -340,7 +336,7 @@ internal fun SettingsPasscodeGate(
                             }
                         }
                     },
-                    colors = ButtonDefaults.buttonColors(containerColor = BananaLeaf)
+                    colors = ButtonDefaults.buttonColors(containerColor = KadaiTheme.colors.bananaLeaf)
                 ) {
                     Text(strings.save)
                 }

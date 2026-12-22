@@ -70,18 +70,14 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.data.model.AppLanguage
 import com.example.data.preferences.BillAdjustmentMode
 import com.example.i18n.UiStrings
+import com.example.security.AuthEnvironmentGuard
 import com.example.ui.MainViewModel
 import com.example.ui.RestaurantSnapshot
+import com.example.ui.components.SegmentedTabOption
+import com.example.ui.components.SlidingSegmentedControl
 import com.example.ui.components.SmartAlertsSettingsCard
 import com.example.ui.theme.AppIcons
-import com.example.ui.theme.BananaLeaf
-import com.example.ui.theme.BananaLeafSoft
-import com.example.ui.theme.Chilli
-import com.example.ui.theme.FilterCoffee
-import com.example.ui.theme.FilterCoffeeMuted
-import com.example.ui.theme.Steel
-import com.example.ui.theme.SurfaceWhite
-import com.example.ui.theme.TurmericSoft
+import com.example.ui.theme.KadaiTheme
 import com.example.BuildConfig
 import com.example.util.BusinessDayUtils
 import com.example.util.ExportFileUtils
@@ -121,12 +117,12 @@ internal fun BillingAndBusinessDaySettingsPane(
             onShowMessage = onShowMessage
         )
 
-        HorizontalDivider(color = Steel)
+        HorizontalDivider(color = KadaiTheme.colors.steel)
 
         Surface(
             shape = MaterialTheme.shapes.medium,
-            color = SurfaceWhite,
-            border = BorderStroke(1.dp, Steel),
+            color = KadaiTheme.colors.surfaceWhite,
+            border = BorderStroke(1.dp, KadaiTheme.colors.steel),
             modifier = Modifier
                 .fillMaxWidth()
                 .testTag("settings_default_adjust_mode_card")
@@ -139,58 +135,37 @@ internal fun BillingAndBusinessDaySettingsPane(
                     text = strings.settingsDefaultAdjustModeTitle,
                     style = MaterialTheme.typography.titleMedium,
                     fontWeight = FontWeight.Bold,
-                    color = FilterCoffee
+                    color = KadaiTheme.colors.filterCoffee
                 )
                 Text(
                     text = strings.settingsDefaultAdjustModeSub,
                     style = MaterialTheme.typography.bodySmall,
-                    color = FilterCoffeeMuted
+                    color = KadaiTheme.colors.filterCoffeeMuted
                 )
-                Row(
-                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                SlidingSegmentedControl(
+                    options = listOf(
+                        SegmentedTabOption(
+                            label = strings.adjustDiscountRupeesChip,
+                            testTag = "settings_default_adjust_amount"
+                        ),
+                        SegmentedTabOption(
+                            label = strings.adjustDiscountPercentChip,
+                            testTag = "settings_default_adjust_percent"
+                        )
+                    ),
+                    selectedIndex = if (billAdjustMode == BillAdjustmentMode.AMOUNT) 0 else 1,
+                    onSelect = { idx ->
+                        viewModel.setBillAdjustmentMode(
+                            if (idx == 0) BillAdjustmentMode.AMOUNT else BillAdjustmentMode.PERCENT
+                        )
+                    },
+                    labelPrefix = "settingsDefaultAdjust",
                     modifier = Modifier.fillMaxWidth()
-                ) {
-                    FilterChip(
-                        selected = billAdjustMode == BillAdjustmentMode.AMOUNT,
-                        onClick = { viewModel.setBillAdjustmentMode(BillAdjustmentMode.AMOUNT) },
-                        label = {
-                            Text(
-                                text = strings.adjustDiscountRupeesChip,
-                                textAlign = TextAlign.Center,
-                                modifier = Modifier.fillMaxWidth()
-                            )
-                        },
-                        colors = FilterChipDefaults.filterChipColors(
-                            selectedContainerColor = BananaLeafSoft,
-                            selectedLabelColor = BananaLeaf
-                        ),
-                        modifier = Modifier
-                            .weight(1f)
-                            .testTag("settings_default_adjust_amount")
-                    )
-                    FilterChip(
-                        selected = billAdjustMode == BillAdjustmentMode.PERCENT,
-                        onClick = { viewModel.setBillAdjustmentMode(BillAdjustmentMode.PERCENT) },
-                        label = {
-                            Text(
-                                text = strings.adjustDiscountPercentChip,
-                                textAlign = TextAlign.Center,
-                                modifier = Modifier.fillMaxWidth()
-                            )
-                        },
-                        colors = FilterChipDefaults.filterChipColors(
-                            selectedContainerColor = BananaLeafSoft,
-                            selectedLabelColor = BananaLeaf
-                        ),
-                        modifier = Modifier
-                            .weight(1f)
-                            .testTag("settings_default_adjust_percent")
-                    )
-                }
+                )
             }
         }
 
-        HorizontalDivider(color = Steel)
+        HorizontalDivider(color = KadaiTheme.colors.steel)
 
         BusinessDaySettingsContent(
             snapshot = snapshot,
@@ -199,7 +174,7 @@ internal fun BillingAndBusinessDaySettingsPane(
             onShowMessage = onShowMessage
         )
 
-        HorizontalDivider(color = Steel)
+        HorizontalDivider(color = KadaiTheme.colors.steel)
 
         SmartAlertsSettingsCard(
             viewModel = viewModel,
@@ -288,8 +263,8 @@ private fun PaymentsSettingsContent(
     ) {
         Surface(
             shape = MaterialTheme.shapes.medium,
-            color = SurfaceWhite,
-            border = BorderStroke(1.dp, Steel),
+            color = KadaiTheme.colors.surfaceWhite,
+            border = BorderStroke(1.dp, KadaiTheme.colors.steel),
             modifier = Modifier.fillMaxWidth()
         ) {
             Column(
@@ -300,7 +275,7 @@ private fun PaymentsSettingsContent(
                 Text(
                     text = strings.upiIdHelperText,
                     style = MaterialTheme.typography.bodyMedium,
-                    color = FilterCoffeeMuted
+                    color = KadaiTheme.colors.filterCoffeeMuted
                 )
                 OutlinedTextField(
                     value = upiIdInput,
@@ -310,7 +285,7 @@ private fun PaymentsSettingsContent(
                     singleLine = true,
                     isError = upiIdError != null,
                     supportingText = {
-                        if (upiIdError != null) Text(upiIdError.orEmpty(), color = Chilli)
+                        if (upiIdError != null) Text(upiIdError.orEmpty(), color = KadaiTheme.colors.chilli)
                     },
                     modifier = Modifier
                         .fillMaxWidth()
@@ -330,7 +305,7 @@ private fun PaymentsSettingsContent(
                             }
                         }
                     },
-                    colors = ButtonDefaults.buttonColors(containerColor = BananaLeaf),
+                    colors = ButtonDefaults.buttonColors(containerColor = KadaiTheme.colors.bananaLeaf),
                     modifier = Modifier
                         .fillMaxWidth()
                         .height(50.dp)
@@ -341,12 +316,13 @@ private fun PaymentsSettingsContent(
             }
         }
 
-        HorizontalDivider(color = Steel)
+        HorizontalDivider(color = KadaiTheme.colors.steel)
 
-        Text(strings.qrHelperText, style = MaterialTheme.typography.bodyMedium, color = FilterCoffeeMuted)
-        if (qrBitmap != null) {
+        Text(strings.qrHelperText, style = MaterialTheme.typography.bodyMedium, color = KadaiTheme.colors.filterCoffeeMuted)
+        val currentQrBitmap = qrBitmap
+        if (currentQrBitmap != null) {
             Image(
-                bitmap = qrBitmap!!.asImageBitmap(),
+                bitmap = currentQrBitmap.asImageBitmap(),
                 contentDescription = strings.upiLabel,
                 contentScale = ContentScale.Fit,
                 modifier = Modifier
@@ -354,7 +330,7 @@ private fun PaymentsSettingsContent(
                     .clip(RoundedCornerShape(14.dp))
             )
         }
-        if (errorMsg != null) Text(errorMsg.orEmpty(), color = Chilli)
+        if (errorMsg != null) Text(errorMsg.orEmpty(), color = KadaiTheme.colors.chilli)
         OutlinedButton(
             onClick = {
                 qrPickerLauncher.launch(
@@ -370,8 +346,8 @@ private fun PaymentsSettingsContent(
         if (qrBitmap != null) {
             OutlinedButton(
                 onClick = { viewModel.updateUpiQr("") {} },
-                colors = ButtonDefaults.outlinedButtonColors(contentColor = Chilli),
-                border = BorderStroke(1.dp, Chilli),
+                colors = ButtonDefaults.outlinedButtonColors(contentColor = KadaiTheme.colors.chilli),
+                border = BorderStroke(1.dp, KadaiTheme.colors.chilli),
                 modifier = Modifier
                     .fillMaxWidth()
                     .height(50.dp)
@@ -416,8 +392,8 @@ private fun LanguageOptionCard(
 ) {
     Surface(
         shape = MaterialTheme.shapes.medium,
-        color = if (selected) BananaLeafSoft else SurfaceWhite,
-        border = BorderStroke(if (selected) 2.dp else 1.dp, if (selected) BananaLeaf else Steel),
+        color = if (selected) KadaiTheme.colors.bananaLeafSoft else KadaiTheme.colors.surfaceWhite,
+        border = BorderStroke(if (selected) 2.dp else 1.dp, if (selected) KadaiTheme.colors.bananaLeaf else KadaiTheme.colors.steel),
         modifier = Modifier
             .fillMaxWidth()
             .clickable(onClick = onClick)
@@ -429,9 +405,9 @@ private fun LanguageOptionCard(
         ) {
             Column {
                 Text(title, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
-                Text(subtitle, style = MaterialTheme.typography.bodyMedium, color = FilterCoffeeMuted)
+                Text(subtitle, style = MaterialTheme.typography.bodyMedium, color = KadaiTheme.colors.filterCoffeeMuted)
             }
-            if (selected) Icon(Icons.Rounded.CheckCircle, contentDescription = null, tint = BananaLeaf)
+            if (selected) Icon(Icons.Rounded.CheckCircle, contentDescription = null, tint = KadaiTheme.colors.bananaLeaf)
         }
     }
 }
@@ -474,11 +450,11 @@ private fun BusinessDaySettingsContent(
         modifier = Modifier.fillMaxWidth(),
         verticalArrangement = Arrangement.spacedBy(14.dp)
     ) {
-        Text(strings.bizDayNextDayNote, style = MaterialTheme.typography.bodyLarge, color = FilterCoffeeMuted)
+        Text(strings.bizDayNextDayNote, style = MaterialTheme.typography.bodyLarge, color = KadaiTheme.colors.filterCoffeeMuted)
         Surface(
             shape = MaterialTheme.shapes.medium,
-            color = SurfaceWhite,
-            border = BorderStroke(1.dp, Steel),
+            color = KadaiTheme.colors.surfaceWhite,
+            border = BorderStroke(1.dp, KadaiTheme.colors.steel),
             modifier = Modifier
                 .fillMaxWidth()
                 .clickable { showPicker = true }
@@ -489,15 +465,15 @@ private fun BusinessDaySettingsContent(
                 horizontalArrangement = Arrangement.SpaceBetween
             ) {
                 Column {
-                    Text(strings.businessDayEndsAt, style = MaterialTheme.typography.bodyMedium, color = FilterCoffeeMuted)
+                    Text(strings.businessDayEndsAt, style = MaterialTheme.typography.bodyMedium, color = KadaiTheme.colors.filterCoffeeMuted)
                     Text(
                         text = BusinessDayUtils.formatEndTimeOfDay(effectiveMinutes),
                         style = MaterialTheme.typography.headlineMedium,
                         fontWeight = FontWeight.Bold,
-                        color = BananaLeaf
+                        color = KadaiTheme.colors.bananaLeaf
                     )
                 }
-                Icon(AppIcons.Schedule, contentDescription = null, tint = BananaLeaf)
+                Icon(AppIcons.Schedule, contentDescription = null, tint = KadaiTheme.colors.bananaLeaf)
             }
         }
         val isLaggingToday = remember(snapshot.profile, effectiveMinutes) {
@@ -506,8 +482,8 @@ private fun BusinessDaySettingsContent(
         if (BusinessDayUtils.isDaytimeCutoffWarning(effectiveMinutes)) {
             Surface(
                 shape = MaterialTheme.shapes.medium,
-                color = TurmericSoft,
-                border = BorderStroke(1.dp, Chilli.copy(alpha = 0.35f)),
+                color = KadaiTheme.colors.turmericSoft,
+                border = BorderStroke(1.dp, KadaiTheme.colors.chilli.copy(alpha = 0.35f)),
                 modifier = Modifier
                     .fillMaxWidth()
                     .testTag("business_day_daytime_warning")
@@ -523,7 +499,7 @@ private fun BusinessDaySettingsContent(
                         Icon(
                             imageVector = AppIcons.ErrorOutline,
                             contentDescription = null,
-                            tint = Chilli,
+                            tint = KadaiTheme.colors.chilli,
                             modifier = Modifier.size(20.dp)
                         )
                         Text(
@@ -535,7 +511,7 @@ private fun BusinessDaySettingsContent(
                                 strings.daytimeCutoffWarning
                             },
                             style = MaterialTheme.typography.bodySmall,
-                            color = FilterCoffee,
+                            color = KadaiTheme.colors.filterCoffee,
                             modifier = Modifier.weight(1f)
                         )
                     }
@@ -551,7 +527,7 @@ private fun BusinessDaySettingsContent(
                                 }
                             }
                         },
-                        colors = ButtonDefaults.buttonColors(containerColor = BananaLeaf),
+                        colors = ButtonDefaults.buttonColors(containerColor = KadaiTheme.colors.bananaLeaf),
                         modifier = Modifier.testTag("business_day_fix_midnight_button")
                     ) {
                         Text(strings.fixToMidnightNowButton)
@@ -568,7 +544,7 @@ private fun BusinessDaySettingsContent(
             is24Hour = false
         )
         Dialog(onDismissRequest = { showPicker = false }) {
-            Surface(shape = MaterialTheme.shapes.extraLarge, color = SurfaceWhite) {
+            Surface(shape = MaterialTheme.shapes.extraLarge, color = KadaiTheme.colors.surfaceWhite) {
                 Column(modifier = Modifier.padding(20.dp), horizontalAlignment = Alignment.CenterHorizontally) {
                     TimePicker(state = state)
                     Row(horizontalArrangement = Arrangement.End, modifier = Modifier.fillMaxWidth()) {
@@ -598,7 +574,7 @@ private fun BusinessDaySettingsContent(
                                     }
                                 }
                             },
-                            colors = ButtonDefaults.buttonColors(containerColor = BananaLeaf)
+                            colors = ButtonDefaults.buttonColors(containerColor = KadaiTheme.colors.bananaLeaf)
                         ) {
                             Text(strings.save)
                         }
@@ -620,7 +596,17 @@ internal fun BackupSettingsPane(
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val currentUser = Firebase.auth.currentUser
-    val accountEmail = remember(currentUser?.uid) { currentUser?.email.orEmpty() }
+    val accountEmail = remember(currentUser?.uid, snapshot.profile?.userId) {
+        currentUser?.email.orEmpty().ifBlank {
+            if (AuthEnvironmentGuard.isCurrentBuildSandboxEnabled() &&
+                snapshot.profile?.userId == AuthEnvironmentGuard.PREVIEW_SANDBOX_UID
+            ) {
+                AuthEnvironmentGuard.PREVIEW_SANDBOX_EMAIL
+            } else {
+                ""
+            }
+        }
+    }
     val isCloudSyncing by viewModel.isCloudSyncing.collectAsStateWithLifecycle()
     val hasPendingWrites by viewModel.hasPendingWrites.collectAsStateWithLifecycle()
     val combos by viewModel.combos.collectAsStateWithLifecycle()
@@ -736,8 +722,8 @@ internal fun BackupSettingsPane(
     ) {
         Surface(
             shape = MaterialTheme.shapes.medium,
-            color = SurfaceWhite,
-            border = BorderStroke(1.dp, Steel),
+            color = KadaiTheme.colors.surfaceWhite,
+            border = BorderStroke(1.dp, KadaiTheme.colors.steel),
             modifier = Modifier.fillMaxWidth()
         ) {
             Column(
@@ -757,7 +743,7 @@ internal fun BackupSettingsPane(
                     else -> strings.pendingSyncStatusLabel
                 }
                 Surface(
-                    color = if (allSynced) BananaLeafSoft else TurmericSoft,
+                    color = if (allSynced) KadaiTheme.colors.bananaLeafSoft else KadaiTheme.colors.turmericSoft,
                     shape = RoundedCornerShape(8.dp)
                 ) {
                     Row(
@@ -768,14 +754,14 @@ internal fun BackupSettingsPane(
                         Icon(
                             imageVector = badgeIcon,
                             contentDescription = null,
-                            tint = if (allSynced) BananaLeaf else FilterCoffee,
+                            tint = if (allSynced) KadaiTheme.colors.bananaLeaf else KadaiTheme.colors.filterCoffee,
                             modifier = Modifier.size(18.dp)
                         )
                         Text(
                             text = badgeText,
                             style = MaterialTheme.typography.labelLarge,
                             fontWeight = FontWeight.Bold,
-                            color = if (allSynced) BananaLeaf else FilterCoffee
+                            color = if (allSynced) KadaiTheme.colors.bananaLeaf else KadaiTheme.colors.filterCoffee
                         )
                     }
                 }
@@ -783,17 +769,17 @@ internal fun BackupSettingsPane(
                 Text(
                     text = strings.cloudBackupActiveMsg,
                     style = MaterialTheme.typography.bodyLarge,
-                    color = FilterCoffee
+                    color = KadaiTheme.colors.filterCoffee
                 )
                 if (accountEmail.isNotBlank()) {
                     Text(
                         text = accountEmail,
                         style = MaterialTheme.typography.bodyMedium,
                         fontWeight = FontWeight.SemiBold,
-                        color = BananaLeaf
+                        color = KadaiTheme.colors.bananaLeaf
                     )
                 }
-                HorizontalDivider(color = Steel)
+                HorizontalDivider(color = KadaiTheme.colors.steel)
                 Text(
                     text = strings.backupStatsSummary.format(
                         snapshot.categories.size,
@@ -802,18 +788,18 @@ internal fun BackupSettingsPane(
                         snapshot.orders.size
                     ),
                     style = MaterialTheme.typography.bodyMedium,
-                    color = FilterCoffeeMuted
+                    color = KadaiTheme.colors.filterCoffeeMuted
                 )
                 Text(
                     text = strings.settingsLocalBackupNote,
                     style = MaterialTheme.typography.bodySmall,
-                    color = FilterCoffeeMuted
+                    color = KadaiTheme.colors.filterCoffeeMuted
                 )
             }
         }
 
         if (statusError != null) {
-            Text(statusError.orEmpty(), color = Chilli, style = MaterialTheme.typography.bodyMedium)
+            Text(statusError.orEmpty(), color = KadaiTheme.colors.chilli, style = MaterialTheme.typography.bodyMedium)
         }
 
         Button(
@@ -827,7 +813,7 @@ internal fun BackupSettingsPane(
                     res.onFailure { statusError = it.localizedMessage ?: "Sync check failed" }
                 }
             },
-            colors = ButtonDefaults.buttonColors(containerColor = BananaLeaf),
+            colors = ButtonDefaults.buttonColors(containerColor = KadaiTheme.colors.bananaLeaf),
             contentPadding = PaddingValues(horizontal = 16.dp, vertical = 12.dp),
             modifier = Modifier
                 .fillMaxWidth()
@@ -855,19 +841,19 @@ internal fun BackupSettingsPane(
                 )
                 saveBackupLauncher.launch(suggestedName)
             },
-            border = BorderStroke(1.dp, BananaLeaf.copy(alpha = 0.45f)),
+            border = BorderStroke(1.dp, KadaiTheme.colors.bananaLeaf.copy(alpha = 0.45f)),
             contentPadding = PaddingValues(horizontal = 16.dp, vertical = 12.dp),
             modifier = Modifier
                 .fillMaxWidth()
                 .heightIn(min = 50.dp)
                 .testTag("save_json_backup_button")
         ) {
-            Icon(AppIcons.ArrowDownward, contentDescription = null, tint = BananaLeaf, modifier = Modifier.size(18.dp))
+            Icon(AppIcons.ArrowDownward, contentDescription = null, tint = KadaiTheme.colors.bananaLeaf, modifier = Modifier.size(18.dp))
             Spacer(Modifier.width(8.dp))
             Text(
                 text = strings.saveBackupFileButton,
                 style = MaterialTheme.typography.labelLarge,
-                color = BananaLeaf,
+                color = KadaiTheme.colors.bananaLeaf,
                 maxLines = 1,
                 softWrap = false,
                 overflow = TextOverflow.Ellipsis
@@ -906,26 +892,26 @@ internal fun BackupSettingsPane(
                     }
                 }
             },
-            border = BorderStroke(1.dp, Steel),
+            border = BorderStroke(1.dp, KadaiTheme.colors.steel),
             contentPadding = PaddingValues(horizontal = 16.dp, vertical = 12.dp),
             modifier = Modifier
                 .fillMaxWidth()
                 .heightIn(min = 50.dp)
                 .testTag("export_json_backup_button")
         ) {
-            Icon(Icons.Rounded.Share, contentDescription = null, tint = BananaLeaf, modifier = Modifier.size(18.dp))
+            Icon(Icons.Rounded.Share, contentDescription = null, tint = KadaiTheme.colors.bananaLeaf, modifier = Modifier.size(18.dp))
             Spacer(Modifier.width(8.dp))
             Text(
                 text = strings.shareBackupFileButton,
                 style = MaterialTheme.typography.labelLarge,
-                color = BananaLeaf,
+                color = KadaiTheme.colors.bananaLeaf,
                 maxLines = 1,
                 softWrap = false,
                 overflow = TextOverflow.Ellipsis
             )
         }
 
-        HorizontalDivider(color = Steel, modifier = Modifier.padding(vertical = 2.dp))
+        HorizontalDivider(color = KadaiTheme.colors.steel, modifier = Modifier.padding(vertical = 2.dp))
 
         OutlinedButton(
             enabled = !busy,
@@ -933,14 +919,14 @@ internal fun BackupSettingsPane(
                 statusError = null
                 openBackupLauncher.launch(arrayOf("application/json", "text/plain", "*/*"))
             },
-            border = BorderStroke(1.dp, Steel),
+            border = BorderStroke(1.dp, KadaiTheme.colors.steel),
             contentPadding = PaddingValues(horizontal = 16.dp, vertical = 12.dp),
             modifier = Modifier
                 .fillMaxWidth()
                 .heightIn(min = 50.dp)
                 .testTag("restore_json_backup_button")
         ) {
-            Icon(AppIcons.ArrowUpward, contentDescription = null, tint = FilterCoffee, modifier = Modifier.size(18.dp))
+            Icon(AppIcons.ArrowUpward, contentDescription = null, tint = KadaiTheme.colors.filterCoffee, modifier = Modifier.size(18.dp))
             Spacer(Modifier.width(8.dp))
             Text(
                 text = when {
@@ -949,7 +935,7 @@ internal fun BackupSettingsPane(
                     else -> strings.restoreBackupButton
                 },
                 style = MaterialTheme.typography.labelLarge,
-                color = FilterCoffee,
+                color = KadaiTheme.colors.filterCoffee,
                 maxLines = 1,
                 softWrap = false,
                 overflow = TextOverflow.Ellipsis
@@ -961,13 +947,13 @@ internal fun BackupSettingsPane(
         val p = plan.preview
         AlertDialog(
             onDismissRequest = { if (!isRestoring) pendingRestorePlan = null },
-            containerColor = SurfaceWhite,
+            containerColor = KadaiTheme.colors.surfaceWhite,
             title = {
                 Text(
                     text = strings.restorePreviewTitle,
                     style = MaterialTheme.typography.titleLarge,
                     fontWeight = FontWeight.Bold,
-                    color = FilterCoffee
+                    color = KadaiTheme.colors.filterCoffee
                 )
             },
             text = {
@@ -983,7 +969,7 @@ internal fun BackupSettingsPane(
                             text = strings.restorePreviewMeta.format(shop, date),
                             style = MaterialTheme.typography.bodySmall,
                             fontWeight = FontWeight.SemiBold,
-                            color = BananaLeaf
+                            color = KadaiTheme.colors.bananaLeaf
                         )
                     }
                     RestoreCountRow("Categories", p.categoriesToAdd, p.categoriesSkipped, strings)
@@ -1001,10 +987,10 @@ internal fun BackupSettingsPane(
                         Text(
                             text = strings.restorePreviewInvalidSkipped.format(p.skippedInvalidRecords),
                             style = MaterialTheme.typography.bodySmall,
-                            color = Chilli
+                            color = KadaiTheme.colors.chilli
                         )
                     }
-                    HorizontalDivider(color = Steel)
+                    HorizontalDivider(color = KadaiTheme.colors.steel)
                     Text(
                         text = if (p.totalNewRecords == 0) {
                             strings.restorePreviewNothingNew
@@ -1012,7 +998,7 @@ internal fun BackupSettingsPane(
                             strings.restorePreviewSafeNote
                         },
                         style = MaterialTheme.typography.bodySmall,
-                        color = FilterCoffeeMuted
+                        color = KadaiTheme.colors.filterCoffeeMuted
                     )
                 }
             },
@@ -1032,7 +1018,7 @@ internal fun BackupSettingsPane(
             confirmButton = {
                 Button(
                     enabled = p.totalNewRecords > 0 && !isRestoring,
-                    colors = ButtonDefaults.buttonColors(containerColor = BananaLeaf),
+                    colors = ButtonDefaults.buttonColors(containerColor = KadaiTheme.colors.bananaLeaf),
                     contentPadding = PaddingValues(horizontal = 18.dp, vertical = 10.dp),
                     modifier = Modifier.testTag("confirm_restore_backup_button"),
                     onClick = {
@@ -1076,7 +1062,7 @@ private fun RestoreCountRow(
         Text(
             text = label,
             style = MaterialTheme.typography.bodyMedium,
-            color = FilterCoffee,
+            color = KadaiTheme.colors.filterCoffee,
             modifier = Modifier.padding(end = 8.dp)
         )
         Text(
@@ -1087,7 +1073,7 @@ private fun RestoreCountRow(
             },
             style = MaterialTheme.typography.labelMedium,
             fontWeight = if (toAdd > 0) FontWeight.SemiBold else FontWeight.Normal,
-            color = if (toAdd > 0) BananaLeaf else FilterCoffeeMuted
+            color = if (toAdd > 0) KadaiTheme.colors.bananaLeaf else KadaiTheme.colors.filterCoffeeMuted
         )
     }
 }

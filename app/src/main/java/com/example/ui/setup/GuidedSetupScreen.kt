@@ -74,15 +74,7 @@ import com.example.ui.components.ItemEditorDialog
 import com.example.ui.components.ItemThumbnail
 import com.example.ui.components.PasscodeTextField
 import com.example.ui.components.QuantityStepper
-import com.example.ui.theme.BananaLeaf
-import com.example.ui.theme.BananaLeafSoft
-import com.example.ui.theme.Chilli
-import com.example.ui.theme.FilterCoffee
-import com.example.ui.theme.FilterCoffeeMuted
-import com.example.ui.theme.KolamWhite
-import com.example.ui.theme.Steel
-import com.example.ui.theme.SurfaceWhite
-import com.example.ui.theme.TurmericSoft
+import com.example.ui.theme.KadaiTheme
 import com.example.util.BusinessDayUtils
 import com.example.util.QrCodeUtils
 import kotlinx.coroutines.launch
@@ -143,11 +135,11 @@ fun GuidedSetupScreen(
         color = MaterialTheme.colorScheme.background
     ) {
         Scaffold(
-            containerColor = KolamWhite,
+            containerColor = KadaiTheme.colors.kolamWhite,
         topBar = {
             TopAppBar(
                 colors = TopAppBarDefaults.topAppBarColors(
-                    containerColor = BananaLeaf,
+                    containerColor = KadaiTheme.colors.bananaLeafHeader,
                     titleContentColor = Color.White,
                     navigationIconContentColor = Color.White,
                     actionIconContentColor = Color.White
@@ -198,14 +190,14 @@ fun GuidedSetupScreen(
                 Text(
                     text = strings.setupStepOf.format(step),
                     style = MaterialTheme.typography.labelMedium,
-                    color = BananaLeaf,
+                    color = KadaiTheme.colors.bananaLeaf,
                     fontWeight = FontWeight.SemiBold
                 )
                 Spacer(Modifier.height(6.dp))
                 LinearProgressIndicator(
                     progress = { step / 6f },
-                    color = BananaLeaf,
-                    trackColor = Steel,
+                    color = KadaiTheme.colors.bananaLeaf,
+                    trackColor = KadaiTheme.colors.steel,
                     modifier = Modifier
                         .fillMaxWidth()
                         .height(6.dp)
@@ -224,12 +216,12 @@ fun GuidedSetupScreen(
                                 text = strings.setupLangTitle,
                                 style = MaterialTheme.typography.headlineMedium,
                                 fontWeight = FontWeight.Bold,
-                                color = FilterCoffee
+                                color = KadaiTheme.colors.filterCoffee
                             )
                             Text(
                                 text = strings.setupLangWhy,
                                 style = MaterialTheme.typography.bodyLarge,
-                                color = FilterCoffeeMuted
+                                color = KadaiTheme.colors.filterCoffeeMuted
                             )
                             Spacer(Modifier.height(4.dp))
                             SetupLanguageCard(
@@ -269,17 +261,17 @@ fun GuidedSetupScreen(
                                 text = strings.setupBizDayTitle,
                                 style = MaterialTheme.typography.headlineMedium,
                                 fontWeight = FontWeight.Bold,
-                                color = FilterCoffee
+                                color = KadaiTheme.colors.filterCoffee
                             )
                             Text(
                                 text = strings.setupBizDayWhy,
                                 style = MaterialTheme.typography.bodyLarge,
-                                color = FilterCoffeeMuted
+                                color = KadaiTheme.colors.filterCoffeeMuted
                             )
                             Surface(
                                 shape = MaterialTheme.shapes.medium,
-                                color = SurfaceWhite,
-                                border = BorderStroke(1.dp, Steel),
+                                color = KadaiTheme.colors.surfaceWhite,
+                                border = BorderStroke(1.dp, KadaiTheme.colors.steel),
                                 modifier = Modifier
                                     .fillMaxWidth()
                                     .clickable { showTimePicker = true }
@@ -294,23 +286,23 @@ fun GuidedSetupScreen(
                                         Text(
                                             text = strings.businessDayEndsAt,
                                             style = MaterialTheme.typography.bodyMedium,
-                                            color = FilterCoffeeMuted
+                                            color = KadaiTheme.colors.filterCoffeeMuted
                                         )
                                         Text(
                                             text = BusinessDayUtils.formatEndTimeOfDay(endMinutes),
                                             style = MaterialTheme.typography.titleLarge,
                                             fontWeight = FontWeight.Bold,
-                                            color = BananaLeaf
+                                            color = KadaiTheme.colors.bananaLeaf
                                         )
                                     }
-                                    Icon(AppIcons.Schedule, contentDescription = null, tint = BananaLeaf)
+                                    Icon(AppIcons.Schedule, contentDescription = null, tint = KadaiTheme.colors.bananaLeaf)
                                 }
                             }
                             if (BusinessDayUtils.isDaytimeCutoffWarning(endMinutes)) {
                                 Surface(
                                     shape = MaterialTheme.shapes.medium,
-                                    color = TurmericSoft,
-                                    border = BorderStroke(1.dp, Chilli.copy(alpha = 0.4f)),
+                                    color = KadaiTheme.colors.turmericSoft,
+                                    border = BorderStroke(1.dp, KadaiTheme.colors.chilli.copy(alpha = 0.4f)),
                                     modifier = Modifier
                                         .fillMaxWidth()
                                         .testTag("setup_biz_day_warning")
@@ -326,22 +318,22 @@ fun GuidedSetupScreen(
                                             Icon(
                                                 imageVector = AppIcons.ErrorOutline,
                                                 contentDescription = null,
-                                                tint = Chilli,
+                                                tint = KadaiTheme.colors.chilli,
                                                 modifier = Modifier.size(18.dp)
                                             )
                                             Text(
                                                 text = strings.daytimeCutoffWarning,
                                                 style = MaterialTheme.typography.bodySmall,
-                                                color = FilterCoffee,
+                                                color = KadaiTheme.colors.filterCoffee,
                                                 modifier = Modifier.weight(1f)
                                             )
                                         }
                                         OutlinedButton(
                                             onClick = { endMinutes = 0 },
-                                            border = BorderStroke(1.dp, BananaLeaf),
+                                            border = BorderStroke(1.dp, KadaiTheme.colors.bananaLeaf),
                                             modifier = Modifier.testTag("setup_biz_day_reset_midnight")
                                         ) {
-                                            Text(strings.fixToMidnightNowButton, color = BananaLeaf)
+                                            Text(strings.fixToMidnightNowButton, color = KadaiTheme.colors.bananaLeaf)
                                         }
                                     }
                                 }
@@ -352,12 +344,12 @@ fun GuidedSetupScreen(
                                 text = strings.setupAccountTitle,
                                 style = MaterialTheme.typography.titleLarge,
                                 fontWeight = FontWeight.Bold,
-                                color = FilterCoffee
+                                color = KadaiTheme.colors.filterCoffee
                             )
                             Text(
                                 text = strings.setupAccountWhy,
                                 style = MaterialTheme.typography.bodyMedium,
-                                color = FilterCoffeeMuted
+                                color = KadaiTheme.colors.filterCoffeeMuted
                             )
                             val ownerFocusReq = remember { BringIntoViewRequester() }
                             val restFocusReq = remember { BringIntoViewRequester() }
@@ -368,7 +360,7 @@ fun GuidedSetupScreen(
                                 value = ownerName,
                                 onValueChange = { if (it.length <= 60) ownerName = it },
                                 label = { Text(strings.ownerNameLabel) },
-                                placeholder = { Text(strings.ownerNameExample, color = FilterCoffeeMuted) },
+                                placeholder = { Text(strings.ownerNameExample, color = KadaiTheme.colors.filterCoffeeMuted) },
                                 singleLine = true,
                                 modifier = Modifier
                                     .fillMaxWidth()
@@ -380,7 +372,7 @@ fun GuidedSetupScreen(
                                 value = restaurantName,
                                 onValueChange = { if (it.length <= 80) restaurantName = it },
                                 label = { Text(strings.restaurantNameLabel) },
-                                placeholder = { Text(strings.restaurantNameExample, color = FilterCoffeeMuted) },
+                                placeholder = { Text(strings.restaurantNameExample, color = KadaiTheme.colors.filterCoffeeMuted) },
                                 singleLine = true,
                                 modifier = Modifier
                                     .fillMaxWidth()
@@ -394,7 +386,7 @@ fun GuidedSetupScreen(
                                     if (input.length <= 10 && input.all { it.isDigit() }) mobileNumber = input
                                 },
                                 label = { Text(strings.mobileNumberLabel) },
-                                placeholder = { Text(strings.mobileNumberExample, color = FilterCoffeeMuted) },
+                                placeholder = { Text(strings.mobileNumberExample, color = KadaiTheme.colors.filterCoffeeMuted) },
                                 singleLine = true,
                                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Phone),
                                 modifier = Modifier
@@ -407,7 +399,7 @@ fun GuidedSetupScreen(
                                 value = upiIdInput,
                                 onValueChange = { if (it.length <= 100) upiIdInput = it },
                                 label = { Text(strings.upiIdLabel) },
-                                placeholder = { Text(strings.upiIdPlaceholder, color = FilterCoffeeMuted) },
+                                placeholder = { Text(strings.upiIdPlaceholder, color = KadaiTheme.colors.filterCoffeeMuted) },
                                 supportingText = { Text(strings.upiIdHelperText) },
                                 singleLine = true,
                                 modifier = Modifier
@@ -435,7 +427,7 @@ fun GuidedSetupScreen(
                                     isError = confirmPasscode.isNotEmpty() && passcode != confirmPasscode,
                                     supportingText = {
                                         if (confirmPasscode.isNotEmpty() && passcode != confirmPasscode) {
-                                            Text(strings.errPasscodeMismatch, color = Chilli)
+                                            Text(strings.errPasscodeMismatch, color = KadaiTheme.colors.chilli)
                                         }
                                     },
                                     modifier = Modifier
@@ -450,12 +442,12 @@ fun GuidedSetupScreen(
                                 text = strings.setupCategoriesTitle,
                                 style = MaterialTheme.typography.headlineMedium,
                                 fontWeight = FontWeight.Bold,
-                                color = FilterCoffee
+                                color = KadaiTheme.colors.filterCoffee
                             )
                             Text(
                                 text = strings.setupCategoriesWhy,
                                 style = MaterialTheme.typography.bodyLarge,
-                                color = FilterCoffeeMuted
+                                color = KadaiTheme.colors.filterCoffeeMuted
                             )
                             Row(
                                 verticalAlignment = Alignment.Top,
@@ -469,10 +461,10 @@ fun GuidedSetupScreen(
                                         catError = null
                                     },
                                     label = { Text(strings.categoryNameLabel) },
-                                    placeholder = { Text(strings.categoryExample, color = FilterCoffeeMuted) },
+                                    placeholder = { Text(strings.categoryExample, color = KadaiTheme.colors.filterCoffeeMuted) },
                                     singleLine = true,
                                     isError = catError != null,
-                                    supportingText = { if (catError != null) Text(catError.orEmpty(), color = Chilli) },
+                                    supportingText = { if (catError != null) Text(catError.orEmpty(), color = KadaiTheme.colors.chilli) },
                                     modifier = Modifier
                                         .weight(1f)
                                         .testTag("setup_category_input")
@@ -492,7 +484,7 @@ fun GuidedSetupScreen(
                                             }
                                         }
                                     },
-                                    colors = ButtonDefaults.buttonColors(containerColor = BananaLeaf),
+                                    colors = ButtonDefaults.buttonColors(containerColor = KadaiTheme.colors.bananaLeaf),
                                     modifier = Modifier
                                         .padding(top = 4.dp)
                                         .height(52.dp)
@@ -504,8 +496,8 @@ fun GuidedSetupScreen(
                             snapshot.categories.forEach { cat ->
                                 Surface(
                                     shape = MaterialTheme.shapes.small,
-                                    color = SurfaceWhite,
-                                    border = BorderStroke(1.dp, Steel),
+                                    color = KadaiTheme.colors.surfaceWhite,
+                                    border = BorderStroke(1.dp, KadaiTheme.colors.steel),
                                     modifier = Modifier.fillMaxWidth()
                                 ) {
                                     Row(
@@ -513,7 +505,7 @@ fun GuidedSetupScreen(
                                         verticalAlignment = Alignment.CenterVertically,
                                         horizontalArrangement = Arrangement.SpaceBetween
                                     ) {
-                                        Text(cat.name, style = MaterialTheme.typography.titleMedium, color = FilterCoffee)
+                                        Text(cat.name, style = MaterialTheme.typography.titleMedium, color = KadaiTheme.colors.filterCoffee)
                                         IconButton(
                                             onClick = {
                                                 val hasItems = snapshot.items.any { it.categoryId == cat.id }
@@ -524,7 +516,7 @@ fun GuidedSetupScreen(
                                                 }
                                             }
                                         ) {
-                                            Icon(Icons.Rounded.Close, contentDescription = strings.remove, tint = Chilli)
+                                            Icon(Icons.Rounded.Close, contentDescription = strings.remove, tint = KadaiTheme.colors.chilli)
                                         }
                                     }
                                 }
@@ -536,16 +528,16 @@ fun GuidedSetupScreen(
                                 text = strings.setupItemsTitle,
                                 style = MaterialTheme.typography.headlineMedium,
                                 fontWeight = FontWeight.Bold,
-                                color = FilterCoffee
+                                color = KadaiTheme.colors.filterCoffee
                             )
                             Text(
                                 text = strings.setupItemsWhy,
                                 style = MaterialTheme.typography.bodyLarge,
-                                color = FilterCoffeeMuted
+                                color = KadaiTheme.colors.filterCoffeeMuted
                             )
                             Button(
                                 onClick = { showItemDialog = true },
-                                colors = ButtonDefaults.buttonColors(containerColor = BananaLeaf),
+                                colors = ButtonDefaults.buttonColors(containerColor = KadaiTheme.colors.bananaLeaf),
                                 modifier = Modifier
                                     .fillMaxWidth()
                                     .height(52.dp)
@@ -558,8 +550,8 @@ fun GuidedSetupScreen(
                             snapshot.items.forEach { item ->
                                 Surface(
                                     shape = MaterialTheme.shapes.small,
-                                    color = SurfaceWhite,
-                                    border = BorderStroke(1.dp, Steel),
+                                    color = KadaiTheme.colors.surfaceWhite,
+                                    border = BorderStroke(1.dp, KadaiTheme.colors.steel),
                                     modifier = Modifier.fillMaxWidth()
                                 ) {
                                     Row(
@@ -590,11 +582,11 @@ fun GuidedSetupScreen(
                                             Text(
                                                 BusinessDayUtils.formatRupees(item.pricePaise),
                                                 style = MaterialTheme.typography.bodyMedium,
-                                                color = BananaLeaf
+                                                color = KadaiTheme.colors.bananaLeaf
                                             )
                                         }
                                         IconButton(onClick = { viewModel.archiveItem(item.id) {} }) {
-                                            Icon(Icons.Rounded.Close, contentDescription = strings.remove, tint = Chilli)
+                                            Icon(Icons.Rounded.Close, contentDescription = strings.remove, tint = KadaiTheme.colors.chilli)
                                         }
                                     }
                                 }
@@ -606,12 +598,12 @@ fun GuidedSetupScreen(
                                 text = strings.setupTablesTitle,
                                 style = MaterialTheme.typography.headlineMedium,
                                 fontWeight = FontWeight.Bold,
-                                color = FilterCoffee
+                                color = KadaiTheme.colors.filterCoffee
                             )
                             Text(
                                 text = strings.setupTablesWhy,
                                 style = MaterialTheme.typography.bodyLarge,
-                                color = FilterCoffeeMuted
+                                color = KadaiTheme.colors.filterCoffeeMuted
                             )
                             OutlinedTextField(
                                 value = tableNameInput,
@@ -620,10 +612,10 @@ fun GuidedSetupScreen(
                                     tableError = null
                                 },
                                 label = { Text(strings.tableNameLabel) },
-                                placeholder = { Text(strings.tableExample, color = FilterCoffeeMuted) },
+                                placeholder = { Text(strings.tableExample, color = KadaiTheme.colors.filterCoffeeMuted) },
                                 singleLine = true,
                                 isError = tableError != null,
-                                supportingText = { if (tableError != null) Text(tableError.orEmpty(), color = Chilli) },
+                                supportingText = { if (tableError != null) Text(tableError.orEmpty(), color = KadaiTheme.colors.chilli) },
                                 modifier = Modifier
                                     .fillMaxWidth()
                                     .testTag("setup_table_name_input")
@@ -658,7 +650,7 @@ fun GuidedSetupScreen(
                                         }
                                     }
                                 },
-                                colors = ButtonDefaults.buttonColors(containerColor = BananaLeaf),
+                                colors = ButtonDefaults.buttonColors(containerColor = KadaiTheme.colors.bananaLeaf),
                                 modifier = Modifier
                                     .fillMaxWidth()
                                     .height(50.dp)
@@ -669,8 +661,8 @@ fun GuidedSetupScreen(
                             snapshot.tables.forEach { table ->
                                 Surface(
                                     shape = MaterialTheme.shapes.small,
-                                    color = SurfaceWhite,
-                                    border = BorderStroke(1.dp, Steel),
+                                    color = KadaiTheme.colors.surfaceWhite,
+                                    border = BorderStroke(1.dp, KadaiTheme.colors.steel),
                                     modifier = Modifier.fillMaxWidth()
                                 ) {
                                     Row(
@@ -683,7 +675,7 @@ fun GuidedSetupScreen(
                                             style = MaterialTheme.typography.titleMedium
                                         )
                                         IconButton(onClick = { viewModel.deleteTable(table.id) {} }) {
-                                            Icon(Icons.Rounded.Close, contentDescription = strings.remove, tint = Chilli)
+                                            Icon(Icons.Rounded.Close, contentDescription = strings.remove, tint = KadaiTheme.colors.chilli)
                                         }
                                     }
                                 }
@@ -695,17 +687,17 @@ fun GuidedSetupScreen(
                                 text = strings.setupReviewTitle,
                                 style = MaterialTheme.typography.headlineMedium,
                                 fontWeight = FontWeight.Bold,
-                                color = FilterCoffee
+                                color = KadaiTheme.colors.filterCoffee
                             )
                             Text(
                                 text = strings.setupReviewWhy,
                                 style = MaterialTheme.typography.bodyLarge,
-                                color = FilterCoffeeMuted
+                                color = KadaiTheme.colors.filterCoffeeMuted
                             )
                             Surface(
                                 shape = MaterialTheme.shapes.medium,
-                                color = SurfaceWhite,
-                                border = BorderStroke(1.dp, Steel),
+                                color = KadaiTheme.colors.surfaceWhite,
+                                border = BorderStroke(1.dp, KadaiTheme.colors.steel),
                                 modifier = Modifier.fillMaxWidth()
                             ) {
                                 Column(
@@ -723,7 +715,7 @@ fun GuidedSetupScreen(
                     }
 
                     if (stepError != null) {
-                        Text(stepError.orEmpty(), color = Chilli, style = MaterialTheme.typography.bodyMedium)
+                        Text(stepError.orEmpty(), color = KadaiTheme.colors.chilli, style = MaterialTheme.typography.bodyMedium)
                     }
                 }
 
@@ -800,7 +792,7 @@ fun GuidedSetupScreen(
                             }
                         },
                         enabled = !isSaving,
-                        colors = ButtonDefaults.buttonColors(containerColor = BananaLeaf),
+                        colors = ButtonDefaults.buttonColors(containerColor = KadaiTheme.colors.bananaLeaf),
                         modifier = Modifier
                             .weight(2f)
                             .height(52.dp)
@@ -823,7 +815,7 @@ fun GuidedSetupScreen(
         Dialog(onDismissRequest = { showTimePicker = false }) {
             Surface(
                 shape = MaterialTheme.shapes.extraLarge,
-                color = SurfaceWhite
+                color = KadaiTheme.colors.surfaceWhite
             ) {
                 Column(
                     modifier = Modifier.padding(20.dp),
@@ -840,7 +832,7 @@ fun GuidedSetupScreen(
                                 endMinutes = state.hour * 60 + state.minute
                                 showTimePicker = false
                             },
-                            colors = ButtonDefaults.buttonColors(containerColor = BananaLeaf)
+                            colors = ButtonDefaults.buttonColors(containerColor = KadaiTheme.colors.bananaLeaf)
                         ) {
                             Text(strings.save)
                         }
@@ -882,8 +874,8 @@ private fun SetupLanguageCard(
 ) {
     Surface(
         shape = MaterialTheme.shapes.medium,
-        color = if (selected) BananaLeafSoft else SurfaceWhite,
-        border = BorderStroke(if (selected) 2.dp else 1.dp, if (selected) BananaLeaf else Steel),
+        color = if (selected) KadaiTheme.colors.bananaLeafSoft else KadaiTheme.colors.surfaceWhite,
+        border = BorderStroke(if (selected) 2.dp else 1.dp, if (selected) KadaiTheme.colors.bananaLeaf else KadaiTheme.colors.steel),
         modifier = Modifier
             .fillMaxWidth()
             .clickable(onClick = onClick)
@@ -895,11 +887,11 @@ private fun SetupLanguageCard(
             horizontalArrangement = Arrangement.SpaceBetween
         ) {
             Column {
-                Text(title, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold, color = FilterCoffee)
-                Text(subtitle, style = MaterialTheme.typography.bodyMedium, color = FilterCoffeeMuted)
+                Text(title, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold, color = KadaiTheme.colors.filterCoffee)
+                Text(subtitle, style = MaterialTheme.typography.bodyMedium, color = KadaiTheme.colors.filterCoffeeMuted)
             }
             if (selected) {
-                Icon(Icons.Rounded.CheckCircle, contentDescription = null, tint = BananaLeaf)
+                Icon(Icons.Rounded.CheckCircle, contentDescription = null, tint = KadaiTheme.colors.bananaLeaf)
             }
         }
     }
@@ -911,7 +903,7 @@ private fun ReviewLine(label: String, value: String) {
         modifier = Modifier.fillMaxWidth(),
         horizontalArrangement = Arrangement.SpaceBetween
     ) {
-        Text(label, style = MaterialTheme.typography.bodyLarge, color = FilterCoffeeMuted)
-        Text(value, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, color = FilterCoffee)
+        Text(label, style = MaterialTheme.typography.bodyLarge, color = KadaiTheme.colors.filterCoffeeMuted)
+        Text(value, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, color = KadaiTheme.colors.filterCoffee)
     }
 }

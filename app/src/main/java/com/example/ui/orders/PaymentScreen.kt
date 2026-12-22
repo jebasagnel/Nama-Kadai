@@ -73,24 +73,16 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import com.example.ui.theme.Turmeric
-import com.example.ui.theme.TurmericSoft
+import com.example.ui.theme.KadaiTheme
 import com.example.data.model.OrderType
 import com.example.data.model.PaymentMethod
 import com.example.data.model.RestaurantOrder
 import com.example.i18n.UiStrings
 import com.example.ui.MainViewModel
 import com.example.ui.RestaurantSnapshot
+import com.example.ui.components.SegmentedTabOption
+import com.example.ui.components.SlidingSegmentedControl
 import com.example.ui.theme.AppIcons
-import com.example.ui.theme.BananaLeaf
-import com.example.ui.theme.BananaLeafSoft
-import com.example.ui.theme.Chilli
-import com.example.ui.theme.ChilliSoft
-import com.example.ui.theme.FilterCoffee
-import com.example.ui.theme.FilterCoffeeMuted
-import com.example.ui.theme.KolamWhite
-import com.example.ui.theme.Steel
-import com.example.ui.theme.SurfaceWhite
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.data.preferences.BillAdjustmentMode
 import com.example.util.BillAdjustmentCalculator
@@ -233,11 +225,11 @@ fun PaymentScreen(
         color = MaterialTheme.colorScheme.background
     ) {
         Scaffold(
-            containerColor = KolamWhite,
+            containerColor = KadaiTheme.colors.kolamWhite,
         topBar = {
             TopAppBar(
                 colors = TopAppBarDefaults.topAppBarColors(
-                    containerColor = BananaLeaf,
+                    containerColor = KadaiTheme.colors.bananaLeafHeader,
                     titleContentColor = Color.White,
                     navigationIconContentColor = Color.White
                 ),
@@ -267,8 +259,8 @@ fun PaymentScreen(
             if (paymentDone) {
                 Surface(
                     shape = MaterialTheme.shapes.large,
-                    color = SurfaceWhite,
-                    border = BorderStroke(1.dp, Steel),
+                    color = KadaiTheme.colors.surfaceWhite,
+                    border = BorderStroke(1.dp, KadaiTheme.colors.steel),
                     modifier = Modifier
                         .widthIn(max = 460.dp)
                         .fillMaxWidth()
@@ -281,20 +273,20 @@ fun PaymentScreen(
                         Icon(
                             imageVector = Icons.Rounded.CheckCircle,
                             contentDescription = null,
-                            tint = BananaLeaf,
+                            tint = KadaiTheme.colors.bananaLeaf,
                             modifier = Modifier.size(64.dp)
                         )
                         Text(
                             text = strings.paymentRecorded,
                             style = MaterialTheme.typography.headlineMedium,
                             fontWeight = FontWeight.Bold,
-                            color = FilterCoffee,
+                            color = KadaiTheme.colors.filterCoffee,
                             textAlign = TextAlign.Center
                         )
                         Text(
                             text = BusinessDayUtils.formatRupees(completedAmountPaise),
                             style = MaterialTheme.typography.displayLarge.copy(fontFeatureSettings = "tnum"),
-                            color = BananaLeaf
+                            color = KadaiTheme.colors.bananaLeaf
                         )
                         val splitReceiptText = SplitPaymentCalculator.formatSplitSummary(
                             upiPaise = completedUpiPaise,
@@ -303,15 +295,15 @@ fun PaymentScreen(
                         if (splitReceiptText.isNotBlank()) {
                             Surface(
                                 shape = RoundedCornerShape(8.dp),
-                                color = BananaLeafSoft,
-                                border = BorderStroke(1.dp, BananaLeaf.copy(alpha = 0.35f)),
+                                color = KadaiTheme.colors.bananaLeafSoft,
+                                border = BorderStroke(1.dp, KadaiTheme.colors.bananaLeaf.copy(alpha = 0.35f)),
                                 modifier = Modifier.testTag("payment_receipt_split_label")
                             ) {
                                 Text(
                                     text = splitReceiptText,
                                     style = MaterialTheme.typography.titleSmall.copy(fontFeatureSettings = "tnum"),
                                     fontWeight = FontWeight.SemiBold,
-                                    color = BananaLeaf,
+                                    color = KadaiTheme.colors.bananaLeaf,
                                     textAlign = TextAlign.Center,
                                     modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp)
                                 )
@@ -320,7 +312,7 @@ fun PaymentScreen(
                         Button(
                             onClick = triggerDoneToHome,
                             enabled = !isNavigatingAway,
-                            colors = ButtonDefaults.buttonColors(containerColor = BananaLeaf),
+                            colors = ButtonDefaults.buttonColors(containerColor = KadaiTheme.colors.bananaLeaf),
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .height(54.dp)
@@ -341,8 +333,8 @@ fun PaymentScreen(
                     if (hasQueuedUpdatePrompt) {
                         Surface(
                             shape = MaterialTheme.shapes.medium,
-                            color = BananaLeafSoft,
-                            border = BorderStroke(1.dp, BananaLeaf.copy(alpha = 0.35f)),
+                            color = KadaiTheme.colors.bananaLeafSoft,
+                            border = BorderStroke(1.dp, KadaiTheme.colors.bananaLeaf.copy(alpha = 0.35f)),
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .testTag("payment_update_queued_notice")
@@ -350,7 +342,7 @@ fun PaymentScreen(
                             Text(
                                 text = strings.updateQueuedNotice,
                                 style = MaterialTheme.typography.bodySmall,
-                                color = FilterCoffee,
+                                color = KadaiTheme.colors.filterCoffee,
                                 fontWeight = FontWeight.Medium,
                                 modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp)
                             )
@@ -358,8 +350,8 @@ fun PaymentScreen(
                     }
                     Surface(
                         shape = MaterialTheme.shapes.large,
-                        color = SurfaceWhite,
-                        border = BorderStroke(1.dp, if (isEditingBillAmount && !isBillAmountValid) Chilli else Steel),
+                        color = KadaiTheme.colors.surfaceWhite,
+                        border = BorderStroke(1.dp, if (isEditingBillAmount && !isBillAmountValid) KadaiTheme.colors.chilli else KadaiTheme.colors.steel),
                         modifier = Modifier.fillMaxWidth()
                     ) {
                         Column(
@@ -379,18 +371,18 @@ fun PaymentScreen(
                                 verticalAlignment = Alignment.CenterVertically,
                                 horizontalArrangement = Arrangement.spacedBy(8.dp)
                             ) {
-                                Text(orderTitle, style = MaterialTheme.typography.titleMedium, color = FilterCoffeeMuted)
+                                Text(orderTitle, style = MaterialTheme.typography.titleMedium, color = KadaiTheme.colors.filterCoffeeMuted)
                                 if (isBillAdjusted) {
                                     Surface(
                                         shape = RoundedCornerShape(8.dp),
-                                        color = TurmericSoft,
-                                        border = BorderStroke(1.dp, Turmeric)
+                                        color = KadaiTheme.colors.turmericSoft,
+                                        border = BorderStroke(1.dp, KadaiTheme.colors.turmeric)
                                     ) {
                                         Text(
                                             text = strings.adjustedBadgeLabel,
                                             style = MaterialTheme.typography.labelSmall,
                                             fontWeight = FontWeight.Bold,
-                                            color = FilterCoffee,
+                                            color = KadaiTheme.colors.filterCoffee,
                                             modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp)
                                         )
                                     }
@@ -404,13 +396,13 @@ fun PaymentScreen(
                                 },
                                 style = MaterialTheme.typography.displayLarge.copy(fontFeatureSettings = "tnum"),
                                 fontWeight = FontWeight.Bold,
-                                color = if (isBillAmountValid) FilterCoffee else Chilli,
+                                color = if (isBillAmountValid) KadaiTheme.colors.filterCoffee else KadaiTheme.colors.chilli,
                                 modifier = Modifier.testTag("payment_hero_total")
                             )
                             Text(
                                 text = strings.itemsCountShort.format(order.totalItemsCount),
                                 style = MaterialTheme.typography.bodyMedium,
-                                color = FilterCoffeeMuted
+                                color = KadaiTheme.colors.filterCoffeeMuted
                             )
 
                             if (isBillAdjusted || isEditingBillAmount) {
@@ -419,14 +411,14 @@ fun PaymentScreen(
                                         BusinessDayUtils.formatRupees(originalTotalPaise)
                                     ),
                                     style = MaterialTheme.typography.bodySmall.copy(fontFeatureSettings = "tnum"),
-                                    color = FilterCoffeeMuted
+                                    color = KadaiTheme.colors.filterCoffeeMuted
                                 )
                             }
 
                             if (isBillAdjusted && adjustState.discountPaise > 0L) {
                                 Surface(
                                     shape = RoundedCornerShape(8.dp),
-                                    color = BananaLeafSoft,
+                                    color = KadaiTheme.colors.bananaLeafSoft,
                                     modifier = Modifier.testTag("payment_discount_summary")
                                 ) {
                                     Text(
@@ -436,7 +428,7 @@ fun PaymentScreen(
                                         ),
                                         style = MaterialTheme.typography.labelMedium.copy(fontFeatureSettings = "tnum"),
                                         fontWeight = FontWeight.SemiBold,
-                                        color = BananaLeaf,
+                                        color = KadaiTheme.colors.bananaLeaf,
                                         modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
                                     )
                                 }
@@ -448,19 +440,19 @@ fun PaymentScreen(
                             ) {
                                 OutlinedButton(
                                     onClick = { isEditingBillAmount = !isEditingBillAmount },
-                                    border = BorderStroke(1.dp, BananaLeaf.copy(alpha = 0.6f)),
+                                    border = BorderStroke(1.dp, KadaiTheme.colors.bananaLeaf.copy(alpha = 0.6f)),
                                     modifier = Modifier.testTag("payment_edit_amount_button")
                                 ) {
                                     Icon(
                                         imageVector = Icons.Rounded.Edit,
                                         contentDescription = null,
-                                        tint = BananaLeaf,
+                                        tint = KadaiTheme.colors.bananaLeaf,
                                         modifier = Modifier.size(16.dp)
                                     )
                                     Spacer(Modifier.width(6.dp))
                                     Text(
                                         text = if (isEditingBillAmount) strings.done else strings.editAmountButton,
-                                        color = BananaLeaf,
+                                        color = KadaiTheme.colors.bananaLeaf,
                                         maxLines = 1,
                                         softWrap = false,
                                         overflow = TextOverflow.Ellipsis
@@ -478,7 +470,7 @@ fun PaymentScreen(
                                     ) {
                                         Text(
                                             text = strings.resetAmountButton,
-                                            color = Chilli,
+                                            color = KadaiTheme.colors.chilli,
                                             maxLines = 1,
                                             softWrap = false,
                                             overflow = TextOverflow.Ellipsis
@@ -492,59 +484,26 @@ fun PaymentScreen(
                                     verticalArrangement = Arrangement.spacedBy(10.dp),
                                     modifier = Modifier.fillMaxWidth()
                                 ) {
-                                    Row(
-                                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                    SlidingSegmentedControl(
+                                        options = listOf(
+                                            SegmentedTabOption(
+                                                label = strings.adjustDiscountRupeesChip,
+                                                testTag = "payment_adjust_mode_amount"
+                                            ),
+                                            SegmentedTabOption(
+                                                label = strings.adjustDiscountPercentChip,
+                                                testTag = "payment_adjust_mode_percent"
+                                            )
+                                        ),
+                                        selectedIndex = if (adjustState.mode == BillAdjustmentMode.AMOUNT) 0 else 1,
+                                        onSelect = { idx ->
+                                            val mode = if (idx == 0) BillAdjustmentMode.AMOUNT else BillAdjustmentMode.PERCENT
+                                            adjustState = BillAdjustmentCalculator.onModeChanged(adjustState, mode)
+                                            viewModel.setBillAdjustmentMode(mode)
+                                        },
+                                        labelPrefix = "paymentAdjustMode",
                                         modifier = Modifier.fillMaxWidth()
-                                    ) {
-                                        FilterChip(
-                                            selected = adjustState.mode == BillAdjustmentMode.AMOUNT,
-                                            onClick = {
-                                                adjustState = BillAdjustmentCalculator.onModeChanged(
-                                                    adjustState,
-                                                    BillAdjustmentMode.AMOUNT
-                                                )
-                                                viewModel.setBillAdjustmentMode(BillAdjustmentMode.AMOUNT)
-                                            },
-                                            label = {
-                                                Text(
-                                                    text = strings.adjustDiscountRupeesChip,
-                                                    textAlign = TextAlign.Center,
-                                                    modifier = Modifier.fillMaxWidth()
-                                                )
-                                            },
-                                            colors = FilterChipDefaults.filterChipColors(
-                                                selectedContainerColor = BananaLeafSoft,
-                                                selectedLabelColor = BananaLeaf
-                                            ),
-                                            modifier = Modifier
-                                                .weight(1f)
-                                                .testTag("payment_adjust_mode_amount")
-                                        )
-                                        FilterChip(
-                                            selected = adjustState.mode == BillAdjustmentMode.PERCENT,
-                                            onClick = {
-                                                adjustState = BillAdjustmentCalculator.onModeChanged(
-                                                    adjustState,
-                                                    BillAdjustmentMode.PERCENT
-                                                )
-                                                viewModel.setBillAdjustmentMode(BillAdjustmentMode.PERCENT)
-                                            },
-                                            label = {
-                                                Text(
-                                                    text = strings.adjustDiscountPercentChip,
-                                                    textAlign = TextAlign.Center,
-                                                    modifier = Modifier.fillMaxWidth()
-                                                )
-                                            },
-                                            colors = FilterChipDefaults.filterChipColors(
-                                                selectedContainerColor = BananaLeafSoft,
-                                                selectedLabelColor = BananaLeaf
-                                            ),
-                                            modifier = Modifier
-                                                .weight(1f)
-                                                .testTag("payment_adjust_mode_percent")
-                                        )
-                                    }
+                                    )
 
                                     Row(
                                         horizontalArrangement = Arrangement.spacedBy(10.dp),
@@ -619,7 +578,7 @@ fun PaymentScreen(
                                     if (errorLabel != null) {
                                         Text(
                                             text = errorLabel,
-                                            color = Chilli,
+                                            color = KadaiTheme.colors.chilli,
                                             style = MaterialTheme.typography.bodySmall,
                                             modifier = Modifier
                                                 .fillMaxWidth()
@@ -631,95 +590,42 @@ fun PaymentScreen(
                         }
                     }
 
-                    Row(
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    SlidingSegmentedControl(
+                        options = listOf(
+                            SegmentedTabOption(
+                                label = strings.cashLabel,
+                                testTag = "pay_method_cash",
+                                icon = AppIcons.Payments
+                            ),
+                            SegmentedTabOption(
+                                label = strings.upiLabel,
+                                testTag = "pay_method_upi",
+                                icon = AppIcons.QrCode2
+                            ),
+                            SegmentedTabOption(
+                                label = strings.splitLabel,
+                                testTag = "pay_method_split",
+                                icon = AppIcons.CallSplit
+                            )
+                        ),
+                        selectedIndex = when (selectedMethod) {
+                            PaymentMethod.CASH -> 0
+                            PaymentMethod.UPI -> 1
+                            PaymentMethod.SPLIT -> 2
+                            PaymentMethod.NONE -> -1
+                        },
+                        onSelect = { idx ->
+                            selectedMethod = when (idx) {
+                                0 -> PaymentMethod.CASH
+                                1 -> PaymentMethod.UPI
+                                else -> PaymentMethod.SPLIT
+                            }
+                        },
+                        minSegmentHeight = 52.dp,
+                        segmentTextStyle = MaterialTheme.typography.titleSmall,
+                        labelPrefix = "paymentMethod",
                         modifier = Modifier.fillMaxWidth()
-                    ) {
-                        FilterChip(
-                            selected = selectedMethod == PaymentMethod.CASH,
-                            onClick = { selectedMethod = PaymentMethod.CASH },
-                            leadingIcon = {
-                                Icon(
-                                    AppIcons.Payments,
-                                    contentDescription = null,
-                                    modifier = Modifier.size(18.dp)
-                                )
-                            },
-                            label = {
-                                Text(
-                                    text = strings.cashLabel,
-                                    style = MaterialTheme.typography.titleSmall,
-                                    maxLines = 1,
-                                    softWrap = false,
-                                    overflow = TextOverflow.Ellipsis
-                                )
-                            },
-                            colors = FilterChipDefaults.filterChipColors(
-                                selectedContainerColor = BananaLeafSoft,
-                                selectedLabelColor = BananaLeaf
-                            ),
-                            modifier = Modifier
-                                .weight(1f)
-                                .height(52.dp)
-                                .testTag("pay_method_cash")
-                        )
-                        FilterChip(
-                            selected = selectedMethod == PaymentMethod.UPI,
-                            onClick = { selectedMethod = PaymentMethod.UPI },
-                            leadingIcon = {
-                                Icon(
-                                    AppIcons.QrCode2,
-                                    contentDescription = null,
-                                    modifier = Modifier.size(18.dp)
-                                )
-                            },
-                            label = {
-                                Text(
-                                    text = strings.upiLabel,
-                                    style = MaterialTheme.typography.titleSmall,
-                                    maxLines = 1,
-                                    softWrap = false,
-                                    overflow = TextOverflow.Ellipsis
-                                )
-                            },
-                            colors = FilterChipDefaults.filterChipColors(
-                                selectedContainerColor = BananaLeafSoft,
-                                selectedLabelColor = BananaLeaf
-                            ),
-                            modifier = Modifier
-                                .weight(1f)
-                                .height(52.dp)
-                                .testTag("pay_method_upi")
-                        )
-                        FilterChip(
-                            selected = selectedMethod == PaymentMethod.SPLIT,
-                            onClick = { selectedMethod = PaymentMethod.SPLIT },
-                            leadingIcon = {
-                                Icon(
-                                    AppIcons.CallSplit,
-                                    contentDescription = null,
-                                    modifier = Modifier.size(18.dp)
-                                )
-                            },
-                            label = {
-                                Text(
-                                    text = strings.splitLabel,
-                                    style = MaterialTheme.typography.titleSmall,
-                                    maxLines = 1,
-                                    softWrap = false,
-                                    overflow = TextOverflow.Ellipsis
-                                )
-                            },
-                            colors = FilterChipDefaults.filterChipColors(
-                                selectedContainerColor = BananaLeafSoft,
-                                selectedLabelColor = BananaLeaf
-                            ),
-                            modifier = Modifier
-                                .weight(1f)
-                                .height(52.dp)
-                                .testTag("pay_method_split")
-                        )
-                    }
+                    )
 
                     if (selectedMethod == PaymentMethod.SPLIT) {
                         Row(
@@ -762,8 +668,8 @@ fun PaymentScreen(
                             )
                             Surface(
                                 shape = RoundedCornerShape(12.dp),
-                                color = BananaLeafSoft,
-                                border = BorderStroke(1.dp, BananaLeaf.copy(alpha = 0.35f)),
+                                color = KadaiTheme.colors.bananaLeafSoft,
+                                border = BorderStroke(1.dp, KadaiTheme.colors.bananaLeaf.copy(alpha = 0.35f)),
                                 modifier = Modifier
                                     .height(56.dp)
                                     .testTag("split_cash_badge")
@@ -778,7 +684,7 @@ fun PaymentScreen(
                                         ),
                                         style = MaterialTheme.typography.titleSmall.copy(fontFeatureSettings = "tnum"),
                                         fontWeight = FontWeight.Bold,
-                                        color = BananaLeaf,
+                                        color = KadaiTheme.colors.bananaLeaf,
                                         maxLines = 1,
                                         softWrap = false,
                                         overflow = TextOverflow.Ellipsis
@@ -802,7 +708,7 @@ fun PaymentScreen(
                             isError = amountReceivedText.isNotBlank() && isBillAmountValid && !cashValid,
                             supportingText = {
                                 if (amountReceivedText.isNotBlank() && isBillAmountValid && !cashValid) {
-                                    Text(strings.amountLessError, color = Chilli)
+                                    Text(strings.amountLessError, color = KadaiTheme.colors.chilli)
                                 }
                             },
                             modifier = Modifier
@@ -819,7 +725,7 @@ fun PaymentScreen(
                         if (isBillAmountValid && cashValid && amountReceivedText.isNotBlank()) {
                             Surface(
                                 shape = MaterialTheme.shapes.medium,
-                                color = BananaLeafSoft,
+                                color = KadaiTheme.colors.bananaLeafSoft,
                                 modifier = Modifier.fillMaxWidth()
                             ) {
                                 Row(
@@ -832,7 +738,7 @@ fun PaymentScreen(
                                         text = BusinessDayUtils.formatRupees(changePaise),
                                         style = MaterialTheme.typography.titleLarge.copy(fontFeatureSettings = "tnum"),
                                         fontWeight = FontWeight.Bold,
-                                        color = BananaLeaf
+                                        color = KadaiTheme.colors.bananaLeaf
                                     )
                                 }
                             }
@@ -891,8 +797,8 @@ fun PaymentScreen(
 
                         Surface(
                             shape = MaterialTheme.shapes.medium,
-                            color = SurfaceWhite,
-                            border = BorderStroke(1.dp, Steel),
+                            color = KadaiTheme.colors.surfaceWhite,
+                            border = BorderStroke(1.dp, KadaiTheme.colors.steel),
                             modifier = Modifier.fillMaxWidth()
                         ) {
                             Column(
@@ -900,56 +806,28 @@ fun PaymentScreen(
                                 horizontalAlignment = Alignment.CenterHorizontally,
                                 verticalArrangement = Arrangement.spacedBy(12.dp)
                             ) {
-                                Row(
-                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                SlidingSegmentedControl(
+                                    options = listOf(
+                                        SegmentedTabOption(
+                                            label = strings.generatedQrToggle,
+                                            testTag = "upi_toggle_generated_qr"
+                                        ),
+                                        SegmentedTabOption(
+                                            label = strings.backupQrImageToggle,
+                                            testTag = "upi_toggle_backup_qr"
+                                        )
+                                    ),
+                                    selectedIndex = if (useBackupQrImage) 1 else 0,
+                                    onSelect = { idx -> useBackupQrImage = idx == 1 },
+                                    labelPrefix = "upiQrToggle",
                                     modifier = Modifier.fillMaxWidth()
-                                ) {
-                                    FilterChip(
-                                        selected = !useBackupQrImage,
-                                        onClick = { useBackupQrImage = false },
-                                        label = {
-                                            Text(
-                                                text = strings.generatedQrToggle,
-                                                maxLines = 1,
-                                                overflow = TextOverflow.Ellipsis,
-                                                textAlign = TextAlign.Center,
-                                                modifier = Modifier.fillMaxWidth()
-                                            )
-                                        },
-                                        colors = FilterChipDefaults.filterChipColors(
-                                            selectedContainerColor = BananaLeafSoft,
-                                            selectedLabelColor = BananaLeaf
-                                        ),
-                                        modifier = Modifier
-                                            .weight(1f)
-                                            .testTag("upi_toggle_generated_qr")
-                                    )
-                                    FilterChip(
-                                        selected = useBackupQrImage,
-                                        onClick = { useBackupQrImage = true },
-                                        label = {
-                                            Text(
-                                                text = strings.backupQrImageToggle,
-                                                maxLines = 1,
-                                                overflow = TextOverflow.Ellipsis,
-                                                textAlign = TextAlign.Center,
-                                                modifier = Modifier.fillMaxWidth()
-                                            )
-                                        },
-                                        colors = FilterChipDefaults.filterChipColors(
-                                            selectedContainerColor = BananaLeafSoft,
-                                            selectedLabelColor = BananaLeaf
-                                        ),
-                                        modifier = Modifier
-                                            .weight(1f)
-                                            .testTag("upi_toggle_backup_qr")
-                                    )
-                                }
+                                )
 
                                 if (useBackupQrImage) {
-                                    if (uploadedQrBitmap != null) {
+                                    val backupBitmap = uploadedQrBitmap
+                                    if (backupBitmap != null) {
                                         Image(
-                                            bitmap = uploadedQrBitmap!!.asImageBitmap(),
+                                            bitmap = backupBitmap.asImageBitmap(),
                                             contentDescription = strings.upiLabel,
                                             contentScale = ContentScale.Fit,
                                             modifier = Modifier
@@ -961,13 +839,13 @@ fun PaymentScreen(
                                         Icon(
                                             imageVector = AppIcons.QrCode2,
                                             contentDescription = null,
-                                            tint = BananaLeaf,
+                                            tint = KadaiTheme.colors.bananaLeaf,
                                             modifier = Modifier.size(44.dp)
                                         )
                                         Text(
                                             text = strings.noBackupQrHint,
                                             style = MaterialTheme.typography.bodyMedium,
-                                            color = FilterCoffeeMuted,
+                                            color = KadaiTheme.colors.filterCoffeeMuted,
                                             textAlign = TextAlign.Center
                                         )
                                     }
@@ -985,7 +863,7 @@ fun PaymentScreen(
                                     Icon(
                                         imageVector = Icons.Rounded.CheckCircle,
                                         contentDescription = null,
-                                        tint = BananaLeaf,
+                                        tint = KadaiTheme.colors.bananaLeaf,
                                         modifier = Modifier.size(44.dp)
                                     )
                                     Text(
@@ -995,7 +873,7 @@ fun PaymentScreen(
                                             strings.zeroBillUpiNotice
                                         },
                                         style = MaterialTheme.typography.bodyMedium,
-                                        color = BananaLeaf,
+                                        color = KadaiTheme.colors.bananaLeaf,
                                         textAlign = TextAlign.Center,
                                         modifier = Modifier.testTag("upi_zero_bill_notice")
                                     )
@@ -1003,30 +881,33 @@ fun PaymentScreen(
                                     Icon(
                                         imageVector = AppIcons.QrCode2,
                                         contentDescription = null,
-                                        tint = Chilli,
+                                        tint = KadaiTheme.colors.chilli,
                                         modifier = Modifier.size(44.dp)
                                     )
                                     Text(
                                         text = strings.errBillAmountInvalid,
                                         style = MaterialTheme.typography.bodyMedium,
-                                        color = Chilli,
+                                        color = KadaiTheme.colors.chilli,
                                         textAlign = TextAlign.Center,
                                         modifier = Modifier.testTag("upi_invalid_amount_hint")
                                     )
-                                } else if (dynamicQrBitmap != null && !isEditingUpi) {
-                                    Image(
-                                        bitmap = dynamicQrBitmap!!.asImageBitmap(),
-                                        contentDescription = strings.upiLabel,
-                                        contentScale = ContentScale.Fit,
-                                        modifier = Modifier
-                                            .size(220.dp)
-                                            .clip(RoundedCornerShape(12.dp))
-                                            .testTag("dynamic_upi_qr_image")
-                                    )
+                                } else if (!isEditingUpi && dynamicQrBitmap != null) {
+                                    val qrBmp = dynamicQrBitmap
+                                    if (qrBmp != null) {
+                                        Image(
+                                            bitmap = qrBmp.asImageBitmap(),
+                                            contentDescription = strings.upiLabel,
+                                            contentScale = ContentScale.Fit,
+                                            modifier = Modifier
+                                                .size(220.dp)
+                                                .clip(RoundedCornerShape(12.dp))
+                                                .testTag("dynamic_upi_qr_image")
+                                        )
+                                    }
                                     Text(
                                         text = savedUpiId,
                                         style = MaterialTheme.typography.bodyMedium,
-                                        color = FilterCoffeeMuted
+                                        color = KadaiTheme.colors.filterCoffeeMuted
                                     )
                                     TextButton(onClick = { isEditingUpi = true }) {
                                         Icon(Icons.Rounded.Edit, contentDescription = null, modifier = Modifier.size(16.dp))
@@ -1037,13 +918,13 @@ fun PaymentScreen(
                                     Icon(
                                         imageVector = AppIcons.QrCode2,
                                         contentDescription = null,
-                                        tint = BananaLeaf,
+                                        tint = KadaiTheme.colors.bananaLeaf,
                                         modifier = Modifier.size(44.dp)
                                     )
                                     Text(
                                         text = strings.enterUpiIdQuickPrompt,
                                         style = MaterialTheme.typography.bodyMedium,
-                                        color = FilterCoffeeMuted,
+                                        color = KadaiTheme.colors.filterCoffeeMuted,
                                         textAlign = TextAlign.Center
                                     )
                                     OutlinedTextField(
@@ -1054,7 +935,7 @@ fun PaymentScreen(
                                         singleLine = true,
                                         isError = upiInputError != null,
                                         supportingText = {
-                                            if (upiInputError != null) Text(upiInputError.orEmpty(), color = Chilli)
+                                            if (upiInputError != null) Text(upiInputError.orEmpty(), color = KadaiTheme.colors.chilli)
                                         },
                                         modifier = Modifier
                                             .fillMaxWidth()
@@ -1090,7 +971,7 @@ fun PaymentScreen(
                                                     }
                                                 }
                                             },
-                                            colors = ButtonDefaults.buttonColors(containerColor = BananaLeaf),
+                                            colors = ButtonDefaults.buttonColors(containerColor = KadaiTheme.colors.bananaLeaf),
                                             modifier = Modifier
                                                 .weight(1f)
                                                 .testTag("save_quick_upi_button")
@@ -1104,8 +985,8 @@ fun PaymentScreen(
                     }
 
                     if (errorMsg != null) {
-                        Surface(color = ChilliSoft, shape = RoundedCornerShape(10.dp)) {
-                            Text(errorMsg.orEmpty(), color = Chilli, modifier = Modifier.padding(12.dp))
+                        Surface(color = KadaiTheme.colors.chilliSoft, shape = RoundedCornerShape(10.dp)) {
+                            Text(errorMsg.orEmpty(), color = KadaiTheme.colors.chilli, modifier = Modifier.padding(12.dp))
                         }
                     }
 
@@ -1184,7 +1065,7 @@ fun PaymentScreen(
                             }
                         },
                         enabled = canConfirmPayment,
-                        colors = ButtonDefaults.buttonColors(containerColor = BananaLeaf),
+                        colors = ButtonDefaults.buttonColors(containerColor = KadaiTheme.colors.bananaLeaf),
                         modifier = Modifier
                             .fillMaxWidth()
                             .height(56.dp)

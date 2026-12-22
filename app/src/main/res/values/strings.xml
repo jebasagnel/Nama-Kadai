@@ -6,5 +6,19 @@
     <string name="widget_sales_pulse_desc">At-a-glance today\'s sales, Cash vs. UPI split, and completed orders.</string>
     <string name="widget_active_floor_label">Active Floor</string>
     <string name="widget_active_floor_desc">Live open bills &amp; tables waiting payment, plus offline sync status.</string>
+    <string name="widget_preview_new_order">Bill</string>
+    <string name="widget_preview_tables">Tables</string>
+    <string name="widget_preview_today_sales">Today\'s Sales</string>
+    <string name="widget_preview_amount">₹12,450</string>
+    <string name="widget_preview_split">Cash ₹5,200 · UPI ₹7,250</string>
+    <string name="widget_preview_orders_count">18 orders</string>
+    <string name="widget_preview_open_bills">Open Bills</string>
+    <string name="widget_preview_open_count">2 open</string>
+    <string name="widget_preview_row1_title">Table 1 · 2 guests</string>
+    <string name="widget_preview_row1_sub">2 guests · 3 items</string>
+    <string name="widget_preview_row1_amount">₹250</string>
+    <string name="widget_preview_row2_title">T-003 Karthik</string>
+    <string name="widget_preview_row2_sub">2 items</string>
+    <string name="widget_preview_row2_amount">₹200</string>
 </resources>
 

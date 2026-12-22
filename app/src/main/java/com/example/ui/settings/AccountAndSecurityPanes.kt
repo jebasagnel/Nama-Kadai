@@ -47,26 +47,24 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.BuildConfig
 import com.example.data.model.AppLanguage
+import com.example.data.preferences.AppThemeController
+import com.example.data.preferences.AppThemeMode
 import com.example.i18n.UiStrings
+import com.example.security.AuthEnvironmentGuard
 import com.example.security.PinAttemptLimiter
 import com.example.security.PinSecurity
 import com.example.ui.MainViewModel
 import com.example.ui.RestaurantSnapshot
 import com.example.ui.components.AppUpdatesSettingsCard
+import com.example.ui.components.HomeWidgetsSettingsCard
 import com.example.ui.components.KadaiSegmentedTabs
 import com.example.ui.components.PasscodeTextField
 import com.example.ui.components.SegmentedTabOption
 import com.example.ui.theme.AppIcons
-import com.example.ui.theme.BananaLeaf
-import com.example.ui.theme.BananaLeafSoft
-import com.example.ui.theme.Chilli
-import com.example.ui.theme.ChilliSoft
-import com.example.ui.theme.FilterCoffee
-import com.example.ui.theme.FilterCoffeeMuted
-import com.example.ui.theme.Steel
-import com.example.ui.theme.SurfaceWhite
+import com.example.ui.theme.KadaiTheme
 import com.example.util.BiometricHelper
 import com.google.firebase.Firebase
 import com.google.firebase.auth.auth
@@ -119,11 +117,44 @@ internal fun ProfileSecurityAndAppHubPane(
                     .padding(16.dp),
                 verticalArrangement = Arrangement.spacedBy(16.dp)
             ) {
+                val context = LocalContext.current
+                val currentThemeMode by AppThemeController.themeMode.collectAsStateWithLifecycle()
+                val themeOptions = remember(strings) {
+                    listOf(
+                        SegmentedTabOption(strings.themeModeLight, "settings_theme_light"),
+                        SegmentedTabOption(strings.themeModeDark, "settings_theme_dark"),
+                        SegmentedTabOption(strings.themeModeSystem, "settings_theme_system")
+                    )
+                }
+                Text(
+                    text = strings.settingsThemeTitle,
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.Bold,
+                    color = KadaiTheme.colors.filterCoffee
+                )
+                KadaiSegmentedTabs(
+                    options = themeOptions,
+                    selectedIndex = when (currentThemeMode) {
+                        AppThemeMode.LIGHT -> 0
+                        AppThemeMode.DARK -> 1
+                        AppThemeMode.SYSTEM -> 2
+                    },
+                    onSelect = { idx ->
+                        val nextMode = when (idx) {
+                            0 -> AppThemeMode.LIGHT
+                            1 -> AppThemeMode.DARK
+                            else -> AppThemeMode.SYSTEM
+                        }
+                        AppThemeController.setThemeMode(context, nextMode)
+                    },
+                    modifier = Modifier.testTag("settings_theme_selector")
+                )
+                HorizontalDivider(color = KadaiTheme.colors.steel)
                 Text(
                     text = strings.settingsLanguage,
                     style = MaterialTheme.typography.titleMedium,
                     fontWeight = FontWeight.Bold,
-                    color = FilterCoffee
+                    color = KadaiTheme.colors.filterCoffee
                 )
                 val currentLang = snapshot.profile?.appLanguage ?: AppLanguage.ENGLISH
                 LanguageOptionRow("English", "New order · Take payment", currentLang == AppLanguage.ENGLISH) {
@@ -135,30 +166,34 @@ internal fun ProfileSecurityAndAppHubPane(
                 LanguageOptionRow("हिंग्लिश", "न्यू ऑर्डर · टेक पेमेंट", currentLang == AppLanguage.HINGLISH) {
                     viewModel.saveLanguage(snapshot.profile, AppLanguage.HINGLISH)
                 }
-                HorizontalDivider(color = Steel)
+                HorizontalDivider(color = KadaiTheme.colors.steel)
+                HomeWidgetsSettingsCard(
+                    strings = strings,
+                    onShowMessage = onShowMessage
+                )
                 AppUpdatesSettingsCard(viewModel = viewModel, strings = strings)
                 Text(
                     text = strings.settingsAbout,
                     style = MaterialTheme.typography.titleMedium,
                     fontWeight = FontWeight.Bold,
-                    color = FilterCoffee
+                    color = KadaiTheme.colors.filterCoffee
                 )
                 Surface(
                     shape = MaterialTheme.shapes.large,
-                    color = SurfaceWhite,
-                    border = BorderStroke(1.dp, Steel),
+                    color = KadaiTheme.colors.surfaceWhite,
+                    border = BorderStroke(1.dp, KadaiTheme.colors.steel),
                     modifier = Modifier.fillMaxWidth()
                 ) {
                     Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Text(strings.appVersionLabel, style = MaterialTheme.typography.bodyMedium, color = FilterCoffeeMuted)
+                        Text(strings.appVersionLabel, style = MaterialTheme.typography.bodyMedium, color = KadaiTheme.colors.filterCoffeeMuted)
                         Text(
                             text = BuildConfig.VERSION_NAME,
                             style = MaterialTheme.typography.titleMedium,
                             fontWeight = FontWeight.Bold
                         )
-                        HorizontalDivider(color = Steel)
+                        HorizontalDivider(color = KadaiTheme.colors.steel)
                         Text(strings.privacyPolicyLabel, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
-                        Text(strings.privacyPolicyText, style = MaterialTheme.typography.bodyMedium, color = FilterCoffeeMuted)
+                        Text(strings.privacyPolicyText, style = MaterialTheme.typography.bodyMedium, color = KadaiTheme.colors.filterCoffeeMuted)
                     }
                 }
             }
@@ -175,8 +210,8 @@ private fun LanguageOptionRow(
 ) {
     Surface(
         shape = MaterialTheme.shapes.medium,
-        color = if (selected) BananaLeafSoft else SurfaceWhite,
-        border = BorderStroke(if (selected) 2.dp else 1.dp, if (selected) BananaLeaf else Steel),
+        color = if (selected) KadaiTheme.colors.bananaLeafSoft else KadaiTheme.colors.surfaceWhite,
+        border = BorderStroke(if (selected) 2.dp else 1.dp, if (selected) KadaiTheme.colors.bananaLeaf else KadaiTheme.colors.steel),
         onClick = onClick,
         modifier = Modifier.fillMaxWidth()
     ) {
@@ -187,7 +222,7 @@ private fun LanguageOptionRow(
         ) {
             Column {
                 Text(title, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
-                Text(subtitle, style = MaterialTheme.typography.bodyMedium, color = FilterCoffeeMuted)
+                Text(subtitle, style = MaterialTheme.typography.bodyMedium, color = KadaiTheme.colors.filterCoffeeMuted)
             }
             if (selected) {
                 Box(
@@ -195,9 +230,9 @@ private fun LanguageOptionRow(
                     modifier = Modifier
                         .size(24.dp)
                         .clip(RoundedCornerShape(12.dp))
-                        .background(BananaLeaf)
+                        .background(KadaiTheme.colors.bananaLeaf)
                 ) {
-                    Text("✓", color = SurfaceWhite, style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold)
+                    Text("✓", color = KadaiTheme.colors.onBananaLeaf, style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold)
                 }
             }
         }
@@ -217,7 +252,17 @@ internal fun AccountSettingsPane(
     val profile = snapshot.profile
     val scope = rememberCoroutineScope()
     val currentUser = remember { Firebase.auth.currentUser }
-    val accountEmail = remember(currentUser?.uid) { currentUser?.email.orEmpty() }
+    val accountEmail = remember(currentUser?.uid, profile?.userId) {
+        currentUser?.email.orEmpty().ifBlank {
+            if (AuthEnvironmentGuard.isCurrentBuildSandboxEnabled() &&
+                profile?.userId == AuthEnvironmentGuard.PREVIEW_SANDBOX_UID
+            ) {
+                AuthEnvironmentGuard.PREVIEW_SANDBOX_EMAIL
+            } else {
+                ""
+            }
+        }
+    }
     var ownerName by remember(profile?.ownerName) { mutableStateOf(profile?.ownerName.orEmpty()) }
     var restaurantName by remember(profile?.restaurantName) { mutableStateOf(profile?.restaurantName.orEmpty()) }
     var errorMsg by remember { mutableStateOf<String?>(null) }
@@ -235,8 +280,8 @@ internal fun AccountSettingsPane(
         if (accountEmail.isNotBlank()) {
             Surface(
                 shape = MaterialTheme.shapes.large,
-                color = SurfaceWhite,
-                border = BorderStroke(1.dp, Steel),
+                color = KadaiTheme.colors.surfaceWhite,
+                border = BorderStroke(1.dp, KadaiTheme.colors.steel),
                 modifier = Modifier
                     .fillMaxWidth()
                     .testTag("settings_account_email_card")
@@ -251,12 +296,12 @@ internal fun AccountSettingsPane(
                         modifier = Modifier
                             .size(40.dp)
                             .clip(RoundedCornerShape(10.dp))
-                            .background(BananaLeafSoft)
+                            .background(KadaiTheme.colors.bananaLeafSoft)
                     ) {
                         Icon(
                             imageVector = Icons.Rounded.Email,
                             contentDescription = null,
-                            tint = BananaLeaf,
+                            tint = KadaiTheme.colors.bananaLeaf,
                             modifier = Modifier.size(20.dp)
                         )
                     }
@@ -264,13 +309,13 @@ internal fun AccountSettingsPane(
                         Text(
                             text = strings.signedInAsLabel,
                             style = MaterialTheme.typography.labelMedium,
-                            color = FilterCoffeeMuted
+                            color = KadaiTheme.colors.filterCoffeeMuted
                         )
                         Text(
                             text = accountEmail,
                             style = MaterialTheme.typography.titleMedium,
                             fontWeight = FontWeight.SemiBold,
-                            color = FilterCoffee,
+                            color = KadaiTheme.colors.filterCoffee,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis
                         )
@@ -308,7 +353,7 @@ internal fun AccountSettingsPane(
             modifier = Modifier.fillMaxWidth()
         )
         Spacer(Modifier.height(10.dp))
-        if (errorMsg != null) Text(errorMsg.orEmpty(), color = Chilli)
+        if (errorMsg != null) Text(errorMsg.orEmpty(), color = KadaiTheme.colors.chilli)
         Button(
             onClick = {
                 val o = ownerName.trim()
@@ -322,7 +367,7 @@ internal fun AccountSettingsPane(
                     }
                 }
             },
-            colors = ButtonDefaults.buttonColors(containerColor = BananaLeaf),
+            colors = ButtonDefaults.buttonColors(containerColor = KadaiTheme.colors.bananaLeaf),
             modifier = Modifier
                 .fillMaxWidth()
                 .height(52.dp)
@@ -330,11 +375,11 @@ internal fun AccountSettingsPane(
             Text(strings.save)
         }
 
-        HorizontalDivider(color = Steel, modifier = Modifier.padding(vertical = 4.dp))
+        HorizontalDivider(color = KadaiTheme.colors.steel, modifier = Modifier.padding(vertical = 4.dp))
 
         Button(
             onClick = onLogOut,
-            colors = ButtonDefaults.buttonColors(containerColor = Chilli),
+            colors = ButtonDefaults.buttonColors(containerColor = KadaiTheme.colors.chilli),
             modifier = Modifier
                 .fillMaxWidth()
                 .height(52.dp)
@@ -348,8 +393,8 @@ internal fun AccountSettingsPane(
         if (onOpenDeleteAccount != null) {
             OutlinedButton(
                 onClick = onOpenDeleteAccount,
-                colors = ButtonDefaults.outlinedButtonColors(contentColor = Chilli),
-                border = BorderStroke(1.dp, Chilli.copy(alpha = 0.45f)),
+                colors = ButtonDefaults.outlinedButtonColors(contentColor = KadaiTheme.colors.chilli),
+                border = BorderStroke(1.dp, KadaiTheme.colors.chilli.copy(alpha = 0.45f)),
                 modifier = Modifier
                     .fillMaxWidth()
                     .height(48.dp)
@@ -392,8 +437,8 @@ internal fun SecuritySettingsPane(
         if (biometricAvailable) {
             Surface(
                 shape = MaterialTheme.shapes.medium,
-                color = SurfaceWhite,
-                border = BorderStroke(1.dp, Steel),
+                color = KadaiTheme.colors.surfaceWhite,
+                border = BorderStroke(1.dp, KadaiTheme.colors.steel),
                 modifier = Modifier.fillMaxWidth()
             ) {
                 Row(
@@ -408,7 +453,7 @@ internal fun SecuritySettingsPane(
                         horizontalArrangement = Arrangement.spacedBy(10.dp),
                         modifier = Modifier.weight(1f)
                     ) {
-                        Icon(AppIcons.Fingerprint, contentDescription = null, tint = BananaLeaf)
+                        Icon(AppIcons.Fingerprint, contentDescription = null, tint = KadaiTheme.colors.bananaLeaf)
                         Text(
                             text = strings.useFingerprintLabel,
                             style = MaterialTheme.typography.titleMedium,
@@ -451,7 +496,7 @@ internal fun SecuritySettingsPane(
             strings = strings,
             modifier = Modifier.fillMaxWidth()
         )
-        if (errorMsg != null) Text(errorMsg.orEmpty(), color = Chilli)
+        if (errorMsg != null) Text(errorMsg.orEmpty(), color = KadaiTheme.colors.chilli)
         Button(
             onClick = {
                 when {
@@ -487,7 +532,7 @@ internal fun SecuritySettingsPane(
                     }
                 }
             },
-            colors = ButtonDefaults.buttonColors(containerColor = BananaLeaf),
+            colors = ButtonDefaults.buttonColors(containerColor = KadaiTheme.colors.bananaLeaf),
             modifier = Modifier
                 .fillMaxWidth()
                 .height(52.dp)
@@ -512,20 +557,20 @@ internal fun AboutSettingsPane(
         AppUpdatesSettingsCard(viewModel = viewModel, strings = strings)
         Surface(
             shape = MaterialTheme.shapes.large,
-            color = SurfaceWhite,
-            border = BorderStroke(1.dp, Steel),
+            color = KadaiTheme.colors.surfaceWhite,
+            border = BorderStroke(1.dp, KadaiTheme.colors.steel),
             modifier = Modifier.fillMaxWidth()
         ) {
             Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text(strings.appVersionLabel, style = MaterialTheme.typography.bodyMedium, color = FilterCoffeeMuted)
+                Text(strings.appVersionLabel, style = MaterialTheme.typography.bodyMedium, color = KadaiTheme.colors.filterCoffeeMuted)
                 Text(
                     text = BuildConfig.VERSION_NAME,
                     style = MaterialTheme.typography.titleMedium,
                     fontWeight = FontWeight.Bold
                 )
-                HorizontalDivider(color = Steel)
+                HorizontalDivider(color = KadaiTheme.colors.steel)
                 Text(strings.privacyPolicyLabel, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
-                Text(strings.privacyPolicyText, style = MaterialTheme.typography.bodyMedium, color = FilterCoffeeMuted)
+                Text(strings.privacyPolicyText, style = MaterialTheme.typography.bodyMedium, color = KadaiTheme.colors.filterCoffeeMuted)
             }
         }
     }
@@ -552,10 +597,10 @@ internal fun DeleteAccountPane(
             .padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(14.dp)
     ) {
-        Surface(color = ChilliSoft, shape = MaterialTheme.shapes.medium, modifier = Modifier.fillMaxWidth()) {
+        Surface(color = KadaiTheme.colors.chilliSoft, shape = MaterialTheme.shapes.medium, modifier = Modifier.fillMaxWidth()) {
             Text(
                 text = strings.deleteAccountWarning,
-                color = Chilli,
+                color = KadaiTheme.colors.chilli,
                 style = MaterialTheme.typography.bodyLarge,
                 modifier = Modifier.padding(16.dp)
             )
@@ -576,7 +621,7 @@ internal fun DeleteAccountPane(
             singleLine = true,
             modifier = Modifier.fillMaxWidth()
         )
-        if (errorMsg != null) Text(errorMsg.orEmpty(), color = Chilli)
+        if (errorMsg != null) Text(errorMsg.orEmpty(), color = KadaiTheme.colors.chilli)
         Button(
             onClick = {
                 if (pinHash.isNotBlank() && deleteAttemptLimiter.isLockedOut()) {
@@ -603,7 +648,7 @@ internal fun DeleteAccountPane(
                 }
             },
             enabled = confirmText.trim() == strings.deleteKeyword && !isDeleting,
-            colors = ButtonDefaults.buttonColors(containerColor = Chilli),
+            colors = ButtonDefaults.buttonColors(containerColor = KadaiTheme.colors.chilli),
             modifier = Modifier
                 .fillMaxWidth()
                 .height(52.dp)

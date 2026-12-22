@@ -2,6 +2,8 @@
 
 **Primary Files**: `app/src/main/java/com/example/ui/orders/PaymentScreen.kt`, `app/src/main/java/com/example/data/local/LocalOrderMergePolicy.kt`, `app/src/main/java/com/example/data/local/OrderDraftDatabase.kt`, `app/src/main/java/com/example/util/QrCodeUtils.kt`, `app/src/main/java/com/example/util/BusinessDayUtils.kt`
 
+**Related Test Cases**: [`../test-cases/06-payment-billing-and-sync.md`](../test-cases/06-payment-billing-and-sync.md)
+
 ## 1. Purpose
 Collect **Cash**, **UPI**, or **Split (Cash + UPI)** payment for both standard active orders (`ROUTE_PAYMENT/{orderId}`) and direct Quick Counter checkouts (`ROUTE_PAYMENT_QUICK`), supporting an **inline editable final bill amount** with automatic change & UPI QR updates, instant local-first settlement, and immediate return to **Home**.
 
@@ -31,5 +33,9 @@ Collect **Cash**, **UPI**, or **Split (Cash + UPI)** payment for both standard a
 - **Shared QR Guards**: When edited/split UPI amount is invalid, hides the QR code behind `upi_invalid_amount_hint`; supports toggling between generated exact-amount QR (`upi_toggle_generated_qr`) and uploaded static backup QR (`upi_toggle_backup_qr`, `backup_upi_qr_image`, `pick_backup_qr_button`), plus inline quick Merchant UPI ID setup (`quick_upi_id_input`, `save_quick_upi_button`).
 
 ## 5. Fast Settlement, Background Sync & Direct Home Navigation
-- Confirming payment never blocks on Firestore round-trips: if background sync encounters `PERMISSION_DENIED` (after one automatic `refreshAuthSession(forceTokenRefresh = true)` retry) or an offline/network error, the order stays safely `COMPLETED` locally in Room and pending sync, while surfacing a soft non-blocking notice once per session if rules reject the write.
+- Confirming payment never blocks on Firestore round-trips: if background sync encounters `PERMISSION_DENIED` (after one automatic `refreshAuthSession(forceTokenRefresh = true)` retry) or an offline/network error, the order stays safely `COMPLETED` locally in Room (`syncPending = 1`) while surfacing a soft non-blocking notice once per session if rules reject the write.
+- **Durable Background Replay (`OrderReplaySyncEngine.kt`, `PendingOrderSyncWorker.kt`, `PendingOrderSyncScheduler`)**:
+  - Replays local `syncPending = 1` settled Room orders idempotently to Firestore in bounded batches (`DEFAULT_BATCH_SIZE = 20`, `MAX_BATCHES_PER_RUN = 5`), preserving `LocalOrderMergePolicy` as merge authority and guarding passes with a `Mutex`.
+  - Allows at most one `refreshAuthSession(forceTokenRefresh = true)` retry per replay pass on `PERMISSION_DENIED`; leaves `syncPending = 1` intact if still unauthorized or offline.
+  - Scheduled via `WorkManager` (`UNIQUE_WORK_NAME = "kadai_pending_order_sync"`, `NetworkType.CONNECTED`, `BackoffPolicy.EXPONENTIAL`, `ExistingWorkPolicy.KEEP`), triggered on foreground resume, pending-sync settlements, and connectivity restoration, and calls `KadaiWidgetUpdater.refreshAllBlocking` after replay finishes.
 - `ROUTE_PAYMENT_QUICK` and `ROUTE_PAYMENT` retain exit state cleanly across transitions, trigger the Home snackbar confirmation (`onPaymentRecordedMessage`), guard navigation with `isNavigatingAway` + `isExiting` locks and `popToShellSafely()` checks, and return the user directly to **Home** (`TopTab.HOME`).

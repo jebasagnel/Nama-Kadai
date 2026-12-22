@@ -53,16 +53,11 @@ import com.example.ui.MainViewModel
 import com.example.ui.RestaurantSnapshot
 import com.example.ui.components.KadaiPillSearchBar
 import com.example.ui.components.KadaiSegmentedTabs
+import com.example.ui.components.LocalFloatingBottomBarInset
 import com.example.ui.components.OrderSummaryCard
 import com.example.ui.components.SegmentedTabOption
 import com.example.ui.theme.AppIcons
-import com.example.ui.theme.BananaLeaf
-import com.example.ui.theme.Chilli
-import com.example.ui.theme.ChilliSoft
-import com.example.ui.theme.FilterCoffee
-import com.example.ui.theme.FilterCoffeeMuted
-import com.example.ui.theme.Steel
-import com.example.ui.theme.SurfaceWhite
+import com.example.ui.theme.KadaiTheme
 import com.example.util.BusinessDayUtils
 import com.example.util.TrackScreenJankState
 import com.example.util.TrackScrollJankState
@@ -165,7 +160,7 @@ fun OrdersScreen(
                         )
                     }
                     VerticalDivider(
-                        color = Steel,
+                        color = KadaiTheme.colors.steel,
                         modifier = Modifier
                             .fillMaxHeight()
                             .padding(vertical = 8.dp)
@@ -190,7 +185,7 @@ fun OrdersScreen(
                                 Text(
                                     text = strings.selectOrderPrompt,
                                     style = MaterialTheme.typography.bodyLarge,
-                                    color = FilterCoffeeMuted
+                                    color = KadaiTheme.colors.filterCoffeeMuted
                                 )
                             }
                         }
@@ -296,10 +291,10 @@ private fun OrdersListContent(
                 OutlinedButton(
                     onClick = onPickCompletedDate,
                     shape = CircleShape,
-                    border = BorderStroke(1.dp, Steel),
+                    border = BorderStroke(1.dp, KadaiTheme.colors.steel),
                     colors = ButtonDefaults.outlinedButtonColors(
-                        containerColor = SurfaceWhite,
-                        contentColor = FilterCoffee
+                        containerColor = KadaiTheme.colors.surfaceWhite,
+                        contentColor = KadaiTheme.colors.filterCoffee
                     ),
                     modifier = Modifier
                         .fillMaxWidth()
@@ -309,7 +304,7 @@ private fun OrdersListContent(
                     Icon(
                         imageVector = AppIcons.CalendarMonth,
                         contentDescription = null,
-                        tint = BananaLeaf,
+                        tint = KadaiTheme.colors.bananaLeaf,
                         modifier = Modifier.size(18.dp)
                     )
                     Spacer(Modifier.width(8.dp))
@@ -323,8 +318,8 @@ private fun OrdersListContent(
             if (selectedTab == 2) {
                 Surface(
                     shape = RoundedCornerShape(12.dp),
-                    color = ChilliSoft,
-                    border = BorderStroke(1.dp, Chilli.copy(alpha = 0.35f)),
+                    color = KadaiTheme.colors.chilliSoft,
+                    border = BorderStroke(1.dp, KadaiTheme.colors.chilli.copy(alpha = 0.35f)),
                     modifier = Modifier
                         .fillMaxWidth()
                         .testTag("orders_cancelled_banner")
@@ -337,13 +332,13 @@ private fun OrdersListContent(
                         Icon(
                             imageVector = AppIcons.ErrorOutline,
                             contentDescription = null,
-                            tint = Chilli,
+                            tint = KadaiTheme.colors.chilli,
                             modifier = Modifier.size(16.dp)
                         )
                         Text(
                             text = strings.cancelledExcludedBanner,
                             style = MaterialTheme.typography.labelMedium,
-                            color = Chilli
+                            color = KadaiTheme.colors.chilli
                         )
                     }
                 }
@@ -359,14 +354,14 @@ private fun OrdersListContent(
             ) {
                 Surface(
                     shape = MaterialTheme.shapes.large,
-                    color = SurfaceWhite,
-                    border = BorderStroke(1.dp, Steel),
+                    color = KadaiTheme.colors.surfaceWhite,
+                    border = BorderStroke(1.dp, KadaiTheme.colors.steel),
                     modifier = Modifier.fillMaxWidth()
                 ) {
                     Text(
                         text = strings.noOrdersFound,
                         style = MaterialTheme.typography.bodyLarge,
-                        color = FilterCoffeeMuted,
+                        color = KadaiTheme.colors.filterCoffeeMuted,
                         textAlign = TextAlign.Center,
                         modifier = Modifier.padding(24.dp)
                     )
@@ -379,9 +374,15 @@ private fun OrdersListContent(
                 if (selectedTab == 0) orders.count { staleActiveIds.contains(it.id) } else 0
             }
 
+            val floatingBottomInset = LocalFloatingBottomBarInset.current
             LazyColumn(
                 state = listState,
-                contentPadding = PaddingValues(horizontal = 14.dp, vertical = 4.dp),
+                contentPadding = PaddingValues(
+                    start = 14.dp,
+                    top = 4.dp,
+                    end = 14.dp,
+                    bottom = 12.dp + floatingBottomInset
+                ),
                 verticalArrangement = Arrangement.spacedBy(10.dp),
                 modifier = Modifier.fillMaxSize()
             ) {
@@ -389,8 +390,8 @@ private fun OrdersListContent(
                     item(key = "orders_stale_banner", contentType = "stale_banner") {
                         Surface(
                             shape = RoundedCornerShape(12.dp),
-                            color = ChilliSoft,
-                            border = BorderStroke(1.dp, Chilli.copy(alpha = 0.4f)),
+                            color = KadaiTheme.colors.chilliSoft,
+                            border = BorderStroke(1.dp, KadaiTheme.colors.chilli.copy(alpha = 0.4f)),
                             modifier = Modifier.fillMaxWidth()
                         ) {
                             Row(
@@ -401,14 +402,14 @@ private fun OrdersListContent(
                                 Icon(
                                     imageVector = AppIcons.ErrorOutline,
                                     contentDescription = null,
-                                    tint = Chilli,
+                                    tint = KadaiTheme.colors.chilli,
                                     modifier = Modifier.size(18.dp)
                                 )
                                 Text(
                                     text = strings.staleOrdersBannerTitle.format(staleCountInTab),
                                     style = MaterialTheme.typography.labelMedium,
                                     fontWeight = FontWeight.SemiBold,
-                                    color = Chilli,
+                                    color = KadaiTheme.colors.chilli,
                                     modifier = Modifier.weight(1f)
                                 )
                             }
@@ -458,19 +459,26 @@ fun showDatePicker(
     currentIsoDate: String,
     onPicked: (String) -> Unit
 ) {
+    val activity = generateSequence(context) { (it as? android.content.ContextWrapper)?.baseContext }
+        .filterIsInstance<android.app.Activity>()
+        .firstOrNull()
+    if (activity == null || activity.isFinishing || activity.isDestroyed) return
+
     val parts = currentIsoDate.split("-")
     val cal = Calendar.getInstance(Locale.US)
     val year = parts.getOrNull(0)?.toIntOrNull() ?: cal.get(Calendar.YEAR)
     val month = (parts.getOrNull(1)?.toIntOrNull() ?: (cal.get(Calendar.MONTH) + 1)) - 1
     val day = parts.getOrNull(2)?.toIntOrNull() ?: cal.get(Calendar.DAY_OF_MONTH)
 
-    DatePickerDialog(
-        context,
-        { _, y, m, d ->
-            onPicked(String.format(Locale.US, "%04d-%02d-%02d", y, m + 1, d))
-        },
-        year,
-        month,
-        day
-    ).show()
+    runCatching {
+        DatePickerDialog(
+            activity,
+            { _, y, m, d ->
+                onPicked(String.format(Locale.US, "%04d-%02d-%02d", y, m + 1, d))
+            },
+            year,
+            month,
+            day
+        ).show()
+    }
 }

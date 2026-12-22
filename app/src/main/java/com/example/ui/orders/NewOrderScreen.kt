@@ -114,18 +114,9 @@ import com.example.ui.components.LinkSeatsBottomSheet
 import com.example.ui.components.LinkedChairActionDialog
 import com.example.ui.components.QuantityStepper
 import com.example.ui.components.SegmentedTabOption
+import com.example.ui.components.SlidingSegmentedControl
 import com.example.ui.components.TableSeatCard
-import com.example.ui.theme.BananaLeaf
-import com.example.ui.theme.BananaLeafSoft
-import com.example.ui.theme.Chilli
-import com.example.ui.theme.FilterCoffee
-import com.example.ui.theme.FilterCoffeeMuted
-import com.example.ui.theme.KolamWhite
-import com.example.ui.theme.Steel
-import com.example.ui.theme.SurfaceMuted
-import com.example.ui.theme.SurfaceWhite
-import com.example.ui.theme.Turmeric
-import com.example.ui.theme.TurmericSoft
+import com.example.ui.theme.KadaiTheme
 import com.example.util.BusinessDayUtils
 import com.example.util.TrackGridScrollJankState
 import com.example.util.TrackScreenJankState
@@ -184,6 +175,38 @@ internal fun resolveNewOrderBackAction(
     }
 }
 
+internal data class TablePreselectResult(
+    val orderType: OrderType,
+    val selectedTable: DiningTable,
+    val selectedChairIndices: Set<Int>,
+    val peopleCount: Int,
+    val step: Int
+)
+
+internal fun resolveDirectTablePreselect(
+    preselectTableId: String,
+    tableManagementEnabled: Boolean,
+    tables: List<DiningTable>,
+    snapshot: RestaurantSnapshot
+): TablePreselectResult? {
+    if (!tableManagementEnabled || preselectTableId.isBlank()) return null
+    val table = tables.firstOrNull { it.id == preselectTableId } ?: return null
+    val free = snapshot.freeSeatsForTable(table)
+    if (free <= 0) return null
+    val chairStates = snapshot.deriveChairStatesForTable(table)
+    val firstFreeIndex = chairStates
+        .firstOrNull { it.status == ChairOccupancyStatus.FREE }
+        ?.chairIndex
+        ?: return null
+    return TablePreselectResult(
+        orderType = OrderType.DINE_IN,
+        selectedTable = table,
+        selectedChairIndices = setOf(firstFreeIndex),
+        peopleCount = 1,
+        step = 2
+    )
+}
+
 @OptIn(
     ExperimentalMaterial3Api::class,
     ExperimentalFoundationApi::class,
@@ -200,6 +223,7 @@ fun NewOrderScreen(
     onOpenOrder: ((String) -> Unit)? = null,
     tableManagementEnabled: Boolean = true,
     quickPayNowEnabled: Boolean = true,
+    preselectTableId: String = "",
     onQuickCheckout: (List<OrderLine>, String) -> Unit = { _, _ -> }
 ) {
     val scope = rememberCoroutineScope()
@@ -329,11 +353,31 @@ fun NewOrderScreen(
         }
     }
 
-    LaunchedEffect(isDraftLoaded) {
+    LaunchedEffect(isDraftLoaded, preselectTableId) {
         if (!isDraftLoaded || hasHydratedDraft) return@LaunchedEffect
         hasHydratedDraft = true
-        val draft = ongoingDraft ?: return@LaunchedEffect
-        if (!draft.hasMeaningfulContent(tableManagementEnabled, quickPayNowEnabled)) return@LaunchedEffect
+        val draft = ongoingDraft
+        val preselectResult = resolveDirectTablePreselect(
+            preselectTableId = preselectTableId,
+            tableManagementEnabled = tableManagementEnabled,
+            tables = snapshot.tables,
+            snapshot = snapshot
+        )
+        if (preselectResult != null && (draft == null || !draft.hasCartItems)) {
+            orderType = preselectResult.orderType
+            selectedTable = preselectResult.selectedTable
+            selectedChairIndices = preselectResult.selectedChairIndices
+            peopleCount = preselectResult.peopleCount
+            linkedSeats = emptyList()
+            customerName = ""
+            cartQuantities.clear()
+            cartComboQuantities.clear()
+            step = preselectResult.step
+            return@LaunchedEffect
+        }
+        if (draft == null || !draft.hasMeaningfulContent(tableManagementEnabled, quickPayNowEnabled)) {
+            return@LaunchedEffect
+        }
 
         customerName = draft.customerName
         val validItemIds = snapshot.items.asSequence()
@@ -508,11 +552,11 @@ fun NewOrderScreen(
         color = MaterialTheme.colorScheme.background
     ) {
         Scaffold(
-            containerColor = KolamWhite,
+            containerColor = KadaiTheme.colors.kolamWhite,
         topBar = {
             TopAppBar(
                 colors = TopAppBarDefaults.topAppBarColors(
-                    containerColor = BananaLeaf,
+                    containerColor = KadaiTheme.colors.bananaLeafHeader,
                     titleContentColor = Color.White,
                     navigationIconContentColor = Color.White
                 ),
@@ -547,8 +591,8 @@ fun NewOrderScreen(
                 ) {
                     Surface(
                         shape = MaterialTheme.shapes.large,
-                        color = SurfaceWhite,
-                        border = BorderStroke(1.dp, Steel),
+                        color = KadaiTheme.colors.surfaceWhite,
+                        border = BorderStroke(1.dp, KadaiTheme.colors.steel),
                         modifier = Modifier.widthIn(max = 460.dp)
                     ) {
                         Column(
@@ -560,11 +604,11 @@ fun NewOrderScreen(
                                 text = strings.setupNeedsMenuMsg,
                                 style = MaterialTheme.typography.bodyLarge,
                                 textAlign = TextAlign.Center,
-                                color = FilterCoffee
+                                color = KadaiTheme.colors.filterCoffee
                             )
                             Button(
                                 onClick = onOpenSettings,
-                                colors = ButtonDefaults.buttonColors(containerColor = BananaLeaf)
+                                colors = ButtonDefaults.buttonColors(containerColor = KadaiTheme.colors.bananaLeaf)
                             ) {
                                 Text(strings.navSettings)
                             }
@@ -591,14 +635,14 @@ fun NewOrderScreen(
                                     text = strings.chooseOrderType,
                                     style = MaterialTheme.typography.headlineMedium,
                                     fontWeight = FontWeight.Bold,
-                                    color = FilterCoffee
+                                    color = KadaiTheme.colors.filterCoffee
                                 )
                                 OrderTypeCard(
                                     icon = AppIcons.Restaurant,
                                     title = strings.dineInLabel,
                                     subtitle = if (tableManagementEnabled) strings.dineInSub else strings.eatThenPayReviewSub,
-                                    tint = BananaLeaf,
-                                    bg = BananaLeafSoft,
+                                    tint = KadaiTheme.colors.bananaLeaf,
+                                    bg = KadaiTheme.colors.bananaLeafSoft,
                                     onClick = {
                                         orderType = OrderType.DINE_IN
                                         step = nextStepAfterOrderTypeSelection(tableManagementEnabled)
@@ -609,8 +653,8 @@ fun NewOrderScreen(
                                     icon = AppIcons.TakeoutDining,
                                     title = strings.takeawayLabel,
                                     subtitle = strings.takeawaySub,
-                                    tint = FilterCoffee,
-                                    bg = TurmericSoft,
+                                    tint = KadaiTheme.colors.filterCoffee,
+                                    bg = KadaiTheme.colors.turmericSoft,
                                     onClick = {
                                         orderType = OrderType.TAKEAWAY
                                         step = nextStepAfterOrderTypeSelection(tableManagementEnabled)
@@ -630,8 +674,8 @@ fun NewOrderScreen(
                                 )
                             }
                             Surface(
-                                color = SurfaceWhite,
-                                border = BorderStroke(1.dp, Steel),
+                                color = KadaiTheme.colors.surfaceWhite,
+                                border = BorderStroke(1.dp, KadaiTheme.colors.steel),
                                 modifier = Modifier.fillMaxWidth()
                             ) {
                                 KadaiSegmentedTabs(
@@ -654,8 +698,8 @@ fun NewOrderScreen(
                                 ) {
                                     Surface(
                                         shape = MaterialTheme.shapes.large,
-                                        color = SurfaceWhite,
-                                        border = BorderStroke(1.dp, Steel),
+                                        color = KadaiTheme.colors.surfaceWhite,
+                                        border = BorderStroke(1.dp, KadaiTheme.colors.steel),
                                         modifier = Modifier.widthIn(max = 460.dp)
                                     ) {
                                         Column(
@@ -667,11 +711,11 @@ fun NewOrderScreen(
                                                 text = strings.addTableInSettingsMsg,
                                                 style = MaterialTheme.typography.bodyLarge,
                                                 textAlign = TextAlign.Center,
-                                                color = FilterCoffee
+                                                color = KadaiTheme.colors.filterCoffee
                                             )
                                             Button(
                                                 onClick = onOpenSettings,
-                                                colors = ButtonDefaults.buttonColors(containerColor = BananaLeaf)
+                                                colors = ButtonDefaults.buttonColors(containerColor = KadaiTheme.colors.bananaLeaf)
                                             ) {
                                                 Text(strings.navSettings)
                                             }
@@ -697,8 +741,8 @@ fun NewOrderScreen(
 
                                 Column(modifier = Modifier.fillMaxSize()) {
                                     Surface(
-                                        color = SurfaceWhite,
-                                        border = BorderStroke(1.dp, Steel),
+                                        color = KadaiTheme.colors.surfaceWhite,
+                                        border = BorderStroke(1.dp, KadaiTheme.colors.steel),
                                         modifier = Modifier.fillMaxWidth()
                                     ) {
                                         Row(
@@ -709,26 +753,26 @@ fun NewOrderScreen(
                                             verticalAlignment = Alignment.CenterVertically
                                         ) {
                                             Surface(
-                                                color = BananaLeafSoft,
+                                                color = KadaiTheme.colors.bananaLeafSoft,
                                                 shape = RoundedCornerShape(8.dp)
                                             ) {
                                                 Text(
                                                     text = strings.availableSeatsCountLabel.format(snapshot.freeSeats),
                                                     style = MaterialTheme.typography.labelLarge,
                                                     fontWeight = FontWeight.Bold,
-                                                    color = BananaLeaf,
+                                                    color = KadaiTheme.colors.bananaLeaf,
                                                     modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp)
                                                 )
                                             }
                                             Surface(
-                                                color = SurfaceMuted,
+                                                color = KadaiTheme.colors.surfaceMuted,
                                                 shape = RoundedCornerShape(8.dp)
                                             ) {
                                                 Text(
                                                     text = strings.occupiedSeatsCountLabel.format(snapshot.occupiedSeats),
                                                     style = MaterialTheme.typography.labelLarge,
                                                     fontWeight = FontWeight.SemiBold,
-                                                    color = FilterCoffeeMuted,
+                                                    color = KadaiTheme.colors.filterCoffeeMuted,
                                                     modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp)
                                                 )
                                             }
@@ -746,6 +790,15 @@ fun NewOrderScreen(
                                             else -> 2
                                         }
                                         val tableGridState = rememberLazyGridState()
+                                        val selectedTableIndex = remember(snapshot.tables, currentSelected?.id) {
+                                            val targetId = currentSelected?.id ?: return@remember -1
+                                            snapshot.tables.indexOfFirst { it.id == targetId }
+                                        }
+                                        LaunchedEffect(selectedTableIndex) {
+                                            if (selectedTableIndex >= 0) {
+                                                tableGridState.animateScrollToItem(selectedTableIndex)
+                                            }
+                                        }
                                         TrackGridScrollJankState("new_order_tables", tableGridState)
                                         LazyVerticalGrid(
                                             state = tableGridState,
@@ -793,8 +846,8 @@ fun NewOrderScreen(
                                     }
 
                                     Surface(
-                                        color = SurfaceWhite,
-                                        border = BorderStroke(1.dp, Steel),
+                                        color = KadaiTheme.colors.surfaceWhite,
+                                        border = BorderStroke(1.dp, KadaiTheme.colors.steel),
                                         modifier = Modifier.fillMaxWidth()
                                     ) {
                                         Column(
@@ -807,6 +860,37 @@ fun NewOrderScreen(
                                             verticalArrangement = Arrangement.spacedBy(12.dp)
                                         ) {
                                             if (currentSelected != null) {
+                                                Row(
+                                                    modifier = Modifier
+                                                        .fillMaxWidth()
+                                                        .testTag("step2_selected_table_header"),
+                                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                                    verticalAlignment = Alignment.CenterVertically
+                                                ) {
+                                                    Row(
+                                                        verticalAlignment = Alignment.CenterVertically,
+                                                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                                    ) {
+                                                        Icon(
+                                                            imageVector = AppIcons.TableRestaurant,
+                                                            contentDescription = null,
+                                                            tint = KadaiTheme.colors.bananaLeaf,
+                                                            modifier = Modifier.size(18.dp)
+                                                        )
+                                                        Text(
+                                                            text = currentSelected.name,
+                                                            style = MaterialTheme.typography.titleMedium,
+                                                            fontWeight = FontWeight.Bold,
+                                                            color = KadaiTheme.colors.filterCoffee
+                                                        )
+                                                    }
+                                                    Text(
+                                                        text = strings.ofTotalSeats.format(currentFree, currentTotalSeats),
+                                                        style = MaterialTheme.typography.labelLarge.copy(fontFeatureSettings = "tnum"),
+                                                        fontWeight = FontWeight.SemiBold,
+                                                        color = if (currentFree > 0) KadaiTheme.colors.bananaLeaf else KadaiTheme.colors.chilli
+                                                    )
+                                                }
                                                 InteractiveChairPicker(
                                                     totalSeats = currentTotalSeats,
                                                     takenSeats = currentTaken,
@@ -870,7 +954,7 @@ fun NewOrderScreen(
                                                     if (tableManagementEnabled && (hasOtherTables || linkedAllocations.isNotEmpty())) {
                                                         OutlinedButton(
                                                             onClick = { showLinkSeatsSheet = true },
-                                                            border = BorderStroke(1.dp, BananaLeaf),
+                                                            border = BorderStroke(1.dp, KadaiTheme.colors.bananaLeaf),
                                                             modifier = Modifier
                                                                 .fillMaxWidth()
                                                                 .height(48.dp)
@@ -879,13 +963,13 @@ fun NewOrderScreen(
                                                             Icon(
                                                                 imageVector = AppIcons.TableRestaurant,
                                                                 contentDescription = null,
-                                                                tint = BananaLeaf,
+                                                                tint = KadaiTheme.colors.bananaLeaf,
                                                                 modifier = Modifier.size(18.dp)
                                                             )
                                                             Spacer(Modifier.width(8.dp))
                                                             Text(
                                                                 text = strings.linkSeatsButton,
-                                                                color = BananaLeaf,
+                                                                color = KadaiTheme.colors.bananaLeaf,
                                                                 fontWeight = FontWeight.SemiBold
                                                             )
                                                         }
@@ -900,8 +984,8 @@ fun NewOrderScreen(
                                                         ) + linkedAllocations).joinToString(" + ") { "${it.tableName} (${it.seatsCount})" }
                                                         Surface(
                                                             shape = MaterialTheme.shapes.small,
-                                                            color = BananaLeafSoft,
-                                                            border = BorderStroke(1.dp, BananaLeaf.copy(alpha = 0.4f)),
+                                                            color = KadaiTheme.colors.bananaLeafSoft,
+                                                            border = BorderStroke(1.dp, KadaiTheme.colors.bananaLeaf.copy(alpha = 0.4f)),
                                                             modifier = Modifier.fillMaxWidth()
                                                         ) {
                                                             Row(
@@ -914,19 +998,19 @@ fun NewOrderScreen(
                                                                         text = strings.mergedTotalGuestsLabel.format(totalGuestsWithLinked),
                                                                         style = MaterialTheme.typography.labelLarge,
                                                                         fontWeight = FontWeight.Bold,
-                                                                        color = BananaLeaf
+                                                                        color = KadaiTheme.colors.bananaLeaf
                                                                     )
                                                                     Text(
                                                                         text = combinedSummary,
                                                                         style = MaterialTheme.typography.bodySmall,
-                                                                        color = FilterCoffee
+                                                                        color = KadaiTheme.colors.filterCoffee
                                                                     )
                                                                 }
                                                                 TextButton(
                                                                     onClick = { linkedSeats = emptyList() },
                                                                     modifier = Modifier.testTag("clear_merge_button")
                                                                 ) {
-                                                                    Text(strings.clearMerge, color = Chilli)
+                                                                    Text(strings.clearMerge, color = KadaiTheme.colors.chilli)
                                                                 }
                                                             }
                                                         }
@@ -952,7 +1036,10 @@ fun NewOrderScreen(
                                             Button(
                                                 onClick = { step = 3 },
                                                 enabled = currentSelected != null && currentFree > 0 && peopleCount in 1..currentFree,
-                                                colors = ButtonDefaults.buttonColors(containerColor = BananaLeaf),
+                                                colors = ButtonDefaults.buttonColors(
+                                                    containerColor = KadaiTheme.colors.bananaLeaf,
+                                                    contentColor = KadaiTheme.colors.onBananaLeaf
+                                                ),
                                                 modifier = Modifier
                                                     .fillMaxWidth()
                                                     .height(52.dp)
@@ -984,21 +1071,21 @@ fun NewOrderScreen(
                                 ) {
                                     Surface(
                                         shape = MaterialTheme.shapes.medium,
-                                        color = TurmericSoft,
-                                        border = BorderStroke(1.dp, Steel),
+                                        color = KadaiTheme.colors.turmericSoft,
+                                        border = BorderStroke(1.dp, KadaiTheme.colors.steel),
                                         modifier = Modifier.fillMaxWidth()
                                     ) {
                                         Column(modifier = Modifier.padding(16.dp)) {
                                             Text(
                                                 text = strings.takeawayPreviewLabel,
                                                 style = MaterialTheme.typography.bodyMedium,
-                                                color = FilterCoffeeMuted
+                                                color = KadaiTheme.colors.filterCoffeeMuted
                                             )
                                             Text(
                                                 text = previewId,
                                                 style = MaterialTheme.typography.headlineMedium,
                                                 fontWeight = FontWeight.Bold,
-                                                color = FilterCoffee
+                                                color = KadaiTheme.colors.filterCoffee
                                             )
                                         }
                                     }
@@ -1021,7 +1108,7 @@ fun NewOrderScreen(
                                     Button(
                                         onClick = { step = 3 },
                                         shape = CircleShape,
-                                        colors = ButtonDefaults.buttonColors(containerColor = BananaLeaf),
+                                        colors = ButtonDefaults.buttonColors(containerColor = KadaiTheme.colors.bananaLeaf),
                                         modifier = Modifier
                                             .fillMaxWidth()
                                             .height(52.dp)
@@ -1059,6 +1146,37 @@ fun NewOrderScreen(
                             }
                         }
                         Column(modifier = Modifier.fillMaxSize()) {
+                            if (tableManagementEnabled && orderType == OrderType.DINE_IN && selectedTable != null) {
+                                Surface(
+                                    shape = CircleShape,
+                                    color = KadaiTheme.colors.bananaLeafSoft,
+                                    border = BorderStroke(1.dp, KadaiTheme.colors.bananaLeaf.copy(alpha = 0.4f)),
+                                    modifier = Modifier
+                                        .padding(start = 16.dp, top = 10.dp, end = 16.dp)
+                                        .testTag("menu_selected_table_context")
+                                ) {
+                                    Row(
+                                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                    ) {
+                                        Icon(
+                                            imageVector = AppIcons.TableRestaurant,
+                                            contentDescription = null,
+                                            tint = KadaiTheme.colors.bananaLeaf,
+                                            modifier = Modifier.size(16.dp)
+                                        )
+                                        Text(
+                                            text = strings.directTableSelectedSub.format(selectedTable?.name.orEmpty()),
+                                            style = MaterialTheme.typography.labelMedium,
+                                            fontWeight = FontWeight.SemiBold,
+                                            color = KadaiTheme.colors.bananaLeaf,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis
+                                        )
+                                    }
+                                }
+                            }
                             KadaiPillSearchBar(
                                 query = searchQuery,
                                 onQueryChange = { searchQuery = it },
@@ -1067,58 +1185,33 @@ fun NewOrderScreen(
                                 inputTestTag = "menu_search_input",
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .padding(start = 16.dp, top = 12.dp, end = 16.dp, bottom = 4.dp)
+                                    .padding(start = 16.dp, top = 10.dp, end = 16.dp, bottom = 4.dp)
                             )
 
-                            Row(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .horizontalScroll(rememberScrollState())
-                                    .padding(horizontal = 16.dp, vertical = 6.dp),
-                                horizontalArrangement = Arrangement.spacedBy(8.dp)
-                            ) {
-                                FilterChip(
-                                    selected = selectedCategoryId == null,
-                                    onClick = { selectedCategoryId = null },
-                                    shape = CircleShape,
-                                    label = { Text(strings.allChip) },
-                                    colors = FilterChipDefaults.filterChipColors(
-                                        selectedContainerColor = BananaLeaf,
-                                        selectedLabelColor = Color.White,
-                                        containerColor = SurfaceWhite
-                                    ),
-                                    modifier = Modifier.testTag("menu_chip_all")
-                                )
+                            val menuCategoryIds = buildList<String?> {
+                                add(null)
+                                if (combosEnabled) add(COMBOS_CATEGORY_ID)
+                                visibleCategories.forEach { add(it.id) }
+                            }
+                            val menuCategoryOptions = buildList {
+                                add(SegmentedTabOption(label = strings.allChip, testTag = "menu_chip_all"))
                                 if (combosEnabled) {
-                                    FilterChip(
-                                        selected = selectedCategoryId == COMBOS_CATEGORY_ID,
-                                        onClick = { selectedCategoryId = COMBOS_CATEGORY_ID },
-                                        shape = CircleShape,
-                                        label = { Text(strings.combosLabel) },
-                                        colors = FilterChipDefaults.filterChipColors(
-                                            selectedContainerColor = BananaLeaf,
-                                            selectedLabelColor = Color.White,
-                                            containerColor = SurfaceWhite
-                                        ),
-                                        modifier = Modifier.testTag("menu_chip_combos")
-                                    )
+                                    add(SegmentedTabOption(label = strings.combosLabel, testTag = "menu_chip_combos"))
                                 }
                                 visibleCategories.forEach { cat ->
-                                    key(cat.id) {
-                                        FilterChip(
-                                            selected = selectedCategoryId == cat.id,
-                                            onClick = { selectedCategoryId = cat.id },
-                                            shape = CircleShape,
-                                            label = { Text(cat.name) },
-                                            colors = FilterChipDefaults.filterChipColors(
-                                                selectedContainerColor = BananaLeaf,
-                                                selectedLabelColor = Color.White,
-                                                containerColor = SurfaceWhite
-                                            )
-                                        )
-                                    }
+                                    add(SegmentedTabOption(label = cat.name))
                                 }
                             }
+                            SlidingSegmentedControl(
+                                options = menuCategoryOptions,
+                                selectedIndex = menuCategoryIds.indexOf(selectedCategoryId).coerceAtLeast(0),
+                                onSelect = { idx -> selectedCategoryId = menuCategoryIds.getOrNull(idx) },
+                                scrollable = true,
+                                labelPrefix = "menuCat",
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(horizontal = 16.dp, vertical = 6.dp)
+                            )
 
                             val menuListState = rememberLazyListState()
                             TrackScrollJankState("new_order_menu", menuListState)
@@ -1200,7 +1293,7 @@ fun NewOrderScreen(
                             ) {
                                 Surface(
                                     shape = RoundedCornerShape(18.dp),
-                                    color = BananaLeaf,
+                                    color = KadaiTheme.colors.bananaLeafHeader,
                                     shadowElevation = 4.dp,
                                     modifier = Modifier
                                         .widthIn(max = 700.dp)
@@ -1258,10 +1351,10 @@ fun NewOrderScreen(
                                             enabled = cartItemCount > 0 && !isNavigatingToQuickPay,
                                             shape = RoundedCornerShape(14.dp),
                                             colors = ButtonDefaults.buttonColors(
-                                                containerColor = Turmeric,
-                                                contentColor = FilterCoffee,
-                                                disabledContainerColor = Turmeric.copy(alpha = 0.45f),
-                                                disabledContentColor = FilterCoffee.copy(alpha = 0.55f)
+                                                containerColor = KadaiTheme.colors.turmeric,
+                                                contentColor = KadaiTheme.colors.onTurmeric,
+                                                disabledContainerColor = KadaiTheme.colors.turmeric.copy(alpha = 0.45f),
+                                                disabledContentColor = KadaiTheme.colors.onTurmeric.copy(alpha = 0.55f)
                                             ),
                                             contentPadding = PaddingValues(horizontal = 14.dp, vertical = 10.dp),
                                             modifier = Modifier
@@ -1365,8 +1458,8 @@ fun NewOrderScreen(
                                     item(key = "review_order_header_card", contentType = "review_header") {
                                         Surface(
                                             shape = MaterialTheme.shapes.large,
-                                            color = SurfaceWhite,
-                                            border = BorderStroke(1.dp, Steel),
+                                            color = KadaiTheme.colors.surfaceWhite,
+                                            border = BorderStroke(1.dp, KadaiTheme.colors.steel),
                                             modifier = Modifier
                                                 .fillMaxWidth()
                                                 .testTag("review_order_header_card")
@@ -1385,12 +1478,12 @@ fun NewOrderScreen(
                                                         modifier = Modifier
                                                             .size(44.dp)
                                                             .clip(RoundedCornerShape(12.dp))
-                                                            .background(if (isDineInReview) BananaLeafSoft else TurmericSoft)
+                                                            .background(if (isDineInReview) KadaiTheme.colors.bananaLeafSoft else KadaiTheme.colors.turmericSoft)
                                                     ) {
                                                         Icon(
                                                             imageVector = if (isDineInReview) AppIcons.Restaurant else AppIcons.TakeoutDining,
                                                             contentDescription = null,
-                                                            tint = if (isDineInReview) BananaLeaf else FilterCoffee,
+                                                            tint = if (isDineInReview) KadaiTheme.colors.bananaLeaf else KadaiTheme.colors.filterCoffee,
                                                             modifier = Modifier.size(22.dp)
                                                         )
                                                     }
@@ -1409,20 +1502,20 @@ fun NewOrderScreen(
                                                                     lineHeight = 22.sp
                                                                 ),
                                                                 fontWeight = FontWeight.Bold,
-                                                                color = FilterCoffee,
+                                                                color = KadaiTheme.colors.filterCoffee,
                                                                 maxLines = 2,
                                                                 overflow = TextOverflow.Ellipsis,
                                                                 modifier = Modifier.weight(1f)
                                                             )
                                                             Surface(
                                                                 shape = CircleShape,
-                                                                color = BananaLeafSoft
+                                                                color = KadaiTheme.colors.bananaLeafSoft
                                                             ) {
                                                                 Text(
                                                                     text = strings.itemsCountShort.format(cartItemCount),
                                                                     style = MaterialTheme.typography.labelMedium,
                                                                     fontWeight = FontWeight.Bold,
-                                                                    color = BananaLeaf,
+                                                                    color = KadaiTheme.colors.bananaLeaf,
                                                                     maxLines = 1,
                                                                     softWrap = false,
                                                                     modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp)
@@ -1434,7 +1527,7 @@ fun NewOrderScreen(
                                                             style = MaterialTheme.typography.bodySmall.copy(
                                                                 lineHeight = 19.sp
                                                             ),
-                                                            color = FilterCoffeeMuted,
+                                                            color = KadaiTheme.colors.filterCoffeeMuted,
                                                             softWrap = true,
                                                             modifier = Modifier.fillMaxWidth()
                                                         )
@@ -1448,14 +1541,14 @@ fun NewOrderScreen(
                                                         cleanLinkedSeats.forEach { seat ->
                                                             Surface(
                                                                 shape = RoundedCornerShape(8.dp),
-                                                                color = TurmericSoft,
-                                                                border = BorderStroke(1.dp, Turmeric)
+                                                                color = KadaiTheme.colors.turmericSoft,
+                                                                border = BorderStroke(1.dp, KadaiTheme.colors.turmeric)
                                                             ) {
                                                                 Text(
                                                                     text = "${seat.tableName} · ${seat.chairLabel}",
                                                                     style = MaterialTheme.typography.labelSmall,
                                                                     fontWeight = FontWeight.SemiBold,
-                                                                    color = FilterCoffee,
+                                                                    color = KadaiTheme.colors.filterCoffee,
                                                                     modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
                                                                 )
                                                             }
@@ -1494,8 +1587,8 @@ fun NewOrderScreen(
                                         item(key = "review_empty_cart", contentType = "review_empty") {
                                             Surface(
                                                 shape = MaterialTheme.shapes.large,
-                                                color = SurfaceWhite,
-                                                border = BorderStroke(1.dp, Steel),
+                                                color = KadaiTheme.colors.surfaceWhite,
+                                                border = BorderStroke(1.dp, KadaiTheme.colors.steel),
                                                 modifier = Modifier.fillMaxWidth()
                                             ) {
                                                 Column(
@@ -1508,16 +1601,16 @@ fun NewOrderScreen(
                                                     Text(
                                                         text = strings.noOrdersFound,
                                                         style = MaterialTheme.typography.bodyLarge,
-                                                        color = FilterCoffeeMuted,
+                                                        color = KadaiTheme.colors.filterCoffeeMuted,
                                                         textAlign = TextAlign.Center
                                                     )
                                                     OutlinedButton(
                                                         onClick = { step = 3 },
                                                         shape = CircleShape,
-                                                        border = BorderStroke(1.2.dp, BananaLeaf),
+                                                        border = BorderStroke(1.2.dp, KadaiTheme.colors.bananaLeaf),
                                                         modifier = Modifier.heightIn(min = 48.dp)
                                                     ) {
-                                                        Text(strings.addItems, color = BananaLeaf, fontWeight = FontWeight.Bold)
+                                                        Text(strings.addItems, color = KadaiTheme.colors.bananaLeaf, fontWeight = FontWeight.Bold)
                                                     }
                                                 }
                                             }
@@ -1564,7 +1657,7 @@ fun NewOrderScreen(
                                 ) {
                                     Text(
                                         text = errorMessage.orEmpty(),
-                                        color = Chilli,
+                                        color = KadaiTheme.colors.chilli,
                                         style = MaterialTheme.typography.bodyMedium,
                                         modifier = Modifier.widthIn(max = 700.dp)
                                     )
@@ -1579,7 +1672,7 @@ fun NewOrderScreen(
                             ) {
                                 Surface(
                                     shape = RoundedCornerShape(18.dp),
-                                    color = BananaLeaf,
+                                    color = KadaiTheme.colors.bananaLeafHeader,
                                     shadowElevation = 4.dp,
                                     modifier = Modifier
                                         .widthIn(max = 700.dp)
@@ -1652,10 +1745,10 @@ fun NewOrderScreen(
                                             enabled = cartLines.isNotEmpty() && !isSubmitting,
                                             shape = RoundedCornerShape(14.dp),
                                             colors = ButtonDefaults.buttonColors(
-                                                containerColor = Turmeric,
-                                                contentColor = FilterCoffee,
-                                                disabledContainerColor = Turmeric.copy(alpha = 0.45f),
-                                                disabledContentColor = FilterCoffee.copy(alpha = 0.55f)
+                                                containerColor = KadaiTheme.colors.turmeric,
+                                                contentColor = KadaiTheme.colors.onTurmeric,
+                                                disabledContainerColor = KadaiTheme.colors.turmeric.copy(alpha = 0.45f),
+                                                disabledContentColor = KadaiTheme.colors.onTurmeric.copy(alpha = 0.55f)
                                             ),
                                             contentPadding = PaddingValues(horizontal = 14.dp, vertical = 10.dp),
                                             modifier = Modifier
@@ -1666,7 +1759,7 @@ fun NewOrderScreen(
                                                 CircularProgressIndicator(
                                                     modifier = Modifier.size(18.dp),
                                                     strokeWidth = 2.dp,
-                                                    color = FilterCoffee
+                                                    color = KadaiTheme.colors.onTurmeric
                                                 )
                                                 Spacer(Modifier.width(8.dp))
                                             }
@@ -1698,8 +1791,9 @@ fun NewOrderScreen(
     }
     }
 
-    if (showLinkSeatsSheet && tableManagementEnabled && selectedTable != null) {
-        val currentPrimary = snapshot.tables.firstOrNull { it.id == selectedTable?.id } ?: selectedTable!!
+    val linkSheetTable = selectedTable
+    if (showLinkSeatsSheet && tableManagementEnabled && linkSheetTable != null) {
+        val currentPrimary = snapshot.tables.firstOrNull { it.id == linkSheetTable.id } ?: linkSheetTable
         LinkSeatsBottomSheet(
             primaryTableId = currentPrimary.id,
             primaryTableName = currentPrimary.name,
@@ -1764,7 +1858,7 @@ fun NewOrderScreen(
                         viewModel.clearOngoingOrderDraft()
                         onExit()
                     },
-                    colors = ButtonDefaults.buttonColors(containerColor = Chilli)
+                    colors = ButtonDefaults.buttonColors(containerColor = KadaiTheme.colors.chilli)
                 ) {
                     Text(strings.discard)
                 }
@@ -1785,7 +1879,7 @@ fun NewOrderScreen(
         }
         AlertDialog(
             onDismissRequest = { conflictOrder = null },
-            title = { Text(strings.seatConflictMsg, color = Chilli) },
+            title = { Text(strings.seatConflictMsg, color = KadaiTheme.colors.chilli) },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text(strings.pickAnotherTable, style = MaterialTheme.typography.bodyLarge)
@@ -1847,8 +1941,8 @@ private fun OrderTypeCard(
 ) {
     Surface(
         shape = MaterialTheme.shapes.large,
-        color = SurfaceWhite,
-        border = BorderStroke(1.dp, Steel),
+        color = KadaiTheme.colors.surfaceWhite,
+        border = BorderStroke(1.dp, KadaiTheme.colors.steel),
         modifier = Modifier
             .fillMaxWidth()
             .clickable(onClick = onClick)
@@ -1869,8 +1963,8 @@ private fun OrderTypeCard(
                 }
             }
             Column {
-                Text(title, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold, color = FilterCoffee)
-                Text(subtitle, style = MaterialTheme.typography.bodyMedium, color = FilterCoffeeMuted)
+                Text(title, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold, color = KadaiTheme.colors.filterCoffee)
+                Text(subtitle, style = MaterialTheme.typography.bodyMedium, color = KadaiTheme.colors.filterCoffeeMuted)
             }
         }
     }
@@ -1946,10 +2040,10 @@ private fun MenuCatalogRowCard(
 ) {
     Surface(
         shape = MaterialTheme.shapes.large,
-        color = if (quantity > 0) BananaLeafSoft.copy(alpha = 0.55f) else SurfaceWhite,
+        color = if (quantity > 0) KadaiTheme.colors.bananaLeafSoft.copy(alpha = 0.55f) else KadaiTheme.colors.surfaceWhite,
         border = BorderStroke(
             width = if (quantity > 0) 1.5.dp else 1.dp,
-            color = if (quantity > 0) BananaLeaf else Steel
+            color = if (quantity > 0) KadaiTheme.colors.bananaLeaf else KadaiTheme.colors.steel
         ),
         modifier = Modifier
             .fillMaxWidth()
@@ -1985,7 +2079,7 @@ private fun MenuCatalogRowCard(
                         text = title,
                         style = MaterialTheme.typography.titleMedium,
                         fontWeight = FontWeight.Bold,
-                        color = FilterCoffee,
+                        color = KadaiTheme.colors.filterCoffee,
                         maxLines = 2,
                         overflow = TextOverflow.Ellipsis,
                         modifier = Modifier.weight(1f)
@@ -1995,7 +2089,7 @@ private fun MenuCatalogRowCard(
                     Text(
                         text = subtitle,
                         style = MaterialTheme.typography.bodySmall,
-                        color = FilterCoffeeMuted,
+                        color = KadaiTheme.colors.filterCoffeeMuted,
                         maxLines = 2,
                         overflow = TextOverflow.Ellipsis
                     )
@@ -2008,18 +2102,18 @@ private fun MenuCatalogRowCard(
                         text = priceText,
                         style = MaterialTheme.typography.titleMedium.copy(fontFeatureSettings = "tnum"),
                         fontWeight = FontWeight.Bold,
-                        color = BananaLeaf
+                        color = KadaiTheme.colors.bananaLeaf
                     )
                     if (badgeText.isNotBlank()) {
                         Surface(
                             shape = CircleShape,
-                            color = TurmericSoft
+                            color = KadaiTheme.colors.turmericSoft
                         ) {
                             Text(
                                 text = badgeText,
                                 style = MaterialTheme.typography.labelSmall,
                                 fontWeight = FontWeight.SemiBold,
-                                color = FilterCoffee,
+                                color = KadaiTheme.colors.filterCoffee,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis,
                                 modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.dp)
@@ -2037,10 +2131,10 @@ private fun MenuCatalogRowCard(
                     OutlinedButton(
                         onClick = onAdd,
                         shape = CircleShape,
-                        border = BorderStroke(1.2.dp, BananaLeaf),
+                        border = BorderStroke(1.2.dp, KadaiTheme.colors.bananaLeaf),
                         colors = ButtonDefaults.outlinedButtonColors(
-                            containerColor = SurfaceWhite,
-                            contentColor = BananaLeaf
+                            containerColor = KadaiTheme.colors.surfaceWhite,
+                            contentColor = KadaiTheme.colors.bananaLeaf
                         ),
                         contentPadding = PaddingValues(horizontal = 14.dp, vertical = 8.dp),
                         modifier = Modifier
@@ -2052,7 +2146,7 @@ private fun MenuCatalogRowCard(
                             text = "+ $addLabel",
                             style = MaterialTheme.typography.labelLarge,
                             fontWeight = FontWeight.Bold,
-                            color = BananaLeaf,
+                            color = KadaiTheme.colors.bananaLeaf,
                             maxLines = 1,
                             softWrap = false,
                             overflow = TextOverflow.Ellipsis,
@@ -2062,7 +2156,7 @@ private fun MenuCatalogRowCard(
                 } else {
                     Surface(
                         shape = CircleShape,
-                        color = BananaLeaf,
+                        color = KadaiTheme.colors.bananaLeaf,
                         modifier = Modifier.heightIn(min = 48.dp)
                     ) {
                         Row(
@@ -2079,7 +2173,7 @@ private fun MenuCatalogRowCard(
                                 Icon(
                                     imageVector = AppIcons.Remove,
                                     contentDescription = "-",
-                                    tint = Color.White,
+                                    tint = KadaiTheme.colors.onBananaLeaf,
                                     modifier = Modifier.size(18.dp)
                                 )
                             }
@@ -2087,7 +2181,7 @@ private fun MenuCatalogRowCard(
                                 text = quantity.toString(),
                                 style = MaterialTheme.typography.titleMedium.copy(fontFeatureSettings = "tnum"),
                                 fontWeight = FontWeight.Bold,
-                                color = Color.White,
+                                color = KadaiTheme.colors.onBananaLeaf,
                                 textAlign = TextAlign.Center,
                                 modifier = Modifier.widthIn(min = 24.dp)
                             )
@@ -2101,7 +2195,7 @@ private fun MenuCatalogRowCard(
                                 Icon(
                                     imageVector = Icons.Rounded.Add,
                                     contentDescription = "+",
-                                    tint = Color.White,
+                                    tint = KadaiTheme.colors.onBananaLeaf,
                                     modifier = Modifier.size(18.dp)
                                 )
                             }
@@ -2124,8 +2218,8 @@ private fun ReviewOrderItemCard(
 ) {
     Surface(
         shape = MaterialTheme.shapes.large,
-        color = SurfaceWhite,
-        border = BorderStroke(1.dp, Steel),
+        color = KadaiTheme.colors.surfaceWhite,
+        border = BorderStroke(1.dp, KadaiTheme.colors.steel),
         modifier = Modifier
             .fillMaxWidth()
             .heightIn(min = 92.dp)
@@ -2153,7 +2247,7 @@ private fun ReviewOrderItemCard(
                             lineHeight = 21.sp
                         ),
                         fontWeight = FontWeight.Bold,
-                        color = FilterCoffee,
+                        color = KadaiTheme.colors.filterCoffee,
                         softWrap = true,
                         maxLines = 2,
                         overflow = TextOverflow.Ellipsis
@@ -2164,7 +2258,7 @@ private fun ReviewOrderItemCard(
                             style = MaterialTheme.typography.bodySmall.copy(
                                 lineHeight = 18.sp
                             ),
-                            color = FilterCoffeeMuted,
+                            color = KadaiTheme.colors.filterCoffeeMuted,
                             softWrap = true,
                             maxLines = 2,
                             overflow = TextOverflow.Ellipsis
@@ -2180,7 +2274,7 @@ private fun ReviewOrderItemCard(
                             fontFeatureSettings = "tnum",
                             lineHeight = 18.sp
                         ),
-                        color = FilterCoffeeMuted,
+                        color = KadaiTheme.colors.filterCoffeeMuted,
                         softWrap = true,
                         maxLines = 2,
                         overflow = TextOverflow.Ellipsis
@@ -2196,7 +2290,7 @@ private fun ReviewOrderItemCard(
                     text = BusinessDayUtils.formatRupees(line.lineTotalPaise),
                     style = MaterialTheme.typography.titleMedium.copy(fontFeatureSettings = "tnum"),
                     fontWeight = FontWeight.Bold,
-                    color = BananaLeaf,
+                    color = KadaiTheme.colors.bananaLeaf,
                     maxLines = 1,
                     softWrap = false
                 )
@@ -2206,7 +2300,7 @@ private fun ReviewOrderItemCard(
                 ) {
                     Surface(
                         shape = CircleShape,
-                        color = BananaLeaf,
+                        color = KadaiTheme.colors.bananaLeaf,
                         modifier = Modifier.heightIn(min = 48.dp)
                     ) {
                         Row(
@@ -2223,7 +2317,7 @@ private fun ReviewOrderItemCard(
                                 Icon(
                                     imageVector = AppIcons.Remove,
                                     contentDescription = "-",
-                                    tint = Color.White,
+                                    tint = KadaiTheme.colors.onBananaLeaf,
                                     modifier = Modifier.size(18.dp)
                                 )
                             }
@@ -2231,7 +2325,7 @@ private fun ReviewOrderItemCard(
                                 text = line.quantity.toString(),
                                 style = MaterialTheme.typography.titleMedium.copy(fontFeatureSettings = "tnum"),
                                 fontWeight = FontWeight.Bold,
-                                color = Color.White,
+                                color = KadaiTheme.colors.onBananaLeaf,
                                 textAlign = TextAlign.Center,
                                 maxLines = 1,
                                 softWrap = false,
@@ -2247,7 +2341,7 @@ private fun ReviewOrderItemCard(
                                 Icon(
                                     imageVector = Icons.Rounded.Add,
                                     contentDescription = "+",
-                                    tint = Color.White,
+                                    tint = KadaiTheme.colors.onBananaLeaf,
                                     modifier = Modifier.size(18.dp)
                                 )
                             }
@@ -2262,7 +2356,7 @@ private fun ReviewOrderItemCard(
                         Icon(
                             imageVector = AppIcons.DeleteOutline,
                             contentDescription = removeDesc,
-                            tint = Chilli
+                            tint = KadaiTheme.colors.chilli
                         )
                     }
                 }

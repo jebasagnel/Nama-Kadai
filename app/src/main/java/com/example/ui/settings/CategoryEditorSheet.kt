@@ -55,14 +55,7 @@ import com.example.data.model.MenuItem
 import com.example.i18n.UiStrings
 import com.example.ui.components.ItemThumbnail
 import com.example.ui.components.KadaiPillSearchBar
-import com.example.ui.theme.BananaLeaf
-import com.example.ui.theme.BananaLeafSoft
-import com.example.ui.theme.Chilli
-import com.example.ui.theme.FilterCoffee
-import com.example.ui.theme.FilterCoffeeMuted
-import com.example.ui.theme.Steel
-import com.example.ui.theme.SurfaceMuted
-import com.example.ui.theme.SurfaceWhite
+import com.example.ui.theme.KadaiTheme
 import com.example.util.BusinessDayUtils
 
 data class CategoryAssignmentDelta(
@@ -178,7 +171,7 @@ internal fun EditCategoryBottomSheet(
     ModalBottomSheet(
         onDismissRequest = { if (!isSaving) onDismiss() },
         sheetState = sheetState,
-        containerColor = SurfaceWhite,
+        containerColor = KadaiTheme.colors.surfaceWhite,
         modifier = Modifier.testTag("edit_category_bottom_sheet")
     ) {
         Column(
@@ -195,7 +188,7 @@ internal fun EditCategoryBottomSheet(
                     text = strings.editCategoryTitle,
                     style = MaterialTheme.typography.titleLarge,
                     fontWeight = FontWeight.Bold,
-                    color = FilterCoffee
+                    color = KadaiTheme.colors.filterCoffee
                 )
 
                 val showNameError = !isNameValid && (draft.attemptedSave || draft.categoryName != category.name)
@@ -214,7 +207,7 @@ internal fun EditCategoryBottomSheet(
                         {
                             Text(
                                 text = if (isDuplicate) strings.errCategoryDuplicate else strings.errCategoryEmpty,
-                                color = Chilli
+                                color = KadaiTheme.colors.chilli
                             )
                         }
                     } else null,
@@ -232,7 +225,7 @@ internal fun EditCategoryBottomSheet(
                         text = strings.assignedItemsHeader.format(assignedItems.size),
                         style = MaterialTheme.typography.titleMedium,
                         fontWeight = FontWeight.Bold,
-                        color = FilterCoffee,
+                        color = KadaiTheme.colors.filterCoffee,
                         modifier = Modifier.testTag("edit_category_assigned_header")
                     )
                     OutlinedButton(
@@ -241,7 +234,7 @@ internal fun EditCategoryBottomSheet(
                         },
                         enabled = !isSaving,
                         shape = CircleShape,
-                        border = BorderStroke(1.dp, BananaLeaf.copy(alpha = 0.55f)),
+                        border = BorderStroke(1.dp, KadaiTheme.colors.bananaLeaf.copy(alpha = 0.55f)),
                         contentPadding = PaddingValues(horizontal = 14.dp, vertical = 6.dp),
                         modifier = Modifier
                             .heightIn(min = 48.dp)
@@ -250,13 +243,13 @@ internal fun EditCategoryBottomSheet(
                         Icon(
                             imageVector = Icons.Rounded.Add,
                             contentDescription = null,
-                            tint = BananaLeaf,
+                            tint = KadaiTheme.colors.bananaLeaf,
                             modifier = Modifier.size(18.dp)
                         )
                         Spacer(Modifier.width(4.dp))
                         Text(
                             text = strings.add,
-                            color = BananaLeaf,
+                            color = KadaiTheme.colors.bananaLeaf,
                             fontWeight = FontWeight.SemiBold,
                             maxLines = 1,
                             softWrap = false,
@@ -268,8 +261,8 @@ internal fun EditCategoryBottomSheet(
                 if (assignedItems.isEmpty()) {
                     Surface(
                         shape = RoundedCornerShape(14.dp),
-                        color = SurfaceMuted,
-                        border = BorderStroke(1.dp, Steel),
+                        color = KadaiTheme.colors.surfaceMuted,
+                        border = BorderStroke(1.dp, KadaiTheme.colors.steel),
                         modifier = Modifier
                             .fillMaxWidth()
                             .testTag("edit_category_empty_assigned")
@@ -277,7 +270,7 @@ internal fun EditCategoryBottomSheet(
                         Text(
                             text = strings.noAssignedItemsMsg,
                             style = MaterialTheme.typography.bodyMedium,
-                            color = FilterCoffeeMuted,
+                            color = KadaiTheme.colors.filterCoffeeMuted,
                             modifier = Modifier.padding(16.dp)
                         )
                     }
@@ -295,8 +288,8 @@ internal fun EditCategoryBottomSheet(
                         ) { item ->
                             Surface(
                                 shape = RoundedCornerShape(12.dp),
-                                color = SurfaceWhite,
-                                border = BorderStroke(1.dp, Steel),
+                                color = KadaiTheme.colors.surfaceWhite,
+                                border = BorderStroke(1.dp, KadaiTheme.colors.steel),
                                 modifier = Modifier
                                     .fillMaxWidth()
                                     .testTag("edit_category_assigned_row_${item.id}")
@@ -319,14 +312,14 @@ internal fun EditCategoryBottomSheet(
                                             text = item.name,
                                             style = MaterialTheme.typography.titleSmall,
                                             fontWeight = FontWeight.SemiBold,
-                                            color = FilterCoffee,
+                                            color = KadaiTheme.colors.filterCoffee,
                                             maxLines = 1,
                                             overflow = TextOverflow.Ellipsis
                                         )
                                         Text(
                                             text = BusinessDayUtils.formatRupees(item.pricePaise),
                                             style = MaterialTheme.typography.bodySmall,
-                                            color = BananaLeaf,
+                                            color = KadaiTheme.colors.bananaLeaf,
                                             fontWeight = FontWeight.SemiBold
                                         )
                                     }
@@ -340,7 +333,7 @@ internal fun EditCategoryBottomSheet(
                                         Icon(
                                             imageVector = Icons.Rounded.Close,
                                             contentDescription = strings.removeFromCategoryDesc.format(item.name),
-                                            tint = Chilli,
+                                            tint = KadaiTheme.colors.chilli,
                                             modifier = Modifier.size(20.dp)
                                         )
                                     }
@@ -373,7 +366,7 @@ internal fun EditCategoryBottomSheet(
                             Icon(
                                 imageVector = Icons.AutoMirrored.Rounded.ArrowBack,
                                 contentDescription = strings.back,
-                                tint = FilterCoffee
+                                tint = KadaiTheme.colors.filterCoffee
                             )
                         }
                         Column(modifier = Modifier.weight(1f)) {
@@ -381,14 +374,14 @@ internal fun EditCategoryBottomSheet(
                                 text = strings.addItemsPickerTitle,
                                 style = MaterialTheme.typography.titleMedium,
                                 fontWeight = FontWeight.Bold,
-                                color = FilterCoffee,
+                                color = KadaiTheme.colors.filterCoffee,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis
                             )
                             Text(
                                 text = strings.assignedItemsHeader.format(assignedItems.size),
                                 style = MaterialTheme.typography.labelMedium,
-                                color = BananaLeaf,
+                                color = KadaiTheme.colors.bananaLeaf,
                                 fontWeight = FontWeight.SemiBold
                             )
                         }
@@ -403,7 +396,7 @@ internal fun EditCategoryBottomSheet(
                         ) {
                             Text(
                                 text = strings.done,
-                                color = BananaLeaf,
+                                color = KadaiTheme.colors.bananaLeaf,
                                 fontWeight = FontWeight.Bold
                             )
                         }
@@ -421,8 +414,8 @@ internal fun EditCategoryBottomSheet(
                     if (assignableItems.isEmpty()) {
                         Surface(
                             shape = RoundedCornerShape(14.dp),
-                            color = SurfaceMuted,
-                            border = BorderStroke(1.dp, Steel),
+                            color = KadaiTheme.colors.surfaceMuted,
+                            border = BorderStroke(1.dp, KadaiTheme.colors.steel),
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .testTag("edit_category_picker_empty")
@@ -434,7 +427,7 @@ internal fun EditCategoryBottomSheet(
                                     strings.noAssignableItemsMsg
                                 },
                                 style = MaterialTheme.typography.bodyMedium,
-                                color = FilterCoffeeMuted,
+                                color = KadaiTheme.colors.filterCoffeeMuted,
                                 modifier = Modifier.padding(16.dp)
                             )
                         }
@@ -454,8 +447,8 @@ internal fun EditCategoryBottomSheet(
                                     ?: strings.unassignedCategoryLabel
                                 Surface(
                                     shape = RoundedCornerShape(12.dp),
-                                    color = SurfaceWhite,
-                                    border = BorderStroke(1.dp, Steel),
+                                    color = KadaiTheme.colors.surfaceWhite,
+                                    border = BorderStroke(1.dp, KadaiTheme.colors.steel),
                                     modifier = Modifier
                                         .fillMaxWidth()
                                         .clickable(enabled = !isSaving) {
@@ -481,22 +474,22 @@ internal fun EditCategoryBottomSheet(
                                                 text = item.name,
                                                 style = MaterialTheme.typography.titleSmall,
                                                 fontWeight = FontWeight.SemiBold,
-                                                color = FilterCoffee,
+                                                color = KadaiTheme.colors.filterCoffee,
                                                 maxLines = 1,
                                                 overflow = TextOverflow.Ellipsis
                                             )
                                             Text(
                                                 text = "${BusinessDayUtils.formatRupees(item.pricePaise)} · $currentCatLabel",
                                                 style = MaterialTheme.typography.bodySmall,
-                                                color = FilterCoffeeMuted,
+                                                color = KadaiTheme.colors.filterCoffeeMuted,
                                                 maxLines = 1,
                                                 overflow = TextOverflow.Ellipsis
                                             )
                                         }
                                         Surface(
                                             shape = CircleShape,
-                                            color = BananaLeafSoft,
-                                            border = BorderStroke(1.dp, BananaLeaf.copy(alpha = 0.45f))
+                                            color = KadaiTheme.colors.bananaLeafSoft,
+                                            border = BorderStroke(1.dp, KadaiTheme.colors.bananaLeaf.copy(alpha = 0.45f))
                                         ) {
                                             Row(
                                                 verticalAlignment = Alignment.CenterVertically,
@@ -505,7 +498,7 @@ internal fun EditCategoryBottomSheet(
                                                 Icon(
                                                     imageVector = Icons.Rounded.Add,
                                                     contentDescription = null,
-                                                    tint = BananaLeaf,
+                                                    tint = KadaiTheme.colors.bananaLeaf,
                                                     modifier = Modifier.size(16.dp)
                                                 )
                                                 Spacer(Modifier.width(2.dp))
@@ -513,7 +506,7 @@ internal fun EditCategoryBottomSheet(
                                                     text = strings.add,
                                                     style = MaterialTheme.typography.labelMedium,
                                                     fontWeight = FontWeight.Bold,
-                                                    color = BananaLeaf
+                                                    color = KadaiTheme.colors.bananaLeaf
                                                 )
                                             }
                                         }
@@ -528,13 +521,13 @@ internal fun EditCategoryBottomSheet(
             if (!errorMessage.isNullOrBlank()) {
                 Text(
                     text = errorMessage,
-                    color = Chilli,
+                    color = KadaiTheme.colors.chilli,
                     style = MaterialTheme.typography.bodySmall,
                     modifier = Modifier.testTag("edit_category_error_text")
                 )
             }
 
-            HorizontalDivider(color = Steel.copy(alpha = 0.7f))
+            HorizontalDivider(color = KadaiTheme.colors.steel.copy(alpha = 0.7f))
 
             Row(
                 horizontalArrangement = Arrangement.spacedBy(12.dp),
@@ -545,7 +538,7 @@ internal fun EditCategoryBottomSheet(
                     onClick = onDismiss,
                     enabled = !isSaving,
                     shape = CircleShape,
-                    border = BorderStroke(1.dp, Steel),
+                    border = BorderStroke(1.dp, KadaiTheme.colors.steel),
                     contentPadding = PaddingValues(horizontal = 14.dp, vertical = 10.dp),
                     modifier = Modifier
                         .weight(1f)
@@ -554,7 +547,7 @@ internal fun EditCategoryBottomSheet(
                 ) {
                     Text(
                         text = strings.cancel,
-                        color = FilterCoffee,
+                        color = KadaiTheme.colors.filterCoffee,
                         fontWeight = FontWeight.SemiBold,
                         maxLines = 1,
                         softWrap = false,
@@ -570,7 +563,7 @@ internal fun EditCategoryBottomSheet(
                     },
                     enabled = !isSaving && isNameValid,
                     shape = CircleShape,
-                    colors = ButtonDefaults.buttonColors(containerColor = BananaLeaf),
+                    colors = ButtonDefaults.buttonColors(containerColor = KadaiTheme.colors.bananaLeaf),
                     contentPadding = PaddingValues(horizontal = 14.dp, vertical = 10.dp),
                     modifier = Modifier
                         .weight(1f)

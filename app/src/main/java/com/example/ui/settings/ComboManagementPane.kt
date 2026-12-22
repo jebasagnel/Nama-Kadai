@@ -83,18 +83,10 @@ import com.example.data.model.MenuItem
 import com.example.i18n.UiStrings
 import com.example.ui.components.ItemThumbnail
 import com.example.ui.components.KadaiPillSearchBar
+import com.example.ui.components.SegmentedTabOption
+import com.example.ui.components.SlidingSegmentedControl
 import com.example.ui.theme.AppIcons
-import com.example.ui.theme.BananaLeaf
-import com.example.ui.theme.BananaLeafSoft
-import com.example.ui.theme.Chilli
-import com.example.ui.theme.ChilliSoft
-import com.example.ui.theme.FilterCoffee
-import com.example.ui.theme.FilterCoffeeMuted
-import com.example.ui.theme.KolamWhite
-import com.example.ui.theme.Steel
-import com.example.ui.theme.SurfaceWhite
-import com.example.ui.theme.Turmeric
-import com.example.ui.theme.TurmericSoft
+import com.example.ui.theme.KadaiTheme
 import com.example.util.BusinessDayUtils
 import com.example.util.ImageEncodeResult
 import com.example.util.ImageUtils
@@ -133,8 +125,8 @@ internal fun ManageCombosPane(
     ) {
         Surface(
             shape = MaterialTheme.shapes.large,
-            color = SurfaceWhite,
-            border = BorderStroke(1.dp, Steel),
+            color = KadaiTheme.colors.surfaceWhite,
+            border = BorderStroke(1.dp, KadaiTheme.colors.steel),
             modifier = Modifier.fillMaxWidth()
         ) {
             Row(
@@ -155,13 +147,13 @@ internal fun ManageCombosPane(
                         text = strings.manageCombosTitle,
                         style = MaterialTheme.typography.titleMedium,
                         fontWeight = FontWeight.Bold,
-                        color = FilterCoffee
+                        color = KadaiTheme.colors.filterCoffee
                     )
                     val activeCount = combos.count { it.active }
                     Text(
                         text = strings.manageCombosSub.format(activeCount, combos.size),
                         style = MaterialTheme.typography.bodySmall,
-                        color = FilterCoffeeMuted
+                        color = KadaiTheme.colors.filterCoffeeMuted
                     )
                 }
                 Button(
@@ -170,7 +162,7 @@ internal fun ManageCombosPane(
                         showBuilderDialog = true
                     },
                     shape = CircleShape,
-                    colors = ButtonDefaults.buttonColors(containerColor = BananaLeaf),
+                    colors = ButtonDefaults.buttonColors(containerColor = KadaiTheme.colors.bananaLeaf),
                     contentPadding = PaddingValues(horizontal = 14.dp, vertical = 10.dp),
                     modifier = Modifier
                         .heightIn(min = 48.dp)
@@ -192,8 +184,8 @@ internal fun ManageCombosPane(
             ) {
                 Surface(
                     shape = MaterialTheme.shapes.large,
-                    color = SurfaceWhite,
-                    border = BorderStroke(1.dp, Steel),
+                    color = KadaiTheme.colors.surfaceWhite,
+                    border = BorderStroke(1.dp, KadaiTheme.colors.steel),
                     modifier = Modifier
                         .widthIn(max = 460.dp)
                         .fillMaxWidth()
@@ -208,12 +200,12 @@ internal fun ManageCombosPane(
                             modifier = Modifier
                                 .size(56.dp)
                                 .clip(RoundedCornerShape(16.dp))
-                                .background(TurmericSoft)
+                                .background(KadaiTheme.colors.turmericSoft)
                         ) {
                             Icon(
                                 imageVector = AppIcons.RestaurantMenu,
                                 contentDescription = null,
-                                tint = FilterCoffee,
+                                tint = KadaiTheme.colors.filterCoffee,
                                 modifier = Modifier.size(28.dp)
                             )
                         }
@@ -221,13 +213,13 @@ internal fun ManageCombosPane(
                             text = strings.manageCombosEmptyTitle,
                             style = MaterialTheme.typography.titleMedium,
                             fontWeight = FontWeight.Bold,
-                            color = FilterCoffee,
+                            color = KadaiTheme.colors.filterCoffee,
                             textAlign = TextAlign.Center
                         )
                         Text(
                             text = strings.manageCombosEmptySub,
                             style = MaterialTheme.typography.bodyMedium,
-                            color = FilterCoffeeMuted,
+                            color = KadaiTheme.colors.filterCoffeeMuted,
                             textAlign = TextAlign.Center
                         )
                     }
@@ -248,8 +240,8 @@ internal fun ManageCombosPane(
                     }
                     Surface(
                         shape = MaterialTheme.shapes.large,
-                        color = SurfaceWhite,
-                        border = BorderStroke(1.dp, Steel),
+                        color = KadaiTheme.colors.surfaceWhite,
+                        border = BorderStroke(1.dp, KadaiTheme.colors.steel),
                         modifier = Modifier
                             .fillMaxWidth()
                             .clickable {
@@ -272,7 +264,7 @@ internal fun ManageCombosPane(
                                     text = combo.name,
                                     style = MaterialTheme.typography.titleMedium,
                                     fontWeight = FontWeight.Bold,
-                                    color = FilterCoffee,
+                                    color = KadaiTheme.colors.filterCoffee,
                                     maxLines = 2,
                                     overflow = TextOverflow.Ellipsis
                                 )
@@ -281,7 +273,7 @@ internal fun ManageCombosPane(
                                     Text(
                                         text = breakdown,
                                         style = MaterialTheme.typography.bodySmall,
-                                        color = FilterCoffeeMuted,
+                                        color = KadaiTheme.colors.filterCoffeeMuted,
                                         maxLines = 2,
                                         overflow = TextOverflow.Ellipsis
                                     )
@@ -294,12 +286,12 @@ internal fun ManageCombosPane(
                                         text = BusinessDayUtils.formatRupees(combo.customPricePaise),
                                         style = MaterialTheme.typography.titleMedium.copy(fontFeatureSettings = "tnum"),
                                         fontWeight = FontWeight.Bold,
-                                        color = BananaLeaf
+                                        color = KadaiTheme.colors.bananaLeaf
                                     )
                                     if (combo.savingsPaise > 0L) {
                                         Surface(
                                             shape = RoundedCornerShape(6.dp),
-                                            color = BananaLeafSoft
+                                            color = KadaiTheme.colors.bananaLeafSoft
                                         ) {
                                             Text(
                                                 text = strings.comboSavingsBadge.format(
@@ -307,7 +299,7 @@ internal fun ManageCombosPane(
                                                 ),
                                                 style = MaterialTheme.typography.labelSmall,
                                                 fontWeight = FontWeight.SemiBold,
-                                                color = BananaLeaf,
+                                                color = KadaiTheme.colors.bananaLeaf,
                                                 modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
                                             )
                                         }
@@ -316,10 +308,10 @@ internal fun ManageCombosPane(
                                 if (syncStatus.needsAttention) {
                                     Surface(
                                         shape = RoundedCornerShape(6.dp),
-                                        color = if (syncStatus.hasRemoved) ChilliSoft else TurmericSoft,
+                                        color = if (syncStatus.hasRemoved) KadaiTheme.colors.chilliSoft else KadaiTheme.colors.turmericSoft,
                                         border = BorderStroke(
                                             1.dp,
-                                            if (syncStatus.hasRemoved) Chilli.copy(alpha = 0.45f) else Turmeric
+                                            if (syncStatus.hasRemoved) KadaiTheme.colors.chilli.copy(alpha = 0.45f) else KadaiTheme.colors.turmeric
                                         ),
                                         modifier = Modifier.testTag("combo_sync_badge_${combo.id}")
                                     ) {
@@ -331,7 +323,7 @@ internal fun ManageCombosPane(
                                             },
                                             style = MaterialTheme.typography.labelSmall,
                                             fontWeight = FontWeight.SemiBold,
-                                            color = if (syncStatus.hasRemoved) Chilli else FilterCoffee,
+                                            color = if (syncStatus.hasRemoved) KadaiTheme.colors.chilli else KadaiTheme.colors.filterCoffee,
                                             modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp)
                                         )
                                     }
@@ -346,9 +338,9 @@ internal fun ManageCombosPane(
                                     onCheckedChange = { onToggleActive(combo.id, it) },
                                     colors = SwitchDefaults.colors(
                                         checkedThumbColor = Color.White,
-                                        checkedTrackColor = BananaLeaf,
-                                        uncheckedThumbColor = FilterCoffeeMuted,
-                                        uncheckedTrackColor = Steel
+                                        checkedTrackColor = KadaiTheme.colors.bananaLeaf,
+                                        uncheckedThumbColor = KadaiTheme.colors.filterCoffeeMuted,
+                                        uncheckedTrackColor = KadaiTheme.colors.steel
                                     ),
                                     modifier = Modifier.testTag("manage_combo_switch_${combo.id}")
                                 )
@@ -361,7 +353,7 @@ internal fun ManageCombosPane(
                                     Icon(
                                         imageVector = AppIcons.DeleteOutline,
                                         contentDescription = strings.deleteComboCta,
-                                        tint = Chilli
+                                        tint = KadaiTheme.colors.chilli
                                     )
                                 }
                             }
@@ -414,7 +406,7 @@ internal fun ManageCombosPane(
                         deleteConfirmCombo = null
                         onDeleteCombo(id) {}
                     },
-                    colors = ButtonDefaults.buttonColors(containerColor = Chilli)
+                    colors = ButtonDefaults.buttonColors(containerColor = KadaiTheme.colors.chilli)
                 ) {
                     Text(strings.delete)
                 }
@@ -563,8 +555,8 @@ private fun ComboBuilderDialog(
     ) {
         Surface(
             shape = MaterialTheme.shapes.large,
-            color = KolamWhite,
-            border = BorderStroke(1.dp, Steel),
+            color = KadaiTheme.colors.kolamWhite,
+            border = BorderStroke(1.dp, KadaiTheme.colors.steel),
             modifier = Modifier
                 .fillMaxWidth()
                 .padding(16.dp)
@@ -573,7 +565,7 @@ private fun ComboBuilderDialog(
         ) {
             Column(modifier = Modifier.fillMaxSize()) {
                 Surface(
-                    color = SurfaceWhite,
+                    color = KadaiTheme.colors.surfaceWhite,
                     modifier = Modifier.fillMaxWidth()
                 ) {
                     Row(
@@ -588,14 +580,14 @@ private fun ComboBuilderDialog(
                                 text = if (existingCombo == null) strings.createComboCta else strings.editComboTitle,
                                 style = MaterialTheme.typography.titleLarge,
                                 fontWeight = FontWeight.Bold,
-                                color = FilterCoffee
+                                color = KadaiTheme.colors.filterCoffee
                             )
                             Text(
                                 text = "${strings.comboStepIndicator.format(builderStep)} · ${
                                     if (builderStep == 1) strings.comboStep1Title else strings.comboStep2Title
                                 }",
                                 style = MaterialTheme.typography.bodySmall,
-                                color = FilterCoffeeMuted
+                                color = KadaiTheme.colors.filterCoffeeMuted
                             )
                         }
                         IconButton(onClick = onDismiss) {
@@ -603,7 +595,7 @@ private fun ComboBuilderDialog(
                         }
                     }
                 }
-                HorizontalDivider(color = Steel)
+                HorizontalDivider(color = KadaiTheme.colors.steel)
 
                 if (builderStep == 1) {
                     Column(
@@ -622,49 +614,32 @@ private fun ComboBuilderDialog(
                             modifier = Modifier.fillMaxWidth()
                         )
 
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .horizontalScroll(rememberScrollState()),
-                            horizontalArrangement = Arrangement.spacedBy(8.dp)
-                        ) {
-                            FilterChip(
-                                selected = selectedCategoryFilter == null,
-                                onClick = { selectedCategoryFilter = null },
-                                shape = CircleShape,
-                                label = { Text(strings.allChip) },
-                                colors = FilterChipDefaults.filterChipColors(
-                                    selectedContainerColor = BananaLeaf,
-                                    selectedLabelColor = Color.White,
-                                    containerColor = SurfaceWhite
-                                ),
-                                modifier = Modifier.testTag("combo_cat_all")
-                            )
+                        val comboCategoryIds = buildList<String?> {
+                            add(null)
+                            selectableCategories.forEach { add(it.id) }
+                        }
+                        val comboCategoryOptions = buildList {
+                            add(SegmentedTabOption(label = strings.allChip, testTag = "combo_cat_all"))
                             selectableCategories.forEach { cat ->
-                                key(cat.id) {
-                                    FilterChip(
-                                        selected = selectedCategoryFilter == cat.id,
-                                        onClick = { selectedCategoryFilter = cat.id },
-                                        shape = CircleShape,
-                                        label = { Text(cat.name) },
-                                        colors = FilterChipDefaults.filterChipColors(
-                                            selectedContainerColor = BananaLeaf,
-                                            selectedLabelColor = Color.White,
-                                            containerColor = SurfaceWhite
-                                        ),
-                                        modifier = Modifier.testTag("combo_cat_${cat.id}")
-                                    )
-                                }
+                                add(SegmentedTabOption(label = cat.name, testTag = "combo_cat_${cat.id}"))
                             }
                         }
+                        SlidingSegmentedControl(
+                            options = comboCategoryOptions,
+                            selectedIndex = comboCategoryIds.indexOf(selectedCategoryFilter).coerceAtLeast(0),
+                            onSelect = { idx -> selectedCategoryFilter = comboCategoryIds.getOrNull(idx) },
+                            scrollable = true,
+                            labelPrefix = "comboCat",
+                            modifier = Modifier.fillMaxWidth()
+                        )
 
                         if (removedSnapshots.isNotEmpty()) {
                             Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                                 removedSnapshots.toList().forEach { rem ->
                                     Surface(
                                         shape = MaterialTheme.shapes.medium,
-                                        color = ChilliSoft,
-                                        border = BorderStroke(1.dp, Chilli.copy(alpha = 0.45f)),
+                                        color = KadaiTheme.colors.chilliSoft,
+                                        border = BorderStroke(1.dp, KadaiTheme.colors.chilli.copy(alpha = 0.45f)),
                                         modifier = Modifier.fillMaxWidth()
                                     ) {
                                         Row(
@@ -677,12 +652,12 @@ private fun ComboBuilderDialog(
                                                     text = "${rem.quantity}x ${rem.itemName}",
                                                     style = MaterialTheme.typography.titleSmall,
                                                     fontWeight = FontWeight.Bold,
-                                                    color = Chilli
+                                                    color = KadaiTheme.colors.chilli
                                                 )
                                                 Text(
                                                     text = strings.comboRemovedSnapshotHint,
                                                     style = MaterialTheme.typography.bodySmall,
-                                                    color = Chilli
+                                                    color = KadaiTheme.colors.chilli
                                                 )
                                             }
                                             IconButton(
@@ -692,7 +667,7 @@ private fun ComboBuilderDialog(
                                                 Icon(
                                                     imageVector = Icons.Rounded.Close,
                                                     contentDescription = strings.remove,
-                                                    tint = Chilli
+                                                    tint = KadaiTheme.colors.chilli
                                                 )
                                             }
                                         }
@@ -716,10 +691,10 @@ private fun ComboBuilderDialog(
                                 val catName = categoryNamesById[item.categoryId].orEmpty()
                                 Surface(
                                     shape = MaterialTheme.shapes.medium,
-                                    color = if (qty > 0) BananaLeafSoft.copy(alpha = 0.5f) else SurfaceWhite,
+                                    color = if (qty > 0) KadaiTheme.colors.bananaLeafSoft.copy(alpha = 0.5f) else KadaiTheme.colors.surfaceWhite,
                                     border = BorderStroke(
                                         width = if (qty > 0) 1.5.dp else 1.dp,
-                                        color = if (qty > 0) BananaLeaf else Steel
+                                        color = if (qty > 0) KadaiTheme.colors.bananaLeaf else KadaiTheme.colors.steel
                                     ),
                                     modifier = Modifier
                                         .fillMaxWidth()
@@ -740,7 +715,7 @@ private fun ComboBuilderDialog(
                                                 text = item.name,
                                                 style = MaterialTheme.typography.titleSmall,
                                                 fontWeight = FontWeight.Bold,
-                                                color = FilterCoffee,
+                                                color = KadaiTheme.colors.filterCoffee,
                                                 maxLines = 2,
                                                 overflow = TextOverflow.Ellipsis
                                             )
@@ -751,7 +726,7 @@ private fun ComboBuilderDialog(
                                             Text(
                                                 text = meta,
                                                 style = MaterialTheme.typography.bodySmall,
-                                                color = BananaLeaf,
+                                                color = KadaiTheme.colors.bananaLeaf,
                                                 fontWeight = FontWeight.SemiBold
                                             )
                                         }
@@ -762,10 +737,10 @@ private fun ComboBuilderDialog(
                                                     step1Error = null
                                                 },
                                                 shape = CircleShape,
-                                                border = BorderStroke(1.2.dp, BananaLeaf),
+                                                border = BorderStroke(1.2.dp, KadaiTheme.colors.bananaLeaf),
                                                 colors = ButtonDefaults.outlinedButtonColors(
-                                                    containerColor = SurfaceWhite,
-                                                    contentColor = BananaLeaf
+                                                    containerColor = KadaiTheme.colors.surfaceWhite,
+                                                    contentColor = KadaiTheme.colors.bananaLeaf
                                                 ),
                                                 contentPadding = PaddingValues(horizontal = 14.dp, vertical = 8.dp),
                                                 modifier = Modifier.heightIn(min = 48.dp)
@@ -781,7 +756,7 @@ private fun ComboBuilderDialog(
                                         } else {
                                             Surface(
                                                 shape = CircleShape,
-                                                color = BananaLeaf,
+                                                color = KadaiTheme.colors.bananaLeaf,
                                                 modifier = Modifier.heightIn(min = 44.dp)
                                             ) {
                                                 Row(verticalAlignment = Alignment.CenterVertically) {
@@ -795,7 +770,7 @@ private fun ComboBuilderDialog(
                                                         Icon(
                                                             imageVector = AppIcons.Remove,
                                                             contentDescription = "-",
-                                                            tint = Color.White,
+                                                            tint = KadaiTheme.colors.onBananaLeaf,
                                                             modifier = Modifier.size(16.dp)
                                                         )
                                                     }
@@ -803,7 +778,7 @@ private fun ComboBuilderDialog(
                                                         text = qty.toString(),
                                                         style = MaterialTheme.typography.titleSmall,
                                                         fontWeight = FontWeight.Bold,
-                                                        color = Color.White,
+                                                        color = KadaiTheme.colors.onBananaLeaf,
                                                         modifier = Modifier.padding(horizontal = 4.dp)
                                                     )
                                                     IconButton(
@@ -813,7 +788,7 @@ private fun ComboBuilderDialog(
                                                         Icon(
                                                             imageVector = Icons.Rounded.Add,
                                                             contentDescription = "+",
-                                                            tint = Color.White,
+                                                            tint = KadaiTheme.colors.onBananaLeaf,
                                                             modifier = Modifier.size(16.dp)
                                                         )
                                                     }
@@ -826,12 +801,12 @@ private fun ComboBuilderDialog(
                         }
 
                         if (step1Error != null) {
-                            Text(step1Error.orEmpty(), color = Chilli, style = MaterialTheme.typography.bodySmall)
+                            Text(step1Error.orEmpty(), color = KadaiTheme.colors.chilli, style = MaterialTheme.typography.bodySmall)
                         }
                     }
 
-                    HorizontalDivider(color = Steel)
-                    Surface(color = SurfaceWhite, modifier = Modifier.fillMaxWidth()) {
+                    HorizontalDivider(color = KadaiTheme.colors.steel)
+                    Surface(color = KadaiTheme.colors.surfaceWhite, modifier = Modifier.fillMaxWidth()) {
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
@@ -847,7 +822,7 @@ private fun ComboBuilderDialog(
                                     ),
                                     style = MaterialTheme.typography.bodyMedium.copy(fontFeatureSettings = "tnum"),
                                     fontWeight = FontWeight.Bold,
-                                    color = FilterCoffee,
+                                    color = KadaiTheme.colors.filterCoffee,
                                     maxLines = 1,
                                     overflow = TextOverflow.Ellipsis
                                 )
@@ -865,7 +840,7 @@ private fun ComboBuilderDialog(
                                     }
                                 },
                                 shape = CircleShape,
-                                colors = ButtonDefaults.buttonColors(containerColor = BananaLeaf),
+                                colors = ButtonDefaults.buttonColors(containerColor = KadaiTheme.colors.bananaLeaf),
                                 modifier = Modifier
                                     .heightIn(min = 48.dp)
                                     .testTag("combo_builder_next_button")
@@ -891,8 +866,8 @@ private fun ComboBuilderDialog(
                     ) {
                         Surface(
                             shape = MaterialTheme.shapes.medium,
-                            color = BananaLeafSoft,
-                            border = BorderStroke(1.dp, BananaLeaf.copy(alpha = 0.4f)),
+                            color = KadaiTheme.colors.bananaLeafSoft,
+                            border = BorderStroke(1.dp, KadaiTheme.colors.bananaLeaf.copy(alpha = 0.4f)),
                             modifier = Modifier.fillMaxWidth()
                         ) {
                             Column(
@@ -908,19 +883,19 @@ private fun ComboBuilderDialog(
                                         text = strings.comboIndividualTotalLabel,
                                         style = MaterialTheme.typography.bodyMedium,
                                         fontWeight = FontWeight.SemiBold,
-                                        color = FilterCoffee
+                                        color = KadaiTheme.colors.filterCoffee
                                     )
                                     Text(
                                         text = BusinessDayUtils.formatRupees(individualTotalPaise),
                                         style = MaterialTheme.typography.titleMedium.copy(fontFeatureSettings = "tnum"),
                                         fontWeight = FontWeight.Bold,
-                                        color = BananaLeaf
+                                        color = KadaiTheme.colors.bananaLeaf
                                     )
                                 }
                                 Text(
                                     text = liveSelectedSnapshots.joinToString(" • ") { "${it.quantity}x ${it.itemName}" },
                                     style = MaterialTheme.typography.bodySmall,
-                                    color = FilterCoffeeMuted
+                                    color = KadaiTheme.colors.filterCoffeeMuted
                                 )
                                 if (parsedPricePaise != null && parsedPricePaise < individualTotalPaise) {
                                     val savings = individualTotalPaise - parsedPricePaise
@@ -928,7 +903,7 @@ private fun ComboBuilderDialog(
                                         text = strings.comboSavingsBadge.format(BusinessDayUtils.formatRupees(savings)),
                                         style = MaterialTheme.typography.labelMedium,
                                         fontWeight = FontWeight.Bold,
-                                        color = BananaLeaf
+                                        color = KadaiTheme.colors.bananaLeaf
                                     )
                                 }
                             }
@@ -958,13 +933,13 @@ private fun ComboBuilderDialog(
                                 }
                                 if (photoBase64.isNotBlank()) {
                                     TextButton(onClick = { photoBase64 = "" }) {
-                                        Text(strings.removePhoto, color = Chilli)
+                                        Text(strings.removePhoto, color = KadaiTheme.colors.chilli)
                                     }
                                 }
                             }
                         }
                         if (imageError != null) {
-                            Text(imageError.orEmpty(), color = Chilli, style = MaterialTheme.typography.bodySmall)
+                            Text(imageError.orEmpty(), color = KadaiTheme.colors.chilli, style = MaterialTheme.typography.bodySmall)
                         }
 
                         OutlinedTextField(
@@ -977,7 +952,7 @@ private fun ComboBuilderDialog(
                                 {
                                     Text(
                                         text = if (isDuplicateName) strings.errComboDuplicate else strings.errComboName,
-                                        color = Chilli
+                                        color = KadaiTheme.colors.chilli
                                     )
                                 }
                             } else null,
@@ -998,7 +973,7 @@ private fun ComboBuilderDialog(
                             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
                             isError = attemptedSave && !isPriceValid,
                             supportingText = if (attemptedSave && !isPriceValid) {
-                                { Text(strings.errComboPrice, color = Chilli) }
+                                { Text(strings.errComboPrice, color = KadaiTheme.colors.chilli) }
                             } else null,
                             modifier = Modifier
                                 .fillMaxWidth()
@@ -1025,15 +1000,15 @@ private fun ComboBuilderDialog(
                                     .align(Alignment.Start)
                                     .testTag("combo_delete_button")
                             ) {
-                                Icon(AppIcons.DeleteOutline, contentDescription = null, tint = Chilli)
+                                Icon(AppIcons.DeleteOutline, contentDescription = null, tint = KadaiTheme.colors.chilli)
                                 Spacer(Modifier.width(6.dp))
-                                Text(strings.deleteComboCta, color = Chilli)
+                                Text(strings.deleteComboCta, color = KadaiTheme.colors.chilli)
                             }
                         }
                     }
 
-                    HorizontalDivider(color = Steel)
-                    Surface(color = SurfaceWhite, modifier = Modifier.fillMaxWidth()) {
+                    HorizontalDivider(color = KadaiTheme.colors.steel)
+                    Surface(color = KadaiTheme.colors.surfaceWhite, modifier = Modifier.fillMaxWidth()) {
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
@@ -1063,7 +1038,7 @@ private fun ComboBuilderDialog(
                                 onClick = {
                                     attemptedSave = true
                                     val finalPricePaise = parsedPricePaise
-                                    if (isNameValid && isPriceValid && finalPricePaise != null && liveSelectedSnapshots.isNotEmpty()) {
+                                    if (isNameValid && finalPricePaise != null && liveSelectedSnapshots.isNotEmpty()) {
                                         onSave(
                                             trimmedName,
                                             finalPricePaise,
@@ -1074,7 +1049,7 @@ private fun ComboBuilderDialog(
                                     }
                                 },
                                 shape = CircleShape,
-                                colors = ButtonDefaults.buttonColors(containerColor = BananaLeaf),
+                                colors = ButtonDefaults.buttonColors(containerColor = KadaiTheme.colors.bananaLeaf),
                                 modifier = Modifier
                                     .heightIn(min = 48.dp)
                                     .testTag("combo_save_button")
@@ -1099,7 +1074,7 @@ private fun ComboBuilderDialog(
                         showDeleteConfirm = false
                         onDelete()
                     },
-                    colors = ButtonDefaults.buttonColors(containerColor = Chilli)
+                    colors = ButtonDefaults.buttonColors(containerColor = KadaiTheme.colors.chilli)
                 ) {
                     Text(strings.delete)
                 }

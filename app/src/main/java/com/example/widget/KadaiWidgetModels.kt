@@ -45,6 +45,12 @@ class WidgetLocalizedStrings(
 ) {
     val appName: String get() = base.appTitle
     val newOrderLabel: String get() = base.newOrder
+    val compactNewOrderLabel: String
+        get() = when (language) {
+            AppLanguage.ENGLISH -> "Bill"
+            AppLanguage.TANGLISH -> "பில்"
+            AppLanguage.HINGLISH -> "बिल"
+        }
     val takeawayLabel: String get() = base.takeawayLabel
     val todaySalesLabel: String get() = base.kpiSalesToday
     val cashLabel: String get() = base.cashLabel
@@ -100,7 +106,7 @@ class WidgetLocalizedStrings(
         val safe = count.coerceAtLeast(0)
         return when (language) {
             AppLanguage.ENGLISH -> if (safe == 1) "1 open" else "$safe open"
-            AppLanguage.TANGLISH -> "$safe திறந்த பில்"
+            AppLanguage.TANGLISH -> "$safe திறப்பு"
             AppLanguage.HINGLISH -> if (safe == 1) "1 खुला" else "$safe खुले"
         }
     }
@@ -109,7 +115,7 @@ class WidgetLocalizedStrings(
         val safe = count.coerceAtLeast(0)
         return when (language) {
             AppLanguage.ENGLISH -> "$safe pending"
-            AppLanguage.TANGLISH -> "$safe சிங்க் பாக்கி"
+            AppLanguage.TANGLISH -> "$safe பாக்கி"
             AppLanguage.HINGLISH -> "$safe पेंडिंग"
         }
     }

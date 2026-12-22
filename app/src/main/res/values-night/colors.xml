@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="kolam_white">#0E0F11</color>
+    <color name="widget_text_primary">#F4F5F7</color>
+    <color name="widget_text_muted">#9CA3AF</color>
+    <color name="widget_primary_green">#47B07B</color>
+    <color name="widget_on_primary">#FFFFFF</color>
+    <color name="widget_turmeric_accent">#F4BD3E</color>
+</resources>

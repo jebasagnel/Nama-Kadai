@@ -8,4 +8,9 @@
     <color name="black">#FF000000</color>
     <color name="white">#FFFFFFFF</color>
     <color name="kolam_white">#F8FAF7</color>
+    <color name="widget_text_primary">#3B2A20</color>
+    <color name="widget_text_muted">#6B584C</color>
+    <color name="widget_primary_green">#1E6B45</color>
+    <color name="widget_on_primary">#FFFFFF</color>
+    <color name="widget_turmeric_accent">#D99A10</color>
 </resources>

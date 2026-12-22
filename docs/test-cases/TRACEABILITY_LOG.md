@@ -1,0 +1,77 @@
+# Test Execution & Release Traceability Log
+
+Chronological audit trail linking every KadaiOrder release to the exact date/time, pre-release version, post-release version, test suites executed, statuses, and artifact evidence.
+
+> **Honesty Rule:** Never mark `EMULATOR-REQUIRED` or `MANUAL-REQUIRED` checks as `PASS` unless they were actually executed and verified in that environment.
+
+---
+
+## `UNRELEASED` — AI Studio Preview / Demo Batch (on `v1.3.1`, `versionCode = 12`)
+
+| Field | Value |
+| --- | --- |
+| **Date / Time** | `2026-12-22 09:50 PST` (`2026-12-22 17:50 UTC`) |
+| **Current Version (Before Change)** | `v1.3.1` (`versionCode = 12`) |
+| **Version After Change** | **`UNRELEASED (AI Studio Preview)`** — `versionCode = 12` / `versionName = "1.3.1"` intentionally kept unchanged |
+| **Release Status** | **DEMO / PREVIEW ONLY** — Not published to GitHub (`scripts/publish_release.py` not executed; zero release APK built or pushed) |
+| **Unit & Robolectric Tests** | **`PASS`** — `./gradlew :app:testDebugUnitTest --console=plain` → **22 suites, 147 tests, 0 failed, 0 skipped** (includes real Robolectric Compose UI tests in `SlidingPillAndScreenSmokeTest` covering `SalesScreen`, `FloatingPillBottomBar`, `SlidingSegmentedControl` at `1.3x` font scale, `HomeScreen`, `OrdersScreen`, and `showDatePicker`) |
+| **Compilation Check** | **`PASS`** — `compile_applet` succeeded cleanly with KSP `2.3.6` |
+| **Key Changes Verified** | **Fixed Sales tab crash** (nested `horizontalScroll` inside `sales_secondary_filter_row` → added `enableHorizontalScroll = false` to `SlidingSegmentedControl`), **Defensive Compose crash guards** (`localPositionOf` `runCatching`/finite/non-negative bounds in `SlidingSegmentedControl` & `FloatingPillBottomBar`, `pillWidth.coerceAtLeast(0.dp)`, `SideEffect` conditional `retainAll`, `showDatePicker` finishing/non-Activity guard, eliminated `!!` races in `NewOrderScreen`, `AppShell`, `PaymentScreen`, `StoreConfigAndBackupPanes`, `CommonComponents`), **Unified `SlidingSegmentedControl` / `SlidingTabIndicator`**, **Neutral Obsidian Dark Theme**, **KSP `2.3.6` fix**, Home Live Floor + Direct Table-to-Seat Selection Step 2 shortcut |
+| **Affected Test Case Files** | [`03-home-dashboard.md`](03-home-dashboard.md), [`04-new-order-and-menu.md`](04-new-order-and-menu.md), [`07-sales-analytics.md`](07-sales-analytics.md), [`08-settings-menu-and-tables.md`](08-settings-menu-and-tables.md) |
+| **Not Run in Cloud Container** | `firestore.test.js` (`EMULATOR-REQUIRED` — 10 tests); AI Studio visual UI / dark-mode contrast / `1.3x` font-scale visual inspection (`MANUAL-REQUIRED` — `TC-HOME-M03`, `TC-HOME-M06..M08`, `TC-NEW-M05`, `TC-SET-M06`, `TC-SET-M07`) |
+| **Notes** | Zero changes to Room schema v3, checkout/split math, UPI QR, `PendingOrderSyncWorker`, navigation routes, `AuthGateway`, or release guards. |
+
+---
+
+## `v1.3.1` (`versionCode = 12`)
+
+| Field | Value |
+| --- | --- |
+| **Date / Time** | Build & tests verified `2026-12-19 02:34 PST (10:34 UTC)` · APK published & live verified `2026-12-20 04:13 PST (12:13 UTC)` |
+| **Current Version (Before Release)** | `v1.3.0` (`versionCode = 11`) |
+| **Version After Release** | **`v1.3.1`** (`versionCode = 12`) |
+| **Release Status** | **LIVE** on `jebasagnel/kadaiorder-releases` (GitHub Release ID `489991009`) |
+| **APK Integrity** | `5,492,686` bytes · SHA-256 `9333bc94c98c4bb468cf1b79a8c6cc2c257b2c591306cdf156b0a6666e35ff98` · Cert SHA-256 `9942a64a...a3d3464` |
+| **Unit & Robolectric Tests** | **`PASS`** — `./gradlew :app:testDebugUnitTest` → **20 suites, 134 tests, 0 failed, 0 skipped** |
+| **Android Lint & Compilation** | **`PASS`** — `lint_applet` (0 errors) & `compile_applet` succeeded |
+| **Release `BuildConfig` Check** | **`PASS`** — `DEBUG = false`, `PREVIEW_SANDBOX_AUTH = false`, `VERSION_CODE = 12`, `VERSION_NAME = "1.3.1"`, `RELEASE_PUBLISH_TOKEN` absent |
+| **Key / Credential Audit (`2026-12-20 12:15 UTC`)** | **`PASS`** — `.env` tokens valid (expire `2027-03-15`), `google-services.json` SHA-1 matched, `debug.keystore` valid until `2054-04-19` |
+| **Key Changes Verified** | Widget picker `<View>` → `<FrameLayout>` fix (`Can't load widget`), Quick Bill compact `Bill`/`பில்`/`बिल` label fix, static `pending` badge removal + strict `pendingSyncCount > 0` gate, logout widget clear, true floating bottom bar (`LocalFloatingBottomBarInset`, `54.dp` `+`, bordered `tnum` Orders badge) |
+| **Affected Test Case Files** | [`01-auth-and-unlock.md`](01-auth-and-unlock.md), [`03-home-dashboard.md`](03-home-dashboard.md), [`09-widgets-alerts-and-updates.md`](09-widgets-alerts-and-updates.md), [`10-security-firestore-rules-and-navigation.md`](10-security-firestore-rules-and-navigation.md) |
+| **Not Run in Cloud Container** | `firestore.test.js` (`EMULATOR-REQUIRED` — 10 tests); physical launcher widget drag/pin & bottom-bar visual check (`MANUAL-REQUIRED`) |
+| **Notes** | KSP `2.3.5` logged harmless headless `AWT-EventQueue-0` NPE (Issue #2763); did not fail compilation/tests or affect app runtime. Release `BuildConfig.RELEASE_READ_TOKEN` fell back to placeholder after a brief `.env` drop on timeout; harmless on public repo (HTTP 200 without auth). |
+
+---
+
+## `v1.3.0` (`versionCode = 11`)
+
+| Field | Value |
+| --- | --- |
+| **Date / Time** | `2026-12-18` (UTC) |
+| **Current Version (Before Release)** | `v1.2.7` (`versionCode = 10`) |
+| **Version After Release** | `v1.3.0` (`versionCode = 11`) — *superseded by `v1.3.1`* |
+| **Release Status** | Published (`487808035`), later superseded by `v1.3.1` |
+| **APK Integrity** | `5,493,302` bytes · SHA-256 `69f9428c991c3962498feebbd7ee9fec7509953dda5184ac415dbb082458dc33` · Cert SHA-256 `9942a64a...a3d3464` |
+| **Key Changes Verified** | 3 Jetpack Glance Home Screen Widgets (`QuickBillWidget`, `SalesPulseWidget`, `ActiveFloorWidget`), `AuthGateway` lockdown + `preview_audits` isolation, backfilled `PendingOrderSyncWorker` / `OrderReplaySyncEngine` durable replay |
+| **Affected Test Case Files** | [`01-auth-and-unlock.md`](01-auth-and-unlock.md), [`06-payment-billing-and-sync.md`](06-payment-billing-and-sync.md), [`09-widgets-alerts-and-updates.md`](09-widgets-alerts-and-updates.md), [`10-security-firestore-rules-and-navigation.md`](10-security-firestore-rules-and-navigation.md) |
+| **Status** | **`PASS`** (superseded by `v1.3.1` widget picker fixes) |
+
+---
+
+## Historical Release Coverage (`v1.0.0`–`v1.2.7`)
+
+All existing automated unit/Robolectric tests created across `v1.0.0` through `v1.2.7` are preserved in the repo and executed as part of the `v1.3.1` **`134/134 PASS`** regression run.
+
+| Version Transition | Date | Primary Feature Area | Automated Test Suite(s) Added / Updated | Status (Verified in `v1.3.1` Run) |
+| --- | --- | --- | --- | --- |
+| `1.2.6` → `1.2.7` (`9` → `10`) | `2026-12-15` | EN/TA/HI text fitting, `App & Lang`, `₹12.9k` bar labels, `vs prev`, `tnum` | `KadaiWidgetSnapshotMapperTest`, `AppUpdateUnitTest`, `SmartShiftNotificationEngineTest` (string length & formatting checks) | `PASS` (re-verified in `134/134`) |
+| `1.2.5` → `1.2.6` (`8` → `9`) | `2026-12-14` | Tactile press feedback, `tnum`, Compose phase optimization | Existing regression suite | `PASS` (re-verified in `134/134`) |
+| `1.2.4` → `1.2.5` (`7` → `8`) | `2026-12-14` | UI/UX polish across Home, Chair picker, Payment, Sales, Settings | Existing regression suite | `PASS` (re-verified in `134/134`) |
+| `1.2.3` → `1.2.4` (`6` → `7`) | `2026-12-14` | Cash/UPI `PERMISSION_DENIED` fix, Room v3 local settlement, durable `syncPending` replay | `PendingOrderReplayAndWorkerTest` (5), `SplitPaymentAndSalesTest` (local merge) | `PASS` (re-verified in `134/134`) |
+| `1.2.2` → `1.2.3` (`5` → `6`) | `2026-12-14` | Split Payment (Cash + UPI), Draft persistence (`MIGRATION_1_2`), update deferral | `SplitPaymentAndSalesTest` (6), `OrderDraftAndUpdateContinuityTest` (6) | `PASS` (re-verified in `134/134`) |
+| `1.2.1` → `1.2.2` (`4` → `5`) | `2026-12-14` | Cloud-build updater fallback, HTTP 401/403/404 diagnostics, 6-day escalation | `AppUpdateUnitTest` (10) | `PASS` (re-verified in `134/134`) |
+| `1.2.0` → `1.2.1` (`3` → `4`) | `2026-12-13` | Every-2-hour localized Smart Shift Notifications | `SmartShiftNotificationEngineTest` (6) | `PASS` (re-verified in `134/134`) |
+| `1.1.0` → `1.2.0` (`2` → `3`) | `2026-12-11` | Dine-In tokens (`D-001`), Backup/Restore v2, Sales filters, WA summary, CSV | `V12OperationalFeaturesTest` (7) | `PASS` (re-verified in `134/134`) |
+| `1.0.0` → `1.1.0` (`1` → `2`) | `2026-12-11` | Quick/Eat-Then-Pay flow fix, Review wrapping, ₹0 bill guard, Menu hub split | `QuickCheckoutAndBillingTest` (9), `QaRegressionSuiteTest` (5) | `PASS` (re-verified in `134/134`) |
+| Baseline → `1.0.0` (`0` → `1`) | Prior | Auth/PIN/Session, Table Mgmt, Link Seats, Combos, AI Import, Dietary, Security, Analytics | `AuthAndSessionTest` (16), `CategoryManagementAndSheetTest` (6), `CombosFeatureTest` (4), `DietaryAndImportTest` (4), `ExampleRobolectricTest` (2), `ExampleUnitTest` (8), `HolisticAuditAndRegressionTest` (6), `MenuAndDateReliabilityTest` (7), `PaymentAndModesRegressionTest` (8), `SecurityAndAddItemsTest` (5) | `PASS` (re-verified in `134/134`) |
+| All rules changes | Ongoing | Firestore security rules (owner isolation, allowlist, split, preview_audits) | `firestore.test.js` (10) | `EMULATOR-REQUIRED` |

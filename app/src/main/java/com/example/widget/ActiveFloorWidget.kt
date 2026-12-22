@@ -137,12 +137,11 @@ private fun ActiveFloorContent(
                         .padding(horizontal = 8.dp, vertical = 2.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Box(
-                        modifier = GlanceModifier
-                            .size(6.dp)
-                            .background(KadaiWidgetPalette.turmericAccent)
-                            .cornerRadius(3.dp)
-                    ) {}
+                    Image(
+                        provider = ImageProvider(R.drawable.widget_turmeric_dot),
+                        contentDescription = null,
+                        modifier = GlanceModifier.size(6.dp)
+                    )
                     Spacer(modifier = GlanceModifier.width(5.dp))
                     Text(
                         text = strings.pendingSyncText(snapshot.pendingSyncCount),
@@ -252,7 +251,7 @@ private fun ActiveFloorContent(
                                     text = bill.subtitle,
                                     style = TextStyle(
                                         color = KadaiWidgetPalette.textMuted,
-                                        fontSize = 10.sp
+                                        fontSize = 11.sp
                                     ),
                                     maxLines = 1
                                 )

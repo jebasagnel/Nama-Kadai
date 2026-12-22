@@ -9,10 +9,13 @@ import com.example.data.model.OrderType
 import com.example.data.model.PaymentMethod
 import com.example.data.model.RestaurantOrder
 import com.example.util.BusinessDayUtils
+import com.example.widget.KadaiWidgetDataReader
 import com.example.widget.KadaiWidgetRoutes
 import com.example.widget.KadaiWidgetSnapshotMapper
 import com.example.widget.SalesPulseWidget
+import com.example.widget.WidgetIntents
 import com.example.widget.WidgetLocalizedStrings
+import java.io.File
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -91,6 +94,29 @@ class KadaiWidgetSnapshotMapperTest {
         )
         assertFalse(snap.isSignedIn)
         assertEquals(0L, snap.totalSalesPaise)
+        assertEquals(0, snap.completedOrdersCount)
+        assertEquals(0, snap.openBillsCount)
+        assertEquals(0, snap.pendingSyncCount)
+        assertTrue(snap.activeBills.isEmpty())
+    }
+
+    @Test
+    fun `signed-in empty orders state returns zeroed KPIs and no open bills`() {
+        val snap = KadaiWidgetSnapshotMapper.buildSnapshot(
+            uid = "uid_1",
+            shopName = "Anand Bhavan",
+            language = AppLanguage.TANGLISH,
+            tableManagementEnabled = false,
+            businessDayEndMinutes = 0,
+            nowMillis = fixedNowMillis,
+            entities = emptyList()
+        )
+        assertTrue(snap.isSignedIn)
+        assertEquals("Anand Bhavan", snap.shopName)
+        assertFalse(snap.tableManagementEnabled)
+        assertEquals(0L, snap.totalSalesPaise)
+        assertEquals(0L, snap.cashSalesPaise)
+        assertEquals(0L, snap.upiSalesPaise)
         assertEquals(0, snap.completedOrdersCount)
         assertEquals(0, snap.openBillsCount)
         assertEquals(0, snap.pendingSyncCount)
@@ -180,7 +206,7 @@ class KadaiWidgetSnapshotMapperTest {
     }
 
     @Test
-    fun `active floor caps displayed rows at 3 while preserving total open count`() {
+    fun `active floor caps displayed rows at 3 while preserving total open count and syncPending`() {
         val today = BusinessDayUtils.computeBusinessDate(fixedNowMillis, 0)
         val openOrders = (1..5).map { idx ->
             entityOrder(
@@ -191,6 +217,7 @@ class KadaiWidgetSnapshotMapperTest {
                 totalPaise = idx * 10_000L,
                 businessDate = today,
                 createdAtMillis = fixedNowMillis + idx * 1_000L,
+                syncPending = idx == 1,
                 tableName = if (idx % 2 == 0) "Table $idx" else "",
                 takeawayCode = if (idx % 2 == 1) "T-00$idx" else "",
                 peopleCount = if (idx % 2 == 0) 2L else 0L,
@@ -209,6 +236,7 @@ class KadaiWidgetSnapshotMapperTest {
         )
 
         assertEquals(5, snap.openBillsCount)
+        assertEquals(1, snap.pendingSyncCount)
         assertEquals(KadaiWidgetSnapshotMapper.MAX_ACTIVE_FLOOR_ROWS, snap.activeBills.size)
         // Sorted most recent first -> open_5, open_4, open_3
         assertEquals("open_5", snap.activeBills[0].orderId)
@@ -219,7 +247,7 @@ class KadaiWidgetSnapshotMapperTest {
     }
 
     @Test
-    fun `localized widget labels adapt to English, Tanglish, and Hinglish and privacy masks safely`() {
+    fun `localized widget labels adapt to English, Tanglish, and Hinglish within compact width bounds`() {
         val en = WidgetLocalizedStrings(AppLanguage.ENGLISH)
         assertEquals("Tables", en.secondaryQuickLabel(tableManagementEnabled = true))
         assertEquals("Takeaway", en.secondaryQuickLabel(tableManagementEnabled = false))
@@ -230,27 +258,112 @@ class KadaiWidgetSnapshotMapperTest {
         val ta = WidgetLocalizedStrings(AppLanguage.TANGLISH)
         assertEquals("டேபிள்", ta.secondaryQuickLabel(tableManagementEnabled = true))
         assertEquals("டேக்அவே", ta.secondaryQuickLabel(tableManagementEnabled = false))
-        assertEquals("2 சிங்க் பாக்கி", ta.pendingSyncText(2))
+        assertEquals("2 பாக்கி", ta.pendingSyncText(2))
+        assertEquals("2 திறப்பு", ta.openBillsCountText(2))
 
         val hi = WidgetLocalizedStrings(AppLanguage.HINGLISH)
         assertEquals("टेबल", hi.secondaryQuickLabel(tableManagementEnabled = true))
         assertEquals("टेकअवे", hi.secondaryQuickLabel(tableManagementEnabled = false))
         assertEquals("1 खुला", hi.openBillsCountText(1))
         assertEquals("3 खुले", hi.openBillsCountText(3))
+
+        // Enforce concise pill/CTA bounds across all languages so 2x1 / 2x2 / 4x2 widgets never clip
+        AppLanguage.entries.forEach { lang ->
+            val s = WidgetLocalizedStrings(lang)
+            assertTrue("${lang.name} newOrderLabel too long", s.newOrderLabel.length <= 16)
+            assertTrue("${lang.name} tablesLabel too long", s.tablesLabel.length <= 12)
+            assertTrue("${lang.name} takeawayLabel too long", s.takeawayLabel.length <= 12)
+            assertTrue("${lang.name} activeFloorTitle too long", s.activeFloorTitle.length <= 18)
+            assertTrue("${lang.name} openBillsCountText too long", s.openBillsCountText(9).length <= 14)
+            assertTrue("${lang.name} pendingSyncText too long", s.pendingSyncText(9).length <= 14)
+            assertTrue("${lang.name} completedOrdersText too long", s.completedOrdersText(99).length <= 14)
+            assertTrue("${lang.name} maskedSalesAmount missing mask", s.maskedSalesAmount.contains("•"))
+            assertTrue("${lang.name} maskedSplitSummary missing mask", s.maskedSplitSummary.contains("•••"))
+            assertTrue(s.privacyToggleDesc(true).isNotBlank())
+            assertTrue(s.privacyToggleDesc(false).isNotBlank())
+        }
     }
 
     @Test
-    fun `widget route contracts and database or version invariants remain unchanged`() {
+    fun `widget route contracts, distinct intent actions, manifest receivers, and DB bounds remain valid`() {
+        assertEquals("kadai_widget_route", KadaiWidgetRoutes.EXTRA_WIDGET_ROUTE)
         assertEquals("new_order", KadaiWidgetRoutes.ROUTE_NEW_ORDER)
         assertEquals("tables", KadaiWidgetRoutes.ROUTE_TABLES)
         assertEquals("sales", KadaiWidgetRoutes.ROUTE_SALES)
         assertEquals("orders", KadaiWidgetRoutes.ROUTE_ORDERS)
         assertEquals("sales_pulse_privacy_masked", SalesPulseWidget.PRIVACY_MASKED_KEY.name)
 
+        // All Glance routes map to distinct intent action strings so PendingIntents never collide
+        val actions = WidgetIntents.supportedRoutes.map { WidgetIntents.actionForRoute(it) }
+        assertEquals(4, actions.toSet().size)
+        assertTrue(actions.all { it.startsWith("com.example.widget.ACTION_OPEN_") })
+
+        // Verify AndroidManifest registers all 3 receivers and xml metadata attaches previewLayout
+        val manifest = listOf(File("src/main/AndroidManifest.xml"), File("app/src/main/AndroidManifest.xml"))
+            .first { it.exists() }
+            .readText()
+        assertTrue(manifest.contains(".widget.QuickBillWidgetReceiver"))
+        assertTrue(manifest.contains(".widget.SalesPulseWidgetReceiver"))
+        assertTrue(manifest.contains(".widget.ActiveFloorWidgetReceiver"))
+
+        listOf(
+            "quick_bill_widget_info.xml" to "preview_quick_bill_widget",
+            "sales_pulse_widget_info.xml" to "preview_sales_pulse_widget",
+            "active_floor_widget_info.xml" to "preview_active_floor_widget"
+        ).forEach { (xmlName, previewName) ->
+            val xml = listOf(File("src/main/res/xml/$xmlName"), File("app/src/main/res/xml/$xmlName"))
+                .first { it.exists() }
+                .readText()
+            assertTrue("$xmlName missing previewLayout", xml.contains("android:previewLayout=\"@layout/$previewName\""))
+
+            val previewXml = listOf(File("src/main/res/layout/$previewName.xml"), File("app/src/main/res/layout/$previewName.xml"))
+                .first { it.exists() }
+                .readText()
+            assertFalse(
+                "$previewName.xml must not contain non-RemoteView <View> tag",
+                previewXml.contains("<View")
+            )
+            assertFalse(
+                "$previewName.xml must not contain non-RemoteView <Space> tag",
+                previewXml.contains("<Space")
+            )
+            assertFalse(
+                "$previewName.xml must not display a static pending sync badge",
+                previewXml.contains("widget_preview_pending_sync") || previewXml.contains("pending")
+            )
+        }
+
+        val activeFloorSource = listOf(
+            File("src/main/java/com/example/widget/ActiveFloorWidget.kt"),
+            File("app/src/main/java/com/example/widget/ActiveFloorWidget.kt")
+        ).first { it.exists() }.readText()
+        assertTrue(
+            "ActiveFloorWidget must gate pending sync badge behind pendingSyncCount > 0",
+            activeFloorSource.contains("snapshot.pendingSyncCount > 0")
+        )
+        assertTrue(
+            "Quick Bill compact label must stay concise across languages",
+            AppLanguage.entries.all { WidgetLocalizedStrings(it).compactNewOrderLabel.length <= 6 }
+        )
+
+        val stringsXml = listOf(File("src/main/res/values/strings.xml"), File("app/src/main/res/values/strings.xml"))
+            .first { it.exists() }
+            .readText()
+        assertFalse(
+            "strings.xml must not keep unused widget_preview_pending_sync static artifact",
+            stringsXml.contains("widget_preview_pending_sync")
+        )
+        assertTrue(
+            "Quick Bill preview label must stay concise to avoid ellipsis",
+            stringsXml.contains("<string name=\"widget_preview_new_order\">Bill</string>")
+        )
+
+        // Verify Room query bound and database/version invariants
+        assertTrue(KadaiWidgetDataReader.MAX_WIDGET_QUERY_LIMIT in 100..1000)
         assertFalse(KadaiLocalDatabase.DESTRUCTIVE_MIGRATION_ENABLED)
         assertEquals(2, KadaiLocalDatabase.MIGRATIONS.size)
         assertEquals("com.aistudio.kadaiorder.rkmpxq", BuildConfig.APPLICATION_ID)
-        assertEquals(10, BuildConfig.VERSION_CODE)
-        assertEquals("1.2.7", BuildConfig.VERSION_NAME)
+        assertEquals(12, BuildConfig.VERSION_CODE)
+        assertEquals("1.3.1", BuildConfig.VERSION_NAME)
     }
 }

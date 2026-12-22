@@ -2,6 +2,8 @@
 
 **Primary Files**: `app/src/main/java/com/example/ui/auth/AuthScreen.kt`, `app/src/main/java/com/example/security/SessionGateViewModel.kt`, `app/src/main/java/com/example/ui/navigation/AppShell.kt`
 
+**Related Test Cases**: [`../test-cases/01-auth-and-unlock.md`](../test-cases/01-auth-and-unlock.md)
+
 ## 1. Purpose
 Provide one unified, branded entry screen serving both **First-Time Google Sign-In** and **Cold-Start App Unlock** for returning owners while keeping the persisted Firebase Auth session (`FirebaseAuth.getInstance().currentUser`) and offline Firestore SQLite cache intact across app restarts.
 
@@ -26,5 +28,9 @@ Provide one unified, branded entry screen serving both **First-Time Google Sign-
    - **Switch Account / Sign Out**: Signs out explicitly (`AuthSessionCoordinator.markExplicitLogout()`), clears settings authorization, and resets to First-Time Sign-In.
 
 ## 4. Security & Privacy Rules
+- **AuthGateway Isolation (`AuthGateway.kt`, `PreviewAuditTracker.kt`)**:
+  - `RealFirebaseAuthGateway` is always bound in `release` builds (`BuildConfig.PREVIEW_SANDBOX_AUTH = false` at compile time), keeping published APKs strictly locked behind Google Sign-In and `isOwner(userId)` / `isAllowedEmail()` Firestore rules.
+  - Debug-only preview builds (`BuildConfig.PREVIEW_SANDBOX_AUTH = true`) support `PreviewSandboxAuthGateway` to inspect unreleased UI without login, logging isolated write-only audit records strictly under `/preview_audits/{sessionId}` (`env = "ai_studio_preview"`) and never writing to live `/users/{userId}` data.
+- **Widget Sign-Out Hygiene**: Explicit logout calls `KadaiWidgetUpdater.refreshAll(context.applicationContext)` after cache teardown so signed-out Home Screen widgets clear immediately.
 - Never calls `FirebaseAuth.getInstance().signOut()` in `onCleared()` or app close.
 - Email/provider PII and raw stack traces are redacted from release logs (`FirestoreErrorHandler`, `AuthScreen`).

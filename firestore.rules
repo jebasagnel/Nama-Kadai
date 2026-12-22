@@ -266,5 +266,32 @@ service cloud.firestore {
         allow delete: if isOwner(userId) && isValidId(orderId);
       }
     }
+
+    // Isolated AI Studio Preview Sandbox audit log (write-only, never touches users/* or sales)
+    function isValidPreviewAuditRecord(data, expectedSessionId) {
+      return data.keys().hasAll(['env', 'previewSessionId', 'actionType', 'clientTimestampMillis', 'timestamp']) &&
+             data.keys().hasOnly(['env', 'previewSessionId', 'actionType', 'clientTimestampMillis', 'timestamp', 'detail']) &&
+             data.env == 'ai_studio_preview' &&
+             data.previewSessionId == expectedSessionId &&
+             data.actionType is string && data.actionType.size() >= 1 && data.actionType.size() <= 64 &&
+             data.clientTimestampMillis is int && data.clientTimestampMillis >= 0 &&
+             data.timestamp is timestamp && data.timestamp <= request.time &&
+             (!('detail' in data) || (data.detail is string && data.detail.size() <= 120));
+    }
+
+    match /preview_audits/{sessionId} {
+      allow read, delete: if false;
+      allow create, update: if isValidId(sessionId) &&
+                               sessionId.matches('^preview_[a-zA-Z0-9_\\-]+$') &&
+                               isValidPreviewAuditRecord(incoming(), sessionId);
+
+      match /events/{eventId} {
+        allow read, update, delete: if false;
+        allow create: if isValidId(sessionId) &&
+                         sessionId.matches('^preview_[a-zA-Z0-9_\\-]+$') &&
+                         isValidId(eventId) &&
+                         isValidPreviewAuditRecord(incoming(), sessionId);
+      }
+    }
   }
 }

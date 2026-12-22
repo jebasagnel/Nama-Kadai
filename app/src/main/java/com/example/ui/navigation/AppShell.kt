@@ -1,8 +1,10 @@
 package com.example.ui.navigation
 
 import android.app.Activity
+import android.net.Uri
 import android.os.Build
 import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.EnterTransition
@@ -25,14 +27,20 @@ import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.WindowInsetsSides
+import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.systemBars
 import androidx.compose.foundation.layout.systemBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
@@ -75,6 +83,7 @@ import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.material3.rememberDrawerState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -121,6 +130,9 @@ import com.example.data.firebase.PendingOrderSyncScheduler
 import com.example.data.local.KadaiLocalDatabase
 import com.example.data.local.RoomOrderDraftRepository
 import com.example.data.model.AppLanguage
+import com.example.data.model.DiningTable
+import com.example.data.preferences.AppThemeController
+import com.example.data.preferences.AppThemeMode
 import com.example.data.preferences.FileComboStore
 import com.example.data.preferences.FileDietaryStore
 import com.example.data.preferences.SharedPrefsAppUpdatePrefs
@@ -129,6 +141,7 @@ import com.example.data.preferences.SharedPrefsCombosPrefs
 import com.example.data.preferences.SharedPrefsDietaryDisplayPrefs
 import com.example.data.preferences.SharedPrefsSmartAlertPrefs
 import com.example.data.preferences.SharedPrefsTableManagementPrefs
+import com.example.data.repository.PreviewSandboxRepository
 import com.example.data.repository.RestaurantRepository
 import com.example.data.repository.ReturningSecurityPrefs
 import com.example.notifications.SmartShiftAlarmScheduler
@@ -137,7 +150,11 @@ import com.example.util.ImageUtils
 import com.example.i18n.AppStrings
 import com.example.i18n.UiStrings
 import com.example.security.AppSettingsSessionManager
+import com.example.security.AuthEnvironmentGuard
+import com.example.security.AuthGatewayFactory
+import com.example.security.AuthSession
 import com.example.security.InputSanitizer
+import com.example.security.NoOpPreviewAuditTracker
 import com.example.security.PinSecurity
 import com.example.security.SessionGateViewModel
 import com.example.ui.AppUiState
@@ -145,10 +162,11 @@ import com.example.ui.MainViewModel
 import com.example.ui.RestaurantSnapshot
 import com.example.ui.auth.AuthScreen
 import com.example.ui.auth.ReturningAuthAccount
-import com.example.ui.auth.signOut
 import com.example.ui.components.AppUpdateBannerHost
 import com.example.ui.components.ErrorStateView
+import com.example.ui.components.FloatingBottomBarClearance
 import com.example.ui.components.FloatingPillBottomBar
+import com.example.ui.components.LocalFloatingBottomBarInset
 import com.example.ui.components.MandatoryUpdateBlockingHost
 import com.example.ui.components.OfflineBanner
 import com.example.ui.components.PasscodeTextField
@@ -160,17 +178,8 @@ import com.example.ui.orders.PaymentScreen
 import com.example.ui.sales.SalesScreen
 import com.example.ui.settings.SettingsScreen
 import com.example.ui.setup.GuidedSetupScreen
-import com.example.ui.theme.BananaLeaf
-import com.example.ui.theme.BananaLeafSoft
-import com.example.ui.theme.Chilli
-import com.example.ui.theme.FilterCoffee
-import com.example.ui.theme.FilterCoffeeMuted
+import com.example.ui.theme.KadaiTheme
 import com.example.ui.theme.KadaiOrderTheme
-import com.example.ui.theme.KolamWhite
-import com.example.ui.theme.Steel
-import com.example.ui.theme.SurfaceWhite
-import com.example.ui.theme.Turmeric
-import com.example.ui.theme.TurmericSoft
 import com.example.util.AppUpdateInstaller
 import com.example.util.AppUpdateRepository
 import com.example.util.ConnectivityObserver
@@ -178,9 +187,6 @@ import com.example.util.TrackScreenJankState
 import com.example.widget.KadaiWidgetCacheSync
 import com.example.widget.KadaiWidgetRoutes
 import com.example.widget.KadaiWidgetUpdater
-import com.google.firebase.Firebase
-import com.google.firebase.auth.FirebaseAuth
-import com.google.firebase.auth.auth
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.launch
@@ -194,6 +200,8 @@ internal fun computeTabSlideDirection(currentIndex: Int, targetIndex: Int): Int 
 
 internal const val ROUTE_SHELL = "shell"
 internal const val ROUTE_NEW_ORDER = "new_order"
+internal const val ROUTE_NEW_ORDER_ARG = "preselectTableId"
+internal const val ROUTE_NEW_ORDER_PATTERN = "$ROUTE_NEW_ORDER?$ROUTE_NEW_ORDER_ARG={$ROUTE_NEW_ORDER_ARG}"
 internal const val ROUTE_PAYMENT = "payment/{orderId}"
 internal const val ROUTE_PAYMENT_QUICK = "payment_quick"
 
@@ -257,6 +265,17 @@ fun KadaiOrderApp(
     val scope = rememberCoroutineScope()
     val credentialManager = remember(context) { CredentialManager.create(context) }
 
+    LaunchedEffect(context) {
+        AppThemeController.ensureLoaded(context.applicationContext)
+    }
+    val themeMode by AppThemeController.themeMode.collectAsStateWithLifecycle()
+    val systemInDarkTheme = isSystemInDarkTheme()
+    val isDarkTheme = when (themeMode) {
+        AppThemeMode.LIGHT -> false
+        AppThemeMode.DARK -> true
+        AppThemeMode.SYSTEM -> systemInDarkTheme
+    }
+
     DisposableEffect(rootView) {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
             rootView.defaultFocusHighlightEnabled = false
@@ -264,92 +283,108 @@ fun KadaiOrderApp(
         onDispose {}
     }
 
+    val (authGateway, previewAuditTracker) = remember(context) {
+        AuthGatewayFactory.create(context = context.applicationContext)
+    }
+    val isPreviewSandbox = authGateway.isSandboxMode && AuthEnvironmentGuard.isCurrentBuildSandboxEnabled()
+
     val isSessionUnlocked by sessionGateViewModel.isSessionUnlocked.collectAsStateWithLifecycle()
-    var currentUser by remember { mutableStateOf(Firebase.auth.currentUser) }
-    var isAuthStateResolved by remember { mutableStateOf(false) }
+    var authSession by remember(authGateway) { mutableStateOf(authGateway.currentSession()) }
+    var isAuthStateResolved by remember(isPreviewSandbox) { mutableStateOf(isPreviewSandbox) }
     var returningPrefs by remember { mutableStateOf<ReturningSecurityPrefs?>(null) }
-    var isReturningPrefsResolved by remember { mutableStateOf(false) }
+    var isReturningPrefsResolved by remember(isPreviewSandbox) { mutableStateOf(isPreviewSandbox) }
     var readyUid by remember { mutableStateOf<String?>(null) }
     var isLoggingOut by remember { mutableStateOf(false) }
     var isSwitchingAccount by remember { mutableStateOf(false) }
     var authLanguage by rememberSaveable { mutableStateOf(AppLanguage.ENGLISH) }
     var minSplashElapsed by remember { mutableStateOf(false) }
 
-    val showSplash = !isAuthStateResolved ||
-        !minSplashElapsed ||
-        (currentUser != null && !isSessionUnlocked && !isReturningPrefsResolved)
+    val showSplash = !isPreviewSandbox && (
+        !isAuthStateResolved ||
+            !minSplashElapsed ||
+            (authSession.uidOrNull != null && !isSessionUnlocked && !isReturningPrefsResolved)
+        )
 
     LaunchedEffect(Unit) {
         delay(220L)
         minSplashElapsed = true
     }
 
-    LaunchedEffect(Unit) {
+    LaunchedEffect(authGateway) {
         delay(1500L)
         if (!isAuthStateResolved) {
-            currentUser = Firebase.auth.currentUser
+            authSession = authGateway.currentSession()
             isAuthStateResolved = true
         }
     }
 
-    DisposableEffect(Unit) {
-        val auth = Firebase.auth
-        val listener = FirebaseAuth.AuthStateListener { firebaseAuth ->
-            val user = firebaseAuth.currentUser
-            AppSettingsSessionManager.onAuthUidChanged(user?.uid)
-            if (user == null) {
-                readyUid = null
-                returningPrefs = null
-                isReturningPrefsResolved = false
-                sessionGateViewModel.lockSession()
+    LaunchedEffect(authGateway, isPreviewSandbox) {
+        authGateway.observeSession().collect { session ->
+            val uid = session.uidOrNull
+            AppSettingsSessionManager.onAuthUidChanged(uid)
+            if (isPreviewSandbox && session is AuthSession.PreviewSandboxUser) {
+                isReturningPrefsResolved = true
+                isAuthStateResolved = true
+                authSession = session
+                sessionGateViewModel.unlockSession()
+                AppSettingsSessionManager.grant(session.uid)
+            } else {
+                if (uid == null) {
+                    readyUid = null
+                    returningPrefs = null
+                    isReturningPrefsResolved = false
+                    sessionGateViewModel.lockSession()
+                }
+                authSession = session
+                isAuthStateResolved = true
             }
-            currentUser = user
-            isAuthStateResolved = true
-        }
-        auth.addAuthStateListener(listener)
-        onDispose {
-            auth.removeAuthStateListener(listener)
         }
     }
 
-    LaunchedEffect(currentUser?.uid, isAuthStateResolved, isSessionUnlocked) {
-        val activeUser = currentUser
-        if (isAuthStateResolved && activeUser != null && !isSessionUnlocked) {
-            isReturningPrefsResolved = false
-            AccountCacheManager.ensureIsolatedForUser(context.applicationContext, activeUser.uid)
-            readyUid = activeUser.uid
-            returningPrefs = RestaurantRepository(context.applicationContext)
-                .fetchReturningUserSecurityPrefs(activeUser.uid)
+    LaunchedEffect(authSession.uidOrNull, isAuthStateResolved, isSessionUnlocked) {
+        val activeSession = authSession
+        val activeUid = activeSession.uidOrNull
+        if (isAuthStateResolved && activeUid != null && isPreviewSandbox && activeSession is AuthSession.PreviewSandboxUser) {
+            AccountCacheManager.ensureIsolatedForUser(context.applicationContext, activeUid)
+            readyUid = activeUid
             isReturningPrefsResolved = true
-        } else if (activeUser == null) {
+        } else if (isAuthStateResolved && activeUid != null && !isSessionUnlocked) {
+            isReturningPrefsResolved = false
+            AccountCacheManager.ensureIsolatedForUser(context.applicationContext, activeUid)
+            readyUid = activeUid
+            returningPrefs = RestaurantRepository(context.applicationContext)
+                .fetchReturningUserSecurityPrefs(activeUid)
+            isReturningPrefsResolved = true
+        } else if (activeUid == null) {
             returningPrefs = null
             isReturningPrefsResolved = false
         }
     }
 
     Box(modifier = Modifier.fillMaxSize()) {
-        val user = currentUser
+        val activeSession = authSession
+        val activeUid = activeSession.uidOrNull
         if (!isAuthStateResolved) {
-            KadaiOrderTheme(language = authLanguage) {
+            KadaiOrderTheme(language = authLanguage, darkTheme = isDarkTheme) {
                 Surface(
                     modifier = Modifier.fillMaxSize(),
                     color = MaterialTheme.colorScheme.background
                 ) {}
             }
-        } else if (user == null) {
-            KadaiOrderTheme(language = authLanguage) {
+        } else if (activeUid == null) {
+            KadaiOrderTheme(language = authLanguage, darkTheme = isDarkTheme) {
                 AuthScreen(
                     selectedLanguage = authLanguage,
                     onLanguageSelected = { authLanguage = it },
                     onAuthSuccess = {
-                        currentUser = Firebase.auth.currentUser
+                        authSession = authGateway.currentSession()
                         sessionGateViewModel.unlockSession()
                     }
                 )
             }
         } else if (!isSessionUnlocked) {
             if (!isReturningPrefsResolved) {
-                KadaiOrderTheme(language = authLanguage) {
+                KadaiOrderTheme(language = authLanguage, darkTheme = isDarkTheme) {
                     Surface(
                         modifier = Modifier.fillMaxSize(),
                         color = MaterialTheme.colorScheme.background
@@ -358,10 +393,10 @@ fun KadaiOrderApp(
             } else {
                 val prefs = returningPrefs ?: ReturningSecurityPrefs()
                 if ((prefs.profileConfirmedMissing && prefs.settingsPinHash.isBlank()) || prefs.permissionDenied) {
-                    LaunchedEffect(user.uid, prefs) {
+                    LaunchedEffect(activeUid, prefs) {
                         sessionGateViewModel.unlockSession()
                     }
-                    KadaiOrderTheme(language = authLanguage) {
+                    KadaiOrderTheme(language = authLanguage, darkTheme = isDarkTheme) {
                         Surface(
                             modifier = Modifier.fillMaxSize(),
                             color = MaterialTheme.colorScheme.background
@@ -369,25 +404,25 @@ fun KadaiOrderApp(
                     }
                 } else {
                     val returningLanguage = if (prefs.hasProfile) prefs.language else authLanguage
-                    KadaiOrderTheme(language = returningLanguage) {
+                    KadaiOrderTheme(language = returningLanguage, darkTheme = isDarkTheme) {
                     AuthScreen(
                         selectedLanguage = returningLanguage,
                         onLanguageSelected = { authLanguage = it },
                         onAuthSuccess = {
-                            currentUser = Firebase.auth.currentUser
+                            authSession = authGateway.currentSession()
                             sessionGateViewModel.unlockSession()
                         },
                         returningAccount = ReturningAuthAccount(
-                            uid = user.uid,
-                            email = user.email.orEmpty()
-                                .ifBlank { user.displayName.orEmpty().ifBlank { user.uid } },
+                            uid = activeUid,
+                            email = activeSession.emailOrEmpty
+                                .ifBlank { activeSession.displayNameOrEmpty.ifBlank { activeUid } },
                             settingsPinHash = prefs.settingsPinHash,
                             biometricEnabled = prefs.biometricEnabled
                         ),
                         isSplashVisible = showSplash,
                         isSwitchingAccount = isSwitchingAccount,
                         onReturningUnlocked = { promptPasswordReset ->
-                            currentUser = Firebase.auth.currentUser
+                            authSession = authGateway.currentSession()
                             sessionGateViewModel.unlockSession(promptPasswordReset = promptPasswordReset)
                         },
                         onSwitchAccount = {
@@ -395,34 +430,34 @@ fun KadaiOrderApp(
                             readyUid = null
                             returningPrefs = null
                             isReturningPrefsResolved = false
-                            signOut(
-                                credentialManager = credentialManager,
-                                scope = scope,
-                                onBeforeFirebaseSignOut = {
-                                    AccountCacheManager.teardownAndClearCache(context.applicationContext) {}
-                                },
-                                onSignOutComplete = {
-                                    sessionGateViewModel.lockSession()
-                                    isSwitchingAccount = false
-                                    currentUser = null
-                                }
-                            )
+                            scope.launch {
+                                authGateway.signOut(
+                                    credentialManager = credentialManager,
+                                    context = context,
+                                    onBeforeFirebaseSignOut = {
+                                        AccountCacheManager.teardownAndClearCache(context.applicationContext) {}
+                                    }
+                                )
+                                sessionGateViewModel.lockSession()
+                                isSwitchingAccount = false
+                                authSession = authGateway.currentSession()
+                            }
                         }
                     )
                 }
                 }
             }
         } else {
-            LaunchedEffect(user.uid, isLoggingOut) {
-                if (!isLoggingOut && readyUid != user.uid) {
-                    AccountCacheManager.ensureIsolatedForUser(context.applicationContext, user.uid)
-                    readyUid = user.uid
+            LaunchedEffect(activeUid, isLoggingOut) {
+                if (!isLoggingOut && readyUid != activeUid) {
+                    AccountCacheManager.ensureIsolatedForUser(context.applicationContext, activeUid)
+                    readyUid = activeUid
                 }
             }
 
-            if (isLoggingOut || readyUid != user.uid) {
-                KadaiOrderTheme(language = authLanguage) {
-                    Scaffold(containerColor = KolamWhite) { innerPadding ->
+            if (isLoggingOut || readyUid != activeUid) {
+                KadaiOrderTheme(language = authLanguage, darkTheme = isDarkTheme) {
+                    Scaffold(containerColor = KadaiTheme.colors.kolamWhite) { innerPadding ->
                         Column(
                             modifier = Modifier
                                 .fillMaxSize()
@@ -433,21 +468,32 @@ fun KadaiOrderApp(
                     }
                 }
             } else {
-                key(user.uid) {
-                    val sessionViewModelStore = remember(user.uid) { ViewModelStore() }
-                    val connectivityObserver = remember(user.uid, context) {
+                key(activeUid) {
+                    val sessionViewModelStore = remember(activeUid) { ViewModelStore() }
+                    val connectivityObserver = remember(activeUid, context) {
                         ConnectivityObserver(context.applicationContext)
                     }
-                    val factory = remember(user.uid, context) {
+                    val repository = remember(activeUid, isPreviewSandbox, previewAuditTracker) {
+                        if (isPreviewSandbox && AuthEnvironmentGuard.isCurrentBuildSandboxEnabled()) {
+                            PreviewSandboxRepository(
+                                sandboxUid = activeUid,
+                                auditTracker = previewAuditTracker,
+                                isAllowed = true
+                            )
+                        } else {
+                            RestaurantRepository(context.applicationContext)
+                        }
+                    }
+                    val factory = remember(activeUid, context, repository, isPreviewSandbox) {
                         object : ViewModelProvider.Factory {
                             @Suppress("UNCHECKED_CAST")
                             override fun <T : ViewModel> create(modelClass: Class<T>): T {
                                 val appCtx = context.applicationContext
                                 val updatePrefs = SharedPrefsAppUpdatePrefs(appCtx)
                                 return MainViewModel(
-                                    repository = RestaurantRepository(appCtx),
+                                    repository = repository,
                                     connectivityObserver = connectivityObserver,
-                                    currentUserId = user.uid,
+                                    currentUserId = activeUid,
                                     tableManagementPrefs = SharedPrefsTableManagementPrefs(appCtx),
                                     combosPrefs = SharedPrefsCombosPrefs(appCtx),
                                     comboStore = FileComboStore(appCtx),
@@ -460,7 +506,7 @@ fun KadaiOrderApp(
                                     ),
                                     smartAlertPrefs = SharedPrefsSmartAlertPrefs(appCtx),
                                     onScheduleSmartAlerts = {
-                                        SmartShiftAlarmScheduler.rescheduleAll(appCtx, user.uid)
+                                        SmartShiftAlarmScheduler.rescheduleAll(appCtx, activeUid)
                                     },
                                     onCancelSmartAlerts = {
                                         SmartShiftAlarmScheduler.cancelAll(appCtx)
@@ -489,30 +535,32 @@ fun KadaiOrderApp(
                                     onSyncWidgetSnapshot = { snap, bizDate ->
                                         KadaiWidgetCacheSync.syncSnapshotToRoom(
                                             context = appCtx,
-                                            uid = user.uid,
+                                            uid = activeUid,
                                             snapshot = snap,
                                             todayBizDate = bizDate
                                         )
                                     },
                                     onRefreshWidgets = {
                                         KadaiWidgetUpdater.refreshAll(appCtx)
-                                    }
+                                    },
+                                    isPreviewSandbox = isPreviewSandbox,
+                                    previewAuditTracker = if (isPreviewSandbox) previewAuditTracker else NoOpPreviewAuditTracker
                                 ) as T
                             }
                         }
                     }
-                    val viewModel: MainViewModel = remember(user.uid, sessionViewModelStore) {
-                        ViewModelProvider(sessionViewModelStore, factory)[user.uid, MainViewModel::class.java]
+                    val viewModel: MainViewModel = remember(activeUid, sessionViewModelStore) {
+                        ViewModelProvider(sessionViewModelStore, factory)[activeUid, MainViewModel::class.java]
                     }
 
-                    DisposableEffect(user.uid, sessionViewModelStore) {
+                    DisposableEffect(activeUid, sessionViewModelStore) {
                         onDispose {
                             sessionViewModelStore.clear()
                             ImageUtils.clearMemoryCache()
                         }
                     }
 
-                    LaunchedEffect(user.uid, viewModel) {
+                    LaunchedEffect(activeUid, viewModel) {
                         val appCtx = context.applicationContext
                         SmartShiftNotificationHelper.ensureChannels(appCtx)
                         KadaiWidgetUpdater.schedulePeriodicRefresh(appCtx)
@@ -538,21 +586,26 @@ fun KadaiOrderApp(
                         isLoggingOut = true
                         readyUid = null
                         returningPrefs = null
-                        isReturningPrefsResolved = false
-                        signOut(
-                            credentialManager = credentialManager,
-                            scope = scope,
-                            onBeforeFirebaseSignOut = {
-                                AccountCacheManager.teardownAndClearCache(context.applicationContext) {
-                                    sessionViewModelStore.clear()
+                        isReturningPrefsResolved = isPreviewSandbox
+                        scope.launch {
+                            authGateway.signOut(
+                                credentialManager = credentialManager,
+                                context = context,
+                                onBeforeFirebaseSignOut = {
+                                    AccountCacheManager.teardownAndClearCache(context.applicationContext) {
+                                        sessionViewModelStore.clear()
+                                    }
+                                    KadaiWidgetUpdater.refreshAll(context.applicationContext)
                                 }
-                            },
-                            onSignOutComplete = {
+                            )
+                            if (!isPreviewSandbox) {
                                 sessionGateViewModel.lockSession()
-                                isLoggingOut = false
-                                currentUser = null
+                            } else {
+                                viewModel.onSessionStarted()
                             }
-                        )
+                            isLoggingOut = false
+                            authSession = authGateway.currentSession()
+                        }
                     }
 
                     val performLogout: () -> Unit = {
@@ -577,10 +630,10 @@ fun KadaiOrderApp(
                         }
                     }
 
-                    KadaiOrderTheme(language = activeLanguage) {
+                    KadaiOrderTheme(language = activeLanguage, darkTheme = isDarkTheme) {
                         when (val state = uiState) {
                             is AppUiState.Loading -> {
-                                Scaffold(containerColor = KolamWhite) { innerPadding ->
+                                Scaffold(containerColor = KadaiTheme.colors.kolamWhite) { innerPadding ->
                                     Column(
                                         modifier = Modifier
                                             .fillMaxSize()
@@ -608,7 +661,7 @@ fun KadaiOrderApp(
                                 if (profile == null) {
                                     MissingProfileRecoveryHost(
                                         snapshot = snapshot,
-                                        defaultOwnerName = user.displayName.orEmpty(),
+                                        defaultOwnerName = activeSession.displayNameOrEmpty,
                                         initialLanguage = activeLanguage,
                                         strings = strings,
                                         viewModel = viewModel,
@@ -621,7 +674,7 @@ fun KadaiOrderApp(
                                     ) {
                                         GuidedSetupScreen(
                                             snapshot = snapshot,
-                                            defaultOwnerName = user.displayName.orEmpty(),
+                                            defaultOwnerName = activeSession.displayNameOrEmpty,
                                             initialLanguage = activeLanguage,
                                             viewModel = viewModel
                                         )
@@ -631,6 +684,7 @@ fun KadaiOrderApp(
                                         snapshot = snapshot,
                                         strings = strings,
                                         viewModel = viewModel,
+                                        isPreviewSandbox = isPreviewSandbox,
                                         deepLinkTab = deepLinkTab,
                                         onConsumeDeepLinkTab = onConsumeDeepLinkTab,
                                         widgetRoute = widgetRoute,
@@ -657,7 +711,7 @@ fun KadaiOrderApp(
                                         if (!unsyncedLogoutError.isNullOrBlank()) {
                                             Text(
                                                 text = unsyncedLogoutError.orEmpty(),
-                                                color = Chilli,
+                                                color = KadaiTheme.colors.chilli,
                                                 style = MaterialTheme.typography.bodySmall
                                             )
                                         }
@@ -669,7 +723,7 @@ fun KadaiOrderApp(
                                         onClick = { showUnsyncedLogoutDialog = false },
                                         modifier = Modifier.testTag("unsynced_logout_cancel")
                                     ) {
-                                        Text(strings.cancel, color = FilterCoffee)
+                                        Text(strings.cancel, color = KadaiTheme.colors.filterCoffee)
                                     }
                                 },
                                 confirmButton = {
@@ -680,7 +734,7 @@ fun KadaiOrderApp(
                                                 onClick = { executeLogoutNow() },
                                                 modifier = Modifier.testTag("unsynced_logout_discard")
                                             ) {
-                                                Text(strings.discardAndLogOut, color = Chilli)
+                                                Text(strings.discardAndLogOut, color = KadaiTheme.colors.chilli)
                                             }
                                             Button(
                                                 enabled = !isSyncingBeforeLogout,
@@ -696,7 +750,7 @@ fun KadaiOrderApp(
                                                         }
                                                     }
                                                 },
-                                                colors = ButtonDefaults.buttonColors(containerColor = BananaLeaf),
+                                                colors = ButtonDefaults.buttonColors(containerColor = KadaiTheme.colors.bananaLeaf),
                                                 modifier = Modifier.testTag("unsynced_logout_sync")
                                             ) {
                                                 Text(strings.syncAndLogOut)
@@ -705,7 +759,7 @@ fun KadaiOrderApp(
                                     } else {
                                         Button(
                                             onClick = { executeLogoutNow() },
-                                            colors = ButtonDefaults.buttonColors(containerColor = Chilli),
+                                            colors = ButtonDefaults.buttonColors(containerColor = KadaiTheme.colors.chilli),
                                             modifier = Modifier.testTag("unsynced_logout_discard")
                                         ) {
                                             Text(strings.discardAndLogOut)
@@ -754,7 +808,7 @@ private fun SplashOverlay() {
     Box(
         modifier = Modifier
             .fillMaxSize()
-            .background(KolamWhite)
+            .background(KadaiTheme.colors.kolamWhite)
             .systemBarsPadding(),
         contentAlignment = Alignment.Center
     ) {
@@ -771,8 +825,8 @@ private fun SplashOverlay() {
         ) {
             Surface(
                 shape = CircleShape,
-                color = SurfaceWhite,
-                border = BorderStroke(3.dp, BananaLeaf.copy(alpha = 0.25f)),
+                color = KadaiTheme.colors.surfaceWhite,
+                border = BorderStroke(3.dp, KadaiTheme.colors.bananaLeaf.copy(alpha = 0.25f)),
                 shadowElevation = 6.dp
             ) {
                 Image(
@@ -788,13 +842,13 @@ private fun SplashOverlay() {
                 text = "KadaiOrder",
                 style = MaterialTheme.typography.headlineLarge,
                 fontWeight = FontWeight.Bold,
-                color = FilterCoffee
+                color = KadaiTheme.colors.filterCoffee
             )
             Box(
                 modifier = Modifier
                     .size(8.dp)
                     .clip(CircleShape)
-                    .background(Turmeric)
+                    .background(KadaiTheme.colors.turmeric)
             )
         }
     }
@@ -820,7 +874,7 @@ private fun ErrorStateHost(
     onLogOut: () -> Unit
 ) {
     val isOnline by isOnlineFlow.collectAsStateWithLifecycle()
-    Scaffold(containerColor = KolamWhite) { innerPadding ->
+    Scaffold(containerColor = KadaiTheme.colors.kolamWhite) { innerPadding ->
         Column(
             modifier = Modifier
                 .fillMaxSize()
@@ -855,7 +909,7 @@ private fun MissingProfileRecoveryHost(
     val isOnline by viewModel.isOnline.collectAsStateWithLifecycle()
 
     if (isProfileFromCache) {
-        Scaffold(containerColor = KolamWhite) { innerPadding ->
+        Scaffold(containerColor = KadaiTheme.colors.kolamWhite) { innerPadding ->
             Column(
                 modifier = Modifier
                     .fillMaxSize()
@@ -937,7 +991,7 @@ private fun PasswordResetPromptHost(
                 if (!resetPwdError.isNullOrBlank()) {
                     Text(
                         text = resetPwdError.orEmpty(),
-                        color = Chilli,
+                        color = KadaiTheme.colors.chilli,
                         style = MaterialTheme.typography.bodySmall
                     )
                 }
@@ -949,7 +1003,7 @@ private fun PasswordResetPromptHost(
                 onClick = { sessionGateViewModel.dismissPasswordResetPrompt() },
                 modifier = Modifier.testTag("skip_reset_app_password_button")
             ) {
-                Text(strings.skipForNow, color = FilterCoffee)
+                Text(strings.skipForNow, color = KadaiTheme.colors.filterCoffee)
             }
         },
         confirmButton = {
@@ -971,7 +1025,7 @@ private fun PasswordResetPromptHost(
                         }
                     }
                 },
-                colors = ButtonDefaults.buttonColors(containerColor = BananaLeaf),
+                colors = ButtonDefaults.buttonColors(containerColor = KadaiTheme.colors.bananaLeaf),
                 modifier = Modifier.testTag("save_reset_app_password_button")
             ) {
                 Text(strings.saveNewPassword)
@@ -985,6 +1039,7 @@ private fun AuthenticatedNavRoot(
     snapshot: RestaurantSnapshot,
     strings: UiStrings,
     viewModel: MainViewModel,
+    isPreviewSandbox: Boolean = false,
     deepLinkTab: String? = null,
     onConsumeDeepLinkTab: () -> Unit = {},
     widgetRoute: String? = null,
@@ -1006,7 +1061,7 @@ private fun AuthenticatedNavRoot(
         navController.currentBackStackEntryFlow.collect { entry ->
             val route = entry.destination.route
             currentNavRoute = route
-            val isCartRoute = route == ROUTE_NEW_ORDER
+            val isCartRoute = route == ROUTE_NEW_ORDER || route?.startsWith(ROUTE_NEW_ORDER) == true
             val isPaymentRoute = route == ROUTE_PAYMENT_QUICK || route?.startsWith("payment") == true
             viewModel.setRouteActiveOrderState(
                 isEditingCart = isCartRoute,
@@ -1188,9 +1243,14 @@ private fun AuthenticatedNavRoot(
                     selectedOrderId = selectedOrderId,
                     snackbarHostState = snackbarHostState,
                     viewModel = viewModel,
+                    isPreviewSandbox = isPreviewSandbox,
                     onSelectTab = navigateTab,
                     onOpenNewOrder = {
                         navController.navigateSafely(ROUTE_NEW_ORDER)
+                    },
+                    onOpenTableNewOrder = { table ->
+                        val encoded = Uri.encode(table.id)
+                        navController.navigateSafely("$ROUTE_NEW_ORDER?$ROUTE_NEW_ORDER_ARG=$encoded")
                     },
                     onOpenOrders = { completed, orderId ->
                         ordersCompletedTab = completed
@@ -1209,7 +1269,16 @@ private fun AuthenticatedNavRoot(
             }
         }
 
-        composable(ROUTE_NEW_ORDER) {
+        composable(
+            route = ROUTE_NEW_ORDER_PATTERN,
+            arguments = listOf(
+                navArgument(ROUTE_NEW_ORDER_ARG) {
+                    type = NavType.StringType
+                    defaultValue = ""
+                }
+            )
+        ) { entry ->
+            val preselectTableId = entry.arguments?.getString(ROUTE_NEW_ORDER_ARG).orEmpty()
             Surface(
                 modifier = Modifier.fillMaxSize(),
                 color = MaterialTheme.colorScheme.background
@@ -1220,6 +1289,7 @@ private fun AuthenticatedNavRoot(
                     viewModel = viewModel,
                     tableManagementEnabled = tableManagementEnabled,
                     quickPayNowEnabled = quickPayNowEnabled,
+                    preselectTableId = preselectTableId,
                     onOpenSettings = {
                         navController.popBackStackSafely()
                         currentTab = TopTab.SETTINGS
@@ -1248,8 +1318,9 @@ private fun AuthenticatedNavRoot(
 
         composable(ROUTE_PAYMENT_QUICK) {
             var retainedDraft by remember { mutableStateOf(quickCheckoutDraft) }
-            if (quickCheckoutDraft != null && quickCheckoutDraft!!.lines.isNotEmpty()) {
-                retainedDraft = quickCheckoutDraft
+            val currentQuickDraft = quickCheckoutDraft
+            if (currentQuickDraft != null && currentQuickDraft.lines.isNotEmpty()) {
+                retainedDraft = currentQuickDraft
             }
             var isExiting by remember { mutableStateOf(false) }
             val activeDraft = retainedDraft
@@ -1380,8 +1451,10 @@ private fun AdaptiveMainShell(
     selectedOrderId: String?,
     snackbarHostState: SnackbarHostState,
     viewModel: MainViewModel,
+    isPreviewSandbox: Boolean = false,
     onSelectTab: (TopTab) -> Unit,
     onOpenNewOrder: () -> Unit,
+    onOpenTableNewOrder: (DiningTable) -> Unit = { onOpenNewOrder() },
     onOpenOrders: (completedTab: Boolean, orderId: String?) -> Unit,
     onSelectOrder: (String?) -> Unit,
     onOpenPayment: (String) -> Unit,
@@ -1416,9 +1489,33 @@ private fun AdaptiveMainShell(
 
         val scaffoldContent: @Composable (showMenuButton: Boolean) -> Unit = { showMenuButton ->
             val showCompactBottomBar = showMenuButton && !(currentTab == TopTab.ORDERS && selectedOrderId != null)
+            val navBarBottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
+            val floatingBarInset = if (showCompactBottomBar) {
+                FloatingBottomBarClearance + navBarBottom
+            } else {
+                0.dp
+            }
+            CompositionLocalProvider(LocalFloatingBottomBarInset provides floatingBarInset) {
+            Box(modifier = Modifier.fillMaxSize()) {
             Scaffold(
-                containerColor = KolamWhite,
-                snackbarHost = { SnackbarHost(hostState = snackbarHostState) },
+                containerColor = KadaiTheme.colors.kolamWhite,
+                contentWindowInsets = if (showCompactBottomBar) {
+                    WindowInsets.systemBars.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal)
+                } else {
+                    WindowInsets.systemBars
+                },
+                snackbarHost = {
+                    SnackbarHost(
+                        hostState = snackbarHostState,
+                        modifier = if (showCompactBottomBar) {
+                            Modifier
+                                .navigationBarsPadding()
+                                .padding(bottom = FloatingBottomBarClearance)
+                        } else {
+                            Modifier
+                        }
+                    )
+                },
                 topBar = {
                     TopAppBar(
                         title = {
@@ -1443,38 +1540,32 @@ private fun AdaptiveMainShell(
                             }
                         },
                         actions = {
+                            if (isPreviewSandbox && AuthEnvironmentGuard.isCurrentBuildSandboxEnabled()) {
+                                Surface(
+                                    shape = CircleShape,
+                                    color = KadaiTheme.colors.turmericSoft,
+                                    modifier = Modifier
+                                        .padding(end = 6.dp)
+                                        .testTag("topbar_preview_sandbox_pill")
+                                ) {
+                                    Text(
+                                        text = "Preview",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        fontWeight = FontWeight.SemiBold,
+                                        color = KadaiTheme.colors.filterCoffee,
+                                        maxLines = 1,
+                                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
+                                    )
+                                }
+                            }
                             SyncStatusPill(viewModel = viewModel, strings = strings)
                         },
                         colors = TopAppBarDefaults.topAppBarColors(
-                            containerColor = SurfaceWhite,
-                            titleContentColor = FilterCoffee,
-                            navigationIconContentColor = FilterCoffee
+                            containerColor = KadaiTheme.colors.surfaceWhite,
+                            titleContentColor = KadaiTheme.colors.filterCoffee,
+                            navigationIconContentColor = KadaiTheme.colors.filterCoffee
                         )
                     )
-                },
-                bottomBar = {
-                    if (showCompactBottomBar) {
-                        FloatingPillBottomBar(
-                            isHomeSelected = currentTab == TopTab.HOME,
-                            isOrdersSelected = currentTab == TopTab.ORDERS,
-                            isSalesSelected = currentTab == TopTab.SALES,
-                            isSettingsSelected = currentTab == TopTab.SETTINGS,
-                            activeOrdersCount = snapshot.activeOrders.size,
-                            strings = strings,
-                            onSelectHome = { onSelectTab(TopTab.HOME) },
-                            onSelectOrders = {
-                                if (currentTab == TopTab.ORDERS) {
-                                    onSelectOrder(null)
-                                } else {
-                                    onSelectTab(TopTab.ORDERS)
-                                }
-                            },
-                            onOpenNewOrder = onOpenNewOrder,
-                            onSelectSales = { onSelectTab(TopTab.SALES) },
-                            onSelectSettings = { onSelectTab(TopTab.SETTINGS) },
-                            showNewOrderAction = showNewOrderForTab
-                        )
-                    }
                 }
             ) { innerPadding ->
                 Column(
@@ -1520,6 +1611,7 @@ private fun AdaptiveMainShell(
                                         snapshot = snapshot,
                                         strings = strings,
                                         onOpenNewOrder = onOpenNewOrder,
+                                        onOpenTableNewOrder = onOpenTableNewOrder,
                                         onOpenOrdersTab = { completed -> onOpenOrders(completed, null) },
                                         onOpenOrderDetail = { orderId -> onOpenOrders(false, orderId) },
                                         onOpenPayment = onOpenPayment,
@@ -1566,6 +1658,31 @@ private fun AdaptiveMainShell(
                     }
                 }
             }
+            if (showCompactBottomBar) {
+                FloatingPillBottomBar(
+                    isHomeSelected = currentTab == TopTab.HOME,
+                    isOrdersSelected = currentTab == TopTab.ORDERS,
+                    isSalesSelected = currentTab == TopTab.SALES,
+                    isSettingsSelected = currentTab == TopTab.SETTINGS,
+                    activeOrdersCount = snapshot.activeOrders.size,
+                    strings = strings,
+                    onSelectHome = { onSelectTab(TopTab.HOME) },
+                    onSelectOrders = {
+                        if (currentTab == TopTab.ORDERS) {
+                            onSelectOrder(null)
+                        } else {
+                            onSelectTab(TopTab.ORDERS)
+                        }
+                    },
+                    onOpenNewOrder = onOpenNewOrder,
+                    onSelectSales = { onSelectTab(TopTab.SALES) },
+                    onSelectSettings = { onSelectTab(TopTab.SETTINGS) },
+                    showNewOrderAction = showNewOrderForTab,
+                    modifier = Modifier.align(Alignment.BottomCenter)
+                )
+            }
+            }
+            }
         }
 
         when {
@@ -1573,7 +1690,7 @@ private fun AdaptiveMainShell(
                 PermanentNavigationDrawer(
                     drawerContent = {
                         PermanentDrawerSheet(
-                            drawerContainerColor = SurfaceWhite,
+                            drawerContainerColor = KadaiTheme.colors.surfaceWhite,
                             modifier = Modifier.width(280.dp)
                         ) {
                             DrawerMenuContent(
@@ -1596,8 +1713,8 @@ private fun AdaptiveMainShell(
             width >= 600.dp -> {
                 Row(modifier = Modifier.fillMaxSize()) {
                     NavigationRail(
-                        containerColor = SurfaceWhite,
-                        contentColor = FilterCoffee,
+                        containerColor = KadaiTheme.colors.surfaceWhite,
+                        contentColor = KadaiTheme.colors.filterCoffee,
                         modifier = Modifier.fillMaxHeight()
                     ) {
                         Spacer(Modifier.height(12.dp))
@@ -1614,7 +1731,7 @@ private fun AdaptiveMainShell(
                             Surface(
                                 onClick = onOpenNewOrder,
                                 shape = CircleShape,
-                                color = Turmeric,
+                                color = KadaiTheme.colors.turmeric,
                                 shadowElevation = 2.dp,
                                 modifier = Modifier
                                     .size(48.dp)
@@ -1624,7 +1741,7 @@ private fun AdaptiveMainShell(
                                     Icon(
                                         imageVector = Icons.Rounded.Add,
                                         contentDescription = strings.newOrder,
-                                        tint = FilterCoffee
+                                        tint = KadaiTheme.colors.onTurmeric
                                     )
                                 }
                             }
@@ -1665,7 +1782,7 @@ private fun AdaptiveMainShell(
                         modifier = Modifier
                             .width(1.dp)
                             .fillMaxHeight()
-                            .background(Steel)
+                            .background(KadaiTheme.colors.steel)
                     )
                     Box(modifier = Modifier.weight(1f)) {
                         scaffoldContent(false)
@@ -1678,7 +1795,7 @@ private fun AdaptiveMainShell(
                     drawerState = drawerState,
                     drawerContent = {
                         ModalDrawerSheet(
-                            drawerContainerColor = SurfaceWhite,
+                            drawerContainerColor = KadaiTheme.colors.surfaceWhite,
                             modifier = Modifier.width(292.dp)
                         ) {
                             DrawerMenuContent(
@@ -1716,7 +1833,7 @@ private fun AdaptiveMainShell(
                     onClick = { showCloseDialog = false },
                     modifier = Modifier.testTag("close_stay_button")
                 ) {
-                    Text(strings.stay, color = FilterCoffee)
+                    Text(strings.stay, color = KadaiTheme.colors.filterCoffee)
                 }
             },
             confirmButton = {
@@ -1725,7 +1842,7 @@ private fun AdaptiveMainShell(
                         showCloseDialog = false
                         (context as? Activity)?.finish()
                     },
-                    colors = ButtonDefaults.buttonColors(containerColor = BananaLeaf),
+                    colors = ButtonDefaults.buttonColors(containerColor = KadaiTheme.colors.bananaLeaf),
                     modifier = Modifier.testTag("close_confirm_button")
                 ) {
                     Text(strings.close)
@@ -1757,7 +1874,7 @@ private fun SyncStatusPill(
     }
     Surface(
         shape = CircleShape,
-        color = if (isSynced) BananaLeafSoft else TurmericSoft,
+        color = if (isSynced) KadaiTheme.colors.bananaLeafSoft else KadaiTheme.colors.turmericSoft,
         modifier = Modifier
             .padding(end = 10.dp)
             .testTag("topbar_sync_status_pill")
@@ -1770,7 +1887,7 @@ private fun SyncStatusPill(
             Icon(
                 imageVector = icon,
                 contentDescription = statusDescription,
-                tint = if (isSynced) BananaLeaf else FilterCoffee,
+                tint = if (isSynced) KadaiTheme.colors.bananaLeaf else KadaiTheme.colors.filterCoffee,
                 modifier = Modifier.size(16.dp)
             )
             if (!isSynced) {
@@ -1778,7 +1895,7 @@ private fun SyncStatusPill(
                     text = if (isOnline) "Syncing" else "Pending",
                     style = MaterialTheme.typography.labelSmall,
                     fontWeight = FontWeight.SemiBold,
-                    color = FilterCoffee,
+                    color = KadaiTheme.colors.filterCoffee,
                     maxLines = 1
                 )
             }
@@ -1799,7 +1916,7 @@ private fun DrawerMenuContent(
 ) {
     Column(modifier = Modifier.fillMaxHeight()) {
         Surface(
-            color = BananaLeaf,
+            color = KadaiTheme.colors.bananaLeafHeader,
             modifier = Modifier.fillMaxWidth()
         ) {
             Column(
@@ -1853,8 +1970,8 @@ private fun DrawerMenuContent(
                 onClick = onOpenNewOrder,
                 shape = CircleShape,
                 colors = ButtonDefaults.buttonColors(
-                    containerColor = Turmeric,
-                    contentColor = FilterCoffee
+                    containerColor = KadaiTheme.colors.turmeric,
+                    contentColor = KadaiTheme.colors.onTurmeric
                 ),
                 modifier = Modifier
                     .fillMaxWidth()
@@ -1927,11 +2044,11 @@ private fun DrawerItem(
             )
         },
         colors = NavigationDrawerItemDefaults.colors(
-            selectedContainerColor = BananaLeafSoft,
-            selectedIconColor = BananaLeaf,
-            selectedTextColor = BananaLeaf,
-            unselectedIconColor = FilterCoffeeMuted,
-            unselectedTextColor = FilterCoffee
+            selectedContainerColor = KadaiTheme.colors.bananaLeafSoft,
+            selectedIconColor = KadaiTheme.colors.bananaLeaf,
+            selectedTextColor = KadaiTheme.colors.bananaLeaf,
+            unselectedIconColor = KadaiTheme.colors.filterCoffeeMuted,
+            unselectedTextColor = KadaiTheme.colors.filterCoffee
         ),
         modifier = Modifier
             .padding(horizontal = 12.dp, vertical = 2.dp)
@@ -1959,11 +2076,11 @@ private fun RailItem(
             )
         },
         colors = NavigationRailItemDefaults.colors(
-            selectedIconColor = BananaLeaf,
-            selectedTextColor = BananaLeaf,
-            indicatorColor = BananaLeafSoft,
-            unselectedIconColor = FilterCoffeeMuted,
-            unselectedTextColor = FilterCoffee
+            selectedIconColor = KadaiTheme.colors.bananaLeaf,
+            selectedTextColor = KadaiTheme.colors.bananaLeaf,
+            indicatorColor = KadaiTheme.colors.bananaLeafSoft,
+            unselectedIconColor = KadaiTheme.colors.filterCoffeeMuted,
+            unselectedTextColor = KadaiTheme.colors.filterCoffee
         ),
         modifier = Modifier.testTag(tag)
     )

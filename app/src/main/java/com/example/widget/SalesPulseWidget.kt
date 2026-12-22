@@ -228,7 +228,7 @@ private fun SalesPulseContent(
                     fontSize = 11.sp,
                     fontWeight = FontWeight.Medium
                 ),
-                maxLines = 1
+                maxLines = if (isCompact) 1 else 2
             )
             Spacer(modifier = GlanceModifier.height(6.dp))
             Box(

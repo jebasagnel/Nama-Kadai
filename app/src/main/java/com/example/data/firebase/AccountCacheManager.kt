@@ -3,6 +3,7 @@ package com.example.data.firebase
 import android.content.Context
 import android.content.SharedPreferences
 import android.util.Log
+import androidx.core.content.edit
 import com.example.R
 import com.example.util.ImageUtils
 import com.google.firebase.firestore.FirebaseFirestore
@@ -25,9 +26,9 @@ class AccountScopeTracker(private val prefs: SharedPreferences) {
 
     fun setLastActiveUid(uid: String?) {
         val clean = uid?.trim().orEmpty()
-        prefs.edit().apply {
+        prefs.edit {
             if (clean.isEmpty()) remove(KEY_LAST_ACTIVE_UID) else putString(KEY_LAST_ACTIVE_UID, clean)
-        }.apply()
+        }
     }
 
     fun needsCacheResetForUser(targetUid: String): Boolean {

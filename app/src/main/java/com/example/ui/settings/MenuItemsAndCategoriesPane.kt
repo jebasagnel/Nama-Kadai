@@ -55,11 +55,7 @@ import com.example.ui.components.KadaiPillSearchBar
 import com.example.ui.components.KadaiSegmentedTabs
 import com.example.ui.components.SegmentedTabOption
 import com.example.ui.theme.AppIcons
-import com.example.ui.theme.BananaLeaf
-import com.example.ui.theme.Chilli
-import com.example.ui.theme.FilterCoffeeMuted
-import com.example.ui.theme.Steel
-import com.example.ui.theme.SurfaceWhite
+import com.example.ui.theme.KadaiTheme
 import com.example.util.BusinessDayUtils
 import com.example.util.TrackScrollJankState
 
@@ -123,7 +119,7 @@ internal fun ItemsAndCategoriesPane(
                             showItemDialog = true
                         },
                         shape = CircleShape,
-                        colors = ButtonDefaults.buttonColors(containerColor = BananaLeaf),
+                        colors = ButtonDefaults.buttonColors(containerColor = KadaiTheme.colors.bananaLeaf),
                         contentPadding = PaddingValues(horizontal = 16.dp, vertical = 10.dp),
                         modifier = Modifier
                             .height(52.dp)
@@ -182,8 +178,8 @@ internal fun ItemsAndCategoriesPane(
                         item(key = "menu_items_empty", contentType = "empty_state") {
                             Surface(
                                 shape = MaterialTheme.shapes.large,
-                                color = SurfaceWhite,
-                                border = BorderStroke(1.dp, Steel),
+                                color = KadaiTheme.colors.surfaceWhite,
+                                border = BorderStroke(1.dp, KadaiTheme.colors.steel),
                                 modifier = Modifier.fillMaxWidth()
                             ) {
                                 Text(
@@ -193,7 +189,7 @@ internal fun ItemsAndCategoriesPane(
                                         strings.noMenuItemsYet
                                     },
                                     style = MaterialTheme.typography.bodyMedium,
-                                    color = FilterCoffeeMuted,
+                                    color = KadaiTheme.colors.filterCoffeeMuted,
                                     modifier = Modifier.padding(16.dp)
                                 )
                             }
@@ -205,7 +201,7 @@ internal fun ItemsAndCategoriesPane(
                                     text = cat.name,
                                     style = MaterialTheme.typography.titleMedium,
                                     fontWeight = FontWeight.Bold,
-                                    color = if (cat.id == UNASSIGNED_CATEGORY_ID) FilterCoffeeMuted else BananaLeaf,
+                                    color = if (cat.id == UNASSIGNED_CATEGORY_ID) KadaiTheme.colors.filterCoffeeMuted else KadaiTheme.colors.bananaLeaf,
                                     modifier = Modifier.padding(top = 4.dp)
                                 )
                             }
@@ -216,8 +212,8 @@ internal fun ItemsAndCategoriesPane(
                             ) { item ->
                                 Surface(
                                     shape = MaterialTheme.shapes.medium,
-                                    color = SurfaceWhite,
-                                    border = BorderStroke(width = 1.dp, color = Steel),
+                                    color = KadaiTheme.colors.surfaceWhite,
+                                    border = BorderStroke(width = 1.dp, color = KadaiTheme.colors.steel),
                                     modifier = Modifier
                                         .fillMaxWidth()
                                         .clickable {
@@ -251,7 +247,7 @@ internal fun ItemsAndCategoriesPane(
                                                     modifier = Modifier.weight(1f, fill = false)
                                                 )
                                             }
-                                            Text(BusinessDayUtils.formatRupees(item.pricePaise), color = BananaLeaf)
+                                            Text(BusinessDayUtils.formatRupees(item.pricePaise), color = KadaiTheme.colors.bananaLeaf)
                                         }
                                         Switch(
                                             checked = item.active,
@@ -281,7 +277,7 @@ internal fun ItemsAndCategoriesPane(
                         label = { Text(strings.categoryNameLabel) },
                         singleLine = true,
                         isError = catError != null,
-                        supportingText = { if (catError != null) Text(catError.orEmpty(), color = Chilli) },
+                        supportingText = { if (catError != null) Text(catError.orEmpty(), color = KadaiTheme.colors.chilli) },
                         modifier = Modifier.weight(1f)
                     )
                     Button(
@@ -298,7 +294,7 @@ internal fun ItemsAndCategoriesPane(
                             }
                         },
                         shape = CircleShape,
-                        colors = ButtonDefaults.buttonColors(containerColor = BananaLeaf),
+                        colors = ButtonDefaults.buttonColors(containerColor = KadaiTheme.colors.bananaLeaf),
                         contentPadding = PaddingValues(horizontal = 18.dp, vertical = 10.dp),
                         modifier = Modifier
                             .padding(top = 4.dp)
@@ -343,8 +339,8 @@ internal fun ItemsAndCategoriesPane(
                         }
                         Surface(
                             shape = MaterialTheme.shapes.small,
-                            color = SurfaceWhite,
-                            border = BorderStroke(1.dp, Steel),
+                            color = KadaiTheme.colors.surfaceWhite,
+                            border = BorderStroke(1.dp, KadaiTheme.colors.steel),
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .testTag("menu_category_row_${cat.id}")
@@ -364,7 +360,7 @@ internal fun ItemsAndCategoriesPane(
                                     Text(
                                         text = countSubtitle,
                                         style = MaterialTheme.typography.bodySmall,
-                                        color = if (itemCount == 0) FilterCoffeeMuted else BananaLeaf
+                                        color = if (itemCount == 0) KadaiTheme.colors.filterCoffeeMuted else KadaiTheme.colors.bananaLeaf
                                     )
                                 }
                                 IconButton(
@@ -415,7 +411,7 @@ internal fun ItemsAndCategoriesPane(
                                     },
                                     modifier = Modifier.testTag("menu_category_delete_${cat.id}")
                                 ) {
-                                    Icon(AppIcons.DeleteOutline, contentDescription = strings.delete, tint = Chilli)
+                                    Icon(AppIcons.DeleteOutline, contentDescription = strings.delete, tint = KadaiTheme.colors.chilli)
                                 }
                             }
                         }

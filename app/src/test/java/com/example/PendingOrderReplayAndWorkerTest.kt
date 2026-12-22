@@ -86,6 +86,26 @@ class PendingOrderReplayAndWorkerTest {
                 .sortedWith(compareByDescending<OrderRecordEntity> { it.paidAtMillis }.thenByDescending { it.updatedAtMillis })
         }
 
+        override suspend fun getWidgetRelevantOrders(
+            uid: String,
+            todayBizDate: String,
+            limit: Int
+        ): List<OrderRecordEntity> {
+            return store.values
+                .asSequence()
+                .filter {
+                    it.uid == uid && (
+                        it.status == OrderStatus.ORDERED.name ||
+                            it.syncPending ||
+                            it.businessDate == todayBizDate ||
+                            it.businessDate.isEmpty()
+                        )
+                }
+                .sortedWith(compareByDescending<OrderRecordEntity> { it.paidAtMillis }.thenByDescending { it.updatedAtMillis })
+                .take(limit)
+                .toList()
+        }
+
         override suspend fun clearCachedActiveOrdersForUser(uid: String) {
             val keysToRemove = store.values
                 .filter { it.uid == uid && it.status == OrderStatus.ORDERED.name && !it.syncPending }
@@ -428,8 +448,8 @@ class PendingOrderReplayAndWorkerTest {
 
         // Verify no Room schema version or app version/ID regressions
         assertFalse(KadaiLocalDatabase.DESTRUCTIVE_MIGRATION_ENABLED)
-        assertEquals(10, BuildConfig.VERSION_CODE)
-        assertEquals("1.2.7", BuildConfig.VERSION_NAME)
+        assertEquals(12, BuildConfig.VERSION_CODE)
+        assertEquals("1.3.1", BuildConfig.VERSION_NAME)
         assertEquals("com.aistudio.kadaiorder.rkmpxq", BuildConfig.APPLICATION_ID)
     }
 }

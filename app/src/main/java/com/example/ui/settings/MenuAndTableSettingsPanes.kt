@@ -55,14 +55,7 @@ import com.example.ui.MainViewModel
 import com.example.ui.RestaurantSnapshot
 import com.example.ui.components.QuantityStepper
 import com.example.ui.theme.AppIcons
-import com.example.ui.theme.BananaLeaf
-import com.example.ui.theme.BananaLeafSoft
-import com.example.ui.theme.Chilli
-import com.example.ui.theme.FilterCoffee
-import com.example.ui.theme.FilterCoffeeMuted
-import com.example.ui.theme.Steel
-import com.example.ui.theme.SurfaceWhite
-import com.example.ui.theme.TurmericSoft
+import com.example.ui.theme.KadaiTheme
 import com.example.util.TrackScrollJankState
 
 @Composable
@@ -115,10 +108,10 @@ internal fun TablesSettingsPane(
         item(key = "tables_toggle_card", contentType = "toggle_card") {
             Surface(
                 shape = MaterialTheme.shapes.large,
-                color = if (tableManagementEnabled) SurfaceWhite else TurmericSoft.copy(alpha = 0.45f),
+                color = if (tableManagementEnabled) KadaiTheme.colors.surfaceWhite else KadaiTheme.colors.turmericSoft.copy(alpha = 0.45f),
                 border = BorderStroke(
                     1.dp,
-                    if (tableManagementEnabled) Steel else BananaLeaf.copy(alpha = 0.35f)
+                    if (tableManagementEnabled) KadaiTheme.colors.steel else KadaiTheme.colors.bananaLeaf.copy(alpha = 0.35f)
                 ),
                 modifier = Modifier
                     .fillMaxWidth()
@@ -135,12 +128,12 @@ internal fun TablesSettingsPane(
                         modifier = Modifier
                             .size(42.dp)
                             .clip(RoundedCornerShape(12.dp))
-                            .background(if (tableManagementEnabled) BananaLeafSoft else TurmericSoft)
+                            .background(if (tableManagementEnabled) KadaiTheme.colors.bananaLeafSoft else KadaiTheme.colors.turmericSoft)
                     ) {
                         Icon(
                             imageVector = AppIcons.TableRestaurant,
                             contentDescription = null,
-                            tint = if (tableManagementEnabled) BananaLeaf else FilterCoffee,
+                            tint = if (tableManagementEnabled) KadaiTheme.colors.bananaLeaf else KadaiTheme.colors.filterCoffee,
                             modifier = Modifier.size(22.dp)
                         )
                     }
@@ -149,7 +142,7 @@ internal fun TablesSettingsPane(
                             text = strings.settingsTableManagementTitle,
                             style = MaterialTheme.typography.titleMedium,
                             fontWeight = FontWeight.SemiBold,
-                            color = FilterCoffee
+                            color = KadaiTheme.colors.filterCoffee
                         )
                         Text(
                             text = if (tableManagementEnabled) {
@@ -158,7 +151,7 @@ internal fun TablesSettingsPane(
                                 strings.settingsTableManagementOffSub
                             },
                             style = MaterialTheme.typography.bodySmall,
-                            color = FilterCoffeeMuted
+                            color = KadaiTheme.colors.filterCoffeeMuted
                         )
                     }
                     Switch(
@@ -166,9 +159,9 @@ internal fun TablesSettingsPane(
                         onCheckedChange = { viewModel.setTableManagementEnabled(it) },
                         colors = SwitchDefaults.colors(
                             checkedThumbColor = Color.White,
-                            checkedTrackColor = BananaLeaf,
-                            uncheckedThumbColor = FilterCoffeeMuted,
-                            uncheckedTrackColor = Steel
+                            checkedTrackColor = KadaiTheme.colors.bananaLeaf,
+                            uncheckedThumbColor = KadaiTheme.colors.filterCoffeeMuted,
+                            uncheckedTrackColor = KadaiTheme.colors.steel
                         ),
                         modifier = Modifier.testTag("tables_pane_table_management_switch")
                     )
@@ -182,7 +175,7 @@ internal fun TablesSettingsPane(
                     text = strings.settingsQuickOrderFlowHeader,
                     style = MaterialTheme.typography.labelLarge,
                     fontWeight = FontWeight.Bold,
-                    color = BananaLeaf,
+                    color = KadaiTheme.colors.bananaLeaf,
                     modifier = Modifier.padding(top = 2.dp, start = 4.dp)
                 )
             }
@@ -192,13 +185,13 @@ internal fun TablesSettingsPane(
             Surface(
                 shape = MaterialTheme.shapes.large,
                 color = if (!tableManagementEnabled) {
-                    if (quickPayNowEnabled) BananaLeafSoft.copy(alpha = 0.55f) else TurmericSoft.copy(alpha = 0.6f)
+                    if (quickPayNowEnabled) KadaiTheme.colors.bananaLeafSoft.copy(alpha = 0.55f) else KadaiTheme.colors.turmericSoft.copy(alpha = 0.6f)
                 } else {
-                    SurfaceWhite.copy(alpha = 0.85f)
+                    KadaiTheme.colors.surfaceWhite.copy(alpha = 0.85f)
                 },
                 border = BorderStroke(
                     1.dp,
-                    if (!tableManagementEnabled) BananaLeaf.copy(alpha = 0.35f) else Steel
+                    if (!tableManagementEnabled) KadaiTheme.colors.bananaLeaf.copy(alpha = 0.35f) else KadaiTheme.colors.steel
                 ),
                 modifier = Modifier
                     .fillMaxWidth()
@@ -215,12 +208,12 @@ internal fun TablesSettingsPane(
                         modifier = Modifier
                             .size(42.dp)
                             .clip(RoundedCornerShape(12.dp))
-                            .background(if (quickPayNowEnabled) BananaLeafSoft else TurmericSoft)
+                            .background(if (quickPayNowEnabled) KadaiTheme.colors.bananaLeafSoft else KadaiTheme.colors.turmericSoft)
                     ) {
                         Icon(
                             imageVector = if (quickPayNowEnabled) AppIcons.TakeoutDining else AppIcons.ReceiptLong,
                             contentDescription = null,
-                            tint = if (quickPayNowEnabled) BananaLeaf else FilterCoffee,
+                            tint = if (quickPayNowEnabled) KadaiTheme.colors.bananaLeaf else KadaiTheme.colors.filterCoffee,
                             modifier = Modifier.size(22.dp)
                         )
                     }
@@ -229,7 +222,7 @@ internal fun TablesSettingsPane(
                             text = strings.settingsQuickPayNowTitle,
                             style = MaterialTheme.typography.titleMedium,
                             fontWeight = FontWeight.SemiBold,
-                            color = FilterCoffee
+                            color = KadaiTheme.colors.filterCoffee
                         )
                         Text(
                             text = if (quickPayNowEnabled) {
@@ -238,13 +231,13 @@ internal fun TablesSettingsPane(
                                 strings.settingsQuickPayNowOffSub
                             },
                             style = MaterialTheme.typography.bodySmall,
-                            color = FilterCoffeeMuted
+                            color = KadaiTheme.colors.filterCoffeeMuted
                         )
                         if (tableManagementEnabled) {
                             Text(
                                 text = strings.settingsQuickPayNowAppliesNote,
                                 style = MaterialTheme.typography.labelSmall,
-                                color = FilterCoffeeMuted
+                                color = KadaiTheme.colors.filterCoffeeMuted
                             )
                         }
                     }
@@ -253,9 +246,9 @@ internal fun TablesSettingsPane(
                         onCheckedChange = { viewModel.setQuickPayNowEnabled(it) },
                         colors = SwitchDefaults.colors(
                             checkedThumbColor = Color.White,
-                            checkedTrackColor = BananaLeaf,
-                            uncheckedThumbColor = FilterCoffeeMuted,
-                            uncheckedTrackColor = Steel
+                            checkedTrackColor = KadaiTheme.colors.bananaLeaf,
+                            uncheckedThumbColor = KadaiTheme.colors.filterCoffeeMuted,
+                            uncheckedTrackColor = KadaiTheme.colors.steel
                         ),
                         modifier = Modifier.testTag("tables_pane_quick_pay_switch")
                     )
@@ -266,8 +259,8 @@ internal fun TablesSettingsPane(
         item(key = "tables_section_header", contentType = "collapsible_header") {
             Surface(
                 shape = MaterialTheme.shapes.large,
-                color = SurfaceWhite,
-                border = BorderStroke(1.dp, Steel),
+                color = KadaiTheme.colors.surfaceWhite,
+                border = BorderStroke(1.dp, KadaiTheme.colors.steel),
                 modifier = Modifier
                     .fillMaxWidth()
                     .clickable { tablesExpanded = !tablesExpanded }
@@ -283,20 +276,20 @@ internal fun TablesSettingsPane(
                             text = strings.settingsSavedTablesHeader.format(snapshot.tables.size),
                             style = MaterialTheme.typography.titleMedium,
                             fontWeight = FontWeight.SemiBold,
-                            color = FilterCoffee
+                            color = KadaiTheme.colors.filterCoffee
                         )
                         if (!tableManagementEnabled && !tablesExpanded) {
                             Text(
                                 text = strings.settingsTablesCollapsedHint,
                                 style = MaterialTheme.typography.bodySmall,
-                                color = FilterCoffeeMuted
+                                color = KadaiTheme.colors.filterCoffeeMuted
                             )
                         }
                     }
                     Icon(
                         imageVector = if (tablesExpanded) Icons.Rounded.KeyboardArrowUp else Icons.Rounded.KeyboardArrowDown,
                         contentDescription = null,
-                        tint = FilterCoffeeMuted
+                        tint = KadaiTheme.colors.filterCoffeeMuted
                     )
                 }
             }
@@ -306,8 +299,8 @@ internal fun TablesSettingsPane(
             item(key = "tables_creator_card", contentType = "creator_card") {
                 Surface(
                     shape = MaterialTheme.shapes.large,
-                    color = SurfaceWhite,
-                    border = BorderStroke(1.dp, Steel),
+                    color = KadaiTheme.colors.surfaceWhite,
+                    border = BorderStroke(1.dp, KadaiTheme.colors.steel),
                     modifier = Modifier.fillMaxWidth()
                 ) {
                     Column(
@@ -335,7 +328,7 @@ internal fun TablesSettingsPane(
                                 canIncrement = seatsInput < 20
                             )
                         }
-                        if (errorMsg != null) Text(errorMsg.orEmpty(), color = Chilli)
+                        if (errorMsg != null) Text(errorMsg.orEmpty(), color = KadaiTheme.colors.chilli)
                         Button(
                             onClick = {
                                 val trimmed = nameInput.trim()
@@ -350,7 +343,7 @@ internal fun TablesSettingsPane(
                                 }
                             },
                             shape = CircleShape,
-                            colors = ButtonDefaults.buttonColors(containerColor = BananaLeaf),
+                            colors = ButtonDefaults.buttonColors(containerColor = KadaiTheme.colors.bananaLeaf),
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .height(50.dp)
@@ -370,8 +363,8 @@ internal fun TablesSettingsPane(
                     ?: Triple(snapshot.freeSeatsForTable(table), 0, false)
                 Surface(
                     shape = MaterialTheme.shapes.medium,
-                    color = SurfaceWhite,
-                    border = BorderStroke(1.dp, Steel),
+                    color = KadaiTheme.colors.surfaceWhite,
+                    border = BorderStroke(1.dp, KadaiTheme.colors.steel),
                     modifier = Modifier.fillMaxWidth()
                 ) {
                     Row(
@@ -380,7 +373,7 @@ internal fun TablesSettingsPane(
                     ) {
                         Column(modifier = Modifier.weight(1f)) {
                             Text(table.name, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
-                            Text("${table.totalSeats} ${strings.seatsLabel} · ${strings.freeLabel.format(freeSeats)}", color = FilterCoffeeMuted)
+                            Text("${table.totalSeats} ${strings.seatsLabel} · ${strings.freeLabel.format(freeSeats)}", color = KadaiTheme.colors.filterCoffeeMuted)
                         }
                         IconButton(onClick = { editingTable = table }) {
                             Icon(Icons.Rounded.Edit, contentDescription = strings.edit)
@@ -394,7 +387,7 @@ internal fun TablesSettingsPane(
                                 }
                             }
                         }) {
-                            Icon(AppIcons.DeleteOutline, contentDescription = strings.delete, tint = Chilli)
+                            Icon(AppIcons.DeleteOutline, contentDescription = strings.delete, tint = KadaiTheme.colors.chilli)
                         }
                     }
                 }
@@ -450,7 +443,7 @@ internal fun TablesSettingsPane(
                             canIncrement = editSeats < 20
                         )
                     }
-                    if (dialogError != null) Text(dialogError.orEmpty(), color = Chilli)
+                    if (dialogError != null) Text(dialogError.orEmpty(), color = KadaiTheme.colors.chilli)
                 }
             },
             confirmButton = {
@@ -468,7 +461,7 @@ internal fun TablesSettingsPane(
                             }
                         }
                     },
-                    colors = ButtonDefaults.buttonColors(containerColor = BananaLeaf)
+                    colors = ButtonDefaults.buttonColors(containerColor = KadaiTheme.colors.bananaLeaf)
                 ) {
                     Text(strings.save)
                 }

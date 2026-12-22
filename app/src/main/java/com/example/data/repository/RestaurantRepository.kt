@@ -83,7 +83,7 @@ class SeatConflictException : IllegalStateException("Seats are no longer free. P
 class RestaurantRepository(
     private val db: FirebaseFirestore,
     private val auth: FirebaseAuth = Firebase.auth
-) {
+) : RestaurantDataSource {
     constructor(context: Context) : this(
         FirebaseFirestore.getInstance(
             context.applicationContext.getString(R.string.firestore_database_id)
@@ -91,14 +91,14 @@ class RestaurantRepository(
     )
 
     private val _backgroundSyncErrors = MutableSharedFlow<String>(extraBufferCapacity = 4)
-    val backgroundSyncErrors: SharedFlow<String> = _backgroundSyncErrors.asSharedFlow()
+    override val backgroundSyncErrors: SharedFlow<String> = _backgroundSyncErrors.asSharedFlow()
 
     private fun requireUserId(): String {
         return auth.currentUser?.uid
             ?: throw IllegalStateException("User must be signed in with Google before accessing Firestore.")
     }
 
-    fun currentUserEmail(): String? = auth.currentUser?.email
+    override fun currentUserEmail(): String? = auth.currentUser?.email
 
     private fun userDoc(uid: String) = db.collection("users").document(uid)
     private fun categoriesCol(uid: String) = userDoc(uid).collection("categories")
@@ -157,7 +157,7 @@ class RestaurantRepository(
         )
     }
 
-    fun observeProfile(userId: String): Flow<ObservedProfile> = flow {
+    override fun observeProfile(userId: String): Flow<ObservedProfile> = flow {
         val uid = requireUserId()
         check(uid == userId) { "Signed-in user mismatch" }
         val docRef = userDoc(uid)
@@ -181,7 +181,7 @@ class RestaurantRepository(
         )
     }
 
-    fun observeCategories(userId: String): Flow<ObservedCollection<MenuCategory>> = flow {
+    override fun observeCategories(userId: String): Flow<ObservedCollection<MenuCategory>> = flow {
         val uid = requireUserId()
         check(uid == userId)
         val colRef = categoriesCol(uid)
@@ -198,7 +198,7 @@ class RestaurantRepository(
         )
     }
 
-    fun observeItems(userId: String): Flow<ObservedCollection<MenuItem>> = flow {
+    override fun observeItems(userId: String): Flow<ObservedCollection<MenuItem>> = flow {
         val uid = requireUserId()
         check(uid == userId)
         val colRef = itemsCol(uid)
@@ -216,7 +216,7 @@ class RestaurantRepository(
         )
     }
 
-    fun observeTables(userId: String): Flow<ObservedCollection<DiningTable>> = flow {
+    override fun observeTables(userId: String): Flow<ObservedCollection<DiningTable>> = flow {
         val uid = requireUserId()
         check(uid == userId)
         val colRef = tablesCol(uid)
@@ -233,7 +233,7 @@ class RestaurantRepository(
         )
     }
 
-    fun observeOrders(userId: String): Flow<ObservedCollection<RestaurantOrder>> = flow {
+    override fun observeOrders(userId: String): Flow<ObservedCollection<RestaurantOrder>> = flow {
         val uid = requireUserId()
         check(uid == userId)
         val colRef = ordersCol(uid)
@@ -286,7 +286,7 @@ class RestaurantRepository(
         }
     }
 
-    suspend fun flushPendingWrites(timeoutMs: Long = 5000L): Result<Unit> {
+    override suspend fun flushPendingWrites(timeoutMs: Long): Result<Unit> {
         var docPath = "users/unauthenticated"
         return try {
             val uid = requireUserId()
@@ -315,7 +315,7 @@ class RestaurantRepository(
             fsErr?.code == FirebaseFirestoreException.Code.DEADLINE_EXCEEDED
     }
 
-    fun isPermissionDeniedError(error: Throwable?): Boolean {
+    override fun isPermissionDeniedError(error: Throwable?): Boolean {
         if (error == null) return false
         val fsErr = generateSequence(error) { it.cause }
             .filterIsInstance<FirebaseFirestoreException>()
@@ -323,13 +323,13 @@ class RestaurantRepository(
         return fsErr?.code == FirebaseFirestoreException.Code.PERMISSION_DENIED
     }
 
-    fun emitBackgroundSyncNotice(message: String) {
+    override fun emitBackgroundSyncNotice(message: String) {
         if (message.isNotBlank()) {
             _backgroundSyncErrors.tryEmit(message)
         }
     }
 
-    suspend fun initializeOrUpdateProfile(
+    override suspend fun initializeOrUpdateProfile(
         ownerName: String,
         restaurantName: String,
         mobileNumber: String,
@@ -340,9 +340,9 @@ class RestaurantRepository(
         setupCompleted: Boolean,
         settingsPinHash: String,
         upiQrBase64: String,
-        upiId: String = "",
-        biometricEnabled: Boolean = true,
-        isOnline: Boolean = true
+        upiId: String,
+        biometricEnabled: Boolean,
+        isOnline: Boolean
     ): Result<Unit> {
         var docPath = "users/unauthenticated"
         return try {
@@ -407,7 +407,7 @@ class RestaurantRepository(
         }
     }
 
-    suspend fun refreshAuthSession(forceTokenRefresh: Boolean = false): Result<Unit> {
+    override suspend fun refreshAuthSession(forceTokenRefresh: Boolean): Result<Unit> {
         val user = auth.currentUser
             ?: return Result.failure(IllegalStateException("User not signed in"))
         return try {
@@ -429,7 +429,7 @@ class RestaurantRepository(
         }
     }
 
-    suspend fun verifyCloudSync(): Result<Unit> {
+    override suspend fun verifyCloudSync(): Result<Unit> {
         var docPath = "users/unauthenticated"
         return try {
             val uid = requireUserId()
@@ -451,7 +451,7 @@ class RestaurantRepository(
         }
     }
 
-    suspend fun patchProfile(updates: Map<String, Any>, isOnline: Boolean = true): Result<Unit> {
+    override suspend fun patchProfile(updates: Map<String, Any>, isOnline: Boolean): Result<Unit> {
         var docPath = "users/unauthenticated"
         return try {
             val uid = requireUserId()
@@ -482,7 +482,7 @@ class RestaurantRepository(
         }
     }
 
-    suspend fun addCategory(name: String, sortOrder: Long, isOnline: Boolean = true): Result<String> {
+    override suspend fun addCategory(name: String, sortOrder: Long, isOnline: Boolean): Result<String> {
         var docPath = "users/unauthenticated/categories"
         return try {
             val uid = requireUserId()
@@ -507,7 +507,7 @@ class RestaurantRepository(
         }
     }
 
-    suspend fun updateCategory(categoryId: String, name: String, sortOrder: Long, isOnline: Boolean = true): Result<Unit> {
+    override suspend fun updateCategory(categoryId: String, name: String, sortOrder: Long, isOnline: Boolean): Result<Unit> {
         var docPath = "users/unauthenticated/categories/$categoryId"
         return try {
             val uid = requireUserId()
@@ -532,13 +532,13 @@ class RestaurantRepository(
         }
     }
 
-    suspend fun saveCategoryWithAssignments(
+    override suspend fun saveCategoryWithAssignments(
         categoryId: String,
         name: String,
         sortOrder: Long,
         itemIdsToAssign: List<String>,
         itemIdsToUnassign: List<String>,
-        isOnline: Boolean = true
+        isOnline: Boolean
     ): Result<Unit> {
         var docPath = "users/unauthenticated/categories/$categoryId"
         return try {
@@ -608,7 +608,7 @@ class RestaurantRepository(
         }
     }
 
-    suspend fun reorderCategories(orderedCategoryIds: List<String>, isOnline: Boolean = true): Result<Unit> {
+    override suspend fun reorderCategories(orderedCategoryIds: List<String>, isOnline: Boolean): Result<Unit> {
         var docPath = "users/unauthenticated/categories"
         return try {
             val uid = requireUserId()
@@ -635,7 +635,7 @@ class RestaurantRepository(
         }
     }
 
-    suspend fun deleteCategory(categoryId: String, isOnline: Boolean = true): Result<Unit> {
+    override suspend fun deleteCategory(categoryId: String, isOnline: Boolean): Result<Unit> {
         var docPath = "users/unauthenticated/categories/$categoryId"
         return try {
             val uid = requireUserId()
@@ -652,14 +652,14 @@ class RestaurantRepository(
         }
     }
 
-    suspend fun saveItem(
+    override suspend fun saveItem(
         itemId: String?,
         categoryId: String,
         name: String,
         pricePaise: Long,
         active: Boolean,
         photoBase64: String,
-        isOnline: Boolean = true
+        isOnline: Boolean
     ): Result<String> {
         var docPath = "users/unauthenticated/items"
         return try {
@@ -707,7 +707,7 @@ class RestaurantRepository(
         }
     }
 
-    suspend fun toggleItemActive(itemId: String, active: Boolean, isOnline: Boolean = true): Result<Unit> {
+    override suspend fun toggleItemActive(itemId: String, active: Boolean, isOnline: Boolean): Result<Unit> {
         var docPath = "users/unauthenticated/items/$itemId"
         return try {
             val uid = requireUserId()
@@ -729,7 +729,7 @@ class RestaurantRepository(
         }
     }
 
-    suspend fun archiveItem(itemId: String, isOnline: Boolean = true): Result<Unit> {
+    override suspend fun archiveItem(itemId: String, isOnline: Boolean): Result<Unit> {
         var docPath = "users/unauthenticated/items/$itemId"
         return try {
             val uid = requireUserId()
@@ -752,9 +752,9 @@ class RestaurantRepository(
         }
     }
 
-    suspend fun importMenuCatalogBatch(
+    override suspend fun importMenuCatalogBatch(
         items: List<ImportMenuBatchItem>,
-        isOnline: Boolean = true
+        isOnline: Boolean
     ): Result<List<Pair<String, com.example.data.model.DietaryType>>> {
         var docPath = "users/unauthenticated/items"
         return try {
@@ -803,10 +803,10 @@ class RestaurantRepository(
         }
     }
 
-    suspend fun bulkMoveItemsCategory(
+    override suspend fun bulkMoveItemsCategory(
         itemIds: List<String>,
         targetCategoryId: String,
-        isOnline: Boolean = true
+        isOnline: Boolean
     ): Result<Int> {
         var docPath = "users/unauthenticated/items"
         return try {
@@ -838,7 +838,7 @@ class RestaurantRepository(
         }
     }
 
-    suspend fun saveTable(tableId: String?, name: String, totalSeats: Long, isOnline: Boolean = true): Result<Unit> {
+    override suspend fun saveTable(tableId: String?, name: String, totalSeats: Long, isOnline: Boolean): Result<Unit> {
         var docPath = "users/unauthenticated/tables"
         return try {
             val uid = requireUserId()
@@ -877,7 +877,7 @@ class RestaurantRepository(
         }
     }
 
-    suspend fun deleteTable(tableId: String, isOnline: Boolean = true): Result<Unit> {
+    override suspend fun deleteTable(tableId: String, isOnline: Boolean): Result<Unit> {
         var docPath = "users/unauthenticated/tables/$tableId"
         return try {
             val uid = requireUserId()
@@ -894,10 +894,10 @@ class RestaurantRepository(
         }
     }
 
-    suspend fun createOrder(
+    override suspend fun createOrder(
         order: RestaurantOrder,
         isOnline: Boolean,
-        allowZeroTotal: Boolean = false
+        allowZeroTotal: Boolean
     ): Result<Unit> {
         var docPath = "users/unauthenticated/orders"
         return try {
@@ -1052,7 +1052,7 @@ class RestaurantRepository(
         }
     }
 
-    suspend fun updateOrderLines(orderId: String, lines: List<OrderLine>, isOnline: Boolean = true): Result<Unit> {
+    override suspend fun updateOrderLines(orderId: String, lines: List<OrderLine>, isOnline: Boolean): Result<Unit> {
         var docPath = "users/unauthenticated/orders/$orderId"
         return try {
             val uid = requireUserId()
@@ -1078,11 +1078,11 @@ class RestaurantRepository(
         }
     }
 
-    suspend fun updateOrderTotalBeforePayment(
+    override suspend fun updateOrderTotalBeforePayment(
         orderId: String,
         lines: List<OrderLine>,
         updatedTotalPaise: Long,
-        isOnline: Boolean = true
+        isOnline: Boolean
     ): Result<Unit> {
         var docPath = "users/unauthenticated/orders/$orderId"
         return try {
@@ -1217,7 +1217,7 @@ class RestaurantRepository(
         }
     }
 
-    suspend fun mergeSeatsIntoOrder(
+    override suspend fun mergeSeatsIntoOrder(
         order: RestaurantOrder,
         additions: List<TableSeatAllocation>,
         isOnline: Boolean
@@ -1320,7 +1320,7 @@ class RestaurantRepository(
         }
     }
 
-    suspend fun updateLinkedSeats(
+    override suspend fun updateLinkedSeats(
         order: RestaurantOrder,
         newLinkedSeats: List<LinkedSeat>,
         isOnline: Boolean
@@ -1462,14 +1462,14 @@ class RestaurantRepository(
         }
     }
 
-    suspend fun completeOrderPayment(
+    override suspend fun completeOrderPayment(
         order: RestaurantOrder,
         method: PaymentMethod,
         amountReceivedPaise: Long,
         paymentRequestId: String,
         isOnline: Boolean,
-        cashAmount: Double? = null,
-        upiAmount: Double? = null
+        cashAmount: Double?,
+        upiAmount: Double?
     ): Result<Unit> {
         var docPath = "users/unauthenticated/orders/${order.id}"
         return try {
@@ -1575,7 +1575,7 @@ class RestaurantRepository(
         }
     }
 
-    suspend fun cancelOrder(order: RestaurantOrder, isOnline: Boolean): Result<Unit> {
+    override suspend fun cancelOrder(order: RestaurantOrder, isOnline: Boolean): Result<Unit> {
         var docPath = "users/unauthenticated/orders/${order.id}"
         return try {
             val uid = requireUserId()
@@ -1660,7 +1660,7 @@ class RestaurantRepository(
         }
     }
 
-    suspend fun deleteAllAccountData(): Result<Unit> {
+    override suspend fun deleteAllAccountData(): Result<Unit> {
         var docPath = "users/unauthenticated"
         return try {
             val uid = requireUserId()
@@ -1700,9 +1700,9 @@ class RestaurantRepository(
      * are created first in ORDERED state (Phase 1) and transitioned in separate update batches
      * (Phase 2) using only rule-permitted affected keys.
      */
-    suspend fun restoreStoreBackup(
+    override suspend fun restoreStoreBackup(
         plan: StoreBackupPlan,
-        isOnline: Boolean = true
+        isOnline: Boolean
     ): Result<StoreBackupRestoreResult> {
         var docPath = "users/unauthenticated"
         return try {
@@ -1867,7 +1867,7 @@ class RestaurantRepository(
         }
     }
 
-    suspend fun confirmOrderSyncedOnServer(orderId: String): Boolean {
+    override suspend fun confirmOrderSyncedOnServer(orderId: String): Boolean {
         val uid = auth.currentUser?.uid ?: return false
         if (!InputSanitizer.isValidDocumentId(orderId)) return false
         return try {
@@ -1882,9 +1882,9 @@ class RestaurantRepository(
         }
     }
 
-    suspend fun replayPendingOrders(
+    override suspend fun replayPendingOrders(
         orderRecordDao: OrderRecordDao,
-        batchSize: Int = OrderReplaySyncEngine.DEFAULT_BATCH_SIZE
+        batchSize: Int
     ): ReplaySyncResult {
         val gateway = object : PendingOrderRemoteGateway {
             override fun currentUserId(): String? = auth.currentUser?.uid

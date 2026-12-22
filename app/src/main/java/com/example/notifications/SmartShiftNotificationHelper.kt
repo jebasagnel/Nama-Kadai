@@ -127,8 +127,18 @@ object SmartShiftNotificationHelper {
                 if (largeIcon != null) setLargeIcon(largeIcon)
             }
 
-        runCatching {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+            ContextCompat.checkSelfPermission(
+                context,
+                Manifest.permission.POST_NOTIFICATIONS
+            ) != PackageManager.PERMISSION_GRANTED
+        ) {
+            return
+        }
+        try {
             NotificationManagerCompat.from(context).notify(NOTIFICATION_ID_UPDATE_REMINDER, builder.build())
+        } catch (_: SecurityException) {
+            // Permission revoked concurrently
         }
     }
 
@@ -175,8 +185,18 @@ object SmartShiftNotificationHelper {
                 if (largeIcon != null) setLargeIcon(largeIcon)
             }
 
-        runCatching {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+            ContextCompat.checkSelfPermission(
+                context,
+                Manifest.permission.POST_NOTIFICATIONS
+            ) != PackageManager.PERMISSION_GRANTED
+        ) {
+            return
+        }
+        try {
             NotificationManagerCompat.from(context).notify(crafted.notificationId, builder.build())
+        } catch (_: SecurityException) {
+            // Permission revoked concurrently
         }
     }
 }
@@ -277,19 +297,11 @@ object SmartShiftAlarmScheduler {
         pendingIntent: PendingIntent
     ) {
         runCatching {
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
-                alarmManager.setAndAllowWhileIdle(
-                    AlarmManager.RTC_WAKEUP,
-                    triggerAtMillis,
-                    pendingIntent
-                )
-            } else {
-                alarmManager.set(
-                    AlarmManager.RTC_WAKEUP,
-                    triggerAtMillis,
-                    pendingIntent
-                )
-            }
+            alarmManager.setAndAllowWhileIdle(
+                AlarmManager.RTC_WAKEUP,
+                triggerAtMillis,
+                pendingIntent
+            )
         }
     }
 

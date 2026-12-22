@@ -56,14 +56,7 @@ import com.example.i18n.UiStrings
 import com.example.notifications.SmartShiftNotificationHelper
 import com.example.ui.MainViewModel
 import com.example.ui.theme.AppIcons
-import com.example.ui.theme.BananaLeaf
-import com.example.ui.theme.BananaLeafSoft
-import com.example.ui.theme.Chilli
-import com.example.ui.theme.FilterCoffee
-import com.example.ui.theme.FilterCoffeeMuted
-import com.example.ui.theme.Steel
-import com.example.ui.theme.SurfaceWhite
-import com.example.ui.theme.TurmericSoft
+import com.example.ui.theme.KadaiTheme
 import com.example.util.BusinessDayUtils
 
 private enum class EditingAlertTime {
@@ -146,8 +139,8 @@ fun SmartAlertsSettingsCard(
 
     Surface(
         shape = MaterialTheme.shapes.large,
-        color = SurfaceWhite,
-        border = BorderStroke(1.dp, Steel),
+        color = KadaiTheme.colors.surfaceWhite,
+        border = BorderStroke(1.dp, KadaiTheme.colors.steel),
         modifier = modifier
             .fillMaxWidth()
             .testTag("settings_smart_alerts_card")
@@ -160,7 +153,7 @@ fun SmartAlertsSettingsCard(
                 text = strings.smartAlertsSectionTitle,
                 style = MaterialTheme.typography.titleMedium,
                 fontWeight = FontWeight.Bold,
-                color = FilterCoffee
+                color = KadaiTheme.colors.filterCoffee
             )
 
             Row(
@@ -173,12 +166,12 @@ fun SmartAlertsSettingsCard(
                     modifier = Modifier
                         .size(40.dp)
                         .clip(RoundedCornerShape(10.dp))
-                        .background(if (config.enabled) BananaLeafSoft else TurmericSoft)
+                        .background(if (config.enabled) KadaiTheme.colors.bananaLeafSoft else KadaiTheme.colors.turmericSoft)
                 ) {
                     Icon(
                         imageVector = AppIcons.Notifications,
                         contentDescription = null,
-                        tint = if (config.enabled) BananaLeaf else FilterCoffeeMuted,
+                        tint = if (config.enabled) KadaiTheme.colors.bananaLeaf else KadaiTheme.colors.filterCoffeeMuted,
                         modifier = Modifier.size(20.dp)
                     )
                 }
@@ -190,12 +183,12 @@ fun SmartAlertsSettingsCard(
                         text = strings.smartAlertsToggleTitle,
                         style = MaterialTheme.typography.titleSmall,
                         fontWeight = FontWeight.SemiBold,
-                        color = FilterCoffee
+                        color = KadaiTheme.colors.filterCoffee
                     )
                     Text(
                         text = if (config.enabled) strings.smartAlertsToggleOnSub else strings.smartAlertsToggleOffSub,
                         style = MaterialTheme.typography.bodySmall,
-                        color = FilterCoffeeMuted
+                        color = KadaiTheme.colors.filterCoffeeMuted
                     )
                 }
                 Switch(
@@ -214,8 +207,8 @@ fun SmartAlertsSettingsCard(
                         }
                     },
                     colors = SwitchDefaults.colors(
-                        checkedThumbColor = SurfaceWhite,
-                        checkedTrackColor = BananaLeaf
+                        checkedThumbColor = KadaiTheme.colors.surfaceWhite,
+                        checkedTrackColor = KadaiTheme.colors.bananaLeaf
                     ),
                     modifier = Modifier.testTag("smart_alerts_master_switch")
                 )
@@ -224,8 +217,8 @@ fun SmartAlertsSettingsCard(
             if (config.enabled && !hasNotifPermission) {
                 Surface(
                     shape = MaterialTheme.shapes.medium,
-                    color = TurmericSoft,
-                    border = BorderStroke(1.dp, Chilli.copy(alpha = 0.25f)),
+                    color = KadaiTheme.colors.turmericSoft,
+                    border = BorderStroke(1.dp, KadaiTheme.colors.chilli.copy(alpha = 0.25f)),
                     modifier = Modifier
                         .fillMaxWidth()
                         .testTag("smart_alerts_permission_notice")
@@ -241,19 +234,19 @@ fun SmartAlertsSettingsCard(
                             Icon(
                                 imageVector = AppIcons.ErrorOutline,
                                 contentDescription = null,
-                                tint = Chilli,
+                                tint = KadaiTheme.colors.chilli,
                                 modifier = Modifier.size(18.dp)
                             )
                             Text(
                                 text = strings.notifPermissionNeededMsg,
                                 style = MaterialTheme.typography.bodySmall,
-                                color = FilterCoffee,
+                                color = KadaiTheme.colors.filterCoffee,
                                 modifier = Modifier.weight(1f)
                             )
                         }
                         OutlinedButton(
                             onClick = requestOrOpenPermission,
-                            border = BorderStroke(1.dp, BananaLeaf),
+                            border = BorderStroke(1.dp, KadaiTheme.colors.bananaLeaf),
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .heightIn(min = 48.dp)
@@ -261,7 +254,7 @@ fun SmartAlertsSettingsCard(
                         ) {
                             Text(
                                 text = strings.allowNotificationsButton,
-                                color = BananaLeaf,
+                                color = KadaiTheme.colors.bananaLeaf,
                                 fontWeight = FontWeight.SemiBold,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis
@@ -271,7 +264,7 @@ fun SmartAlertsSettingsCard(
                 }
             }
 
-            HorizontalDivider(color = Steel)
+            HorizontalDivider(color = KadaiTheme.colors.steel)
 
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -311,7 +304,7 @@ fun SmartAlertsSettingsCard(
             is24Hour = false
         )
         Dialog(onDismissRequest = { editingTime = null }) {
-            Surface(shape = MaterialTheme.shapes.extraLarge, color = SurfaceWhite) {
+            Surface(shape = MaterialTheme.shapes.extraLarge, color = KadaiTheme.colors.surfaceWhite) {
                 Column(
                     modifier = Modifier.padding(20.dp),
                     horizontalAlignment = Alignment.CenterHorizontally,
@@ -325,7 +318,7 @@ fun SmartAlertsSettingsCard(
                         },
                         style = MaterialTheme.typography.titleMedium,
                         fontWeight = FontWeight.Bold,
-                        color = FilterCoffee
+                        color = KadaiTheme.colors.filterCoffee
                     )
                     TimePicker(state = pickerState)
                     Row(
@@ -338,7 +331,7 @@ fun SmartAlertsSettingsCard(
                                 .heightIn(min = 48.dp)
                                 .testTag("smart_alerts_time_cancel_button")
                         ) {
-                            Text(strings.cancel, color = FilterCoffee)
+                            Text(strings.cancel, color = KadaiTheme.colors.filterCoffee)
                         }
                         Button(
                             onClick = {
@@ -351,7 +344,7 @@ fun SmartAlertsSettingsCard(
                                 editingTime = null
                                 onShowMessage(strings.smartAlertsSavedMsg)
                             },
-                            colors = ButtonDefaults.buttonColors(containerColor = BananaLeaf),
+                            colors = ButtonDefaults.buttonColors(containerColor = KadaiTheme.colors.bananaLeaf),
                             modifier = Modifier
                                 .heightIn(min = 48.dp)
                                 .testTag("smart_alerts_time_save_button")
@@ -375,8 +368,8 @@ private fun BusinessHourTile(
 ) {
     Surface(
         shape = MaterialTheme.shapes.medium,
-        color = SurfaceWhite,
-        border = BorderStroke(1.dp, Steel),
+        color = KadaiTheme.colors.surfaceWhite,
+        border = BorderStroke(1.dp, KadaiTheme.colors.steel),
         modifier = modifier
             .heightIn(min = 56.dp)
             .clickable(onClick = onClick)
@@ -393,7 +386,7 @@ private fun BusinessHourTile(
                 Text(
                     text = label,
                     style = MaterialTheme.typography.labelMedium,
-                    color = FilterCoffeeMuted,
+                    color = KadaiTheme.colors.filterCoffeeMuted,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
                 )
@@ -401,7 +394,7 @@ private fun BusinessHourTile(
                     text = value,
                     style = MaterialTheme.typography.titleMedium,
                     fontWeight = FontWeight.Bold,
-                    color = if (enabled) BananaLeaf else FilterCoffeeMuted,
+                    color = if (enabled) KadaiTheme.colors.bananaLeaf else KadaiTheme.colors.filterCoffeeMuted,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
                 )
@@ -409,7 +402,7 @@ private fun BusinessHourTile(
             Icon(
                 imageVector = AppIcons.Schedule,
                 contentDescription = label,
-                tint = if (enabled) BananaLeaf else FilterCoffeeMuted,
+                tint = if (enabled) KadaiTheme.colors.bananaLeaf else KadaiTheme.colors.filterCoffeeMuted,
                 modifier = Modifier.size(18.dp)
             )
         }

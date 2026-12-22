@@ -1,6 +1,27 @@
 # Changelog
 
-All notable changes to KadaiOrder are documented here. See [`docs/VERSIONING.md`](docs/VERSIONING.md) for the versioning scheme, release checklist, and Git branch convention (`release/vX.Y.Z`).
+All notable changes to KadaiOrder are documented here. See [`docs/releases/VERSIONING.md`](docs/releases/VERSIONING.md) for the versioning scheme, release checklist, and Git branch convention (`release/vX.Y.Z`), and [`docs/test-cases/TRACEABILITY_LOG.md`](docs/test-cases/TRACEABILITY_LOG.md) for full test traceability.
+
+## [1.3.1] (versionCode 12) — 2026-12-20 · Branch: `release/v1.3.1` · **LIVE** (GitHub Release ID `489991009`)
+- **Glance Home Screen Widget Picker & Layout Fixes (`preview_*_widget.xml`, `QuickBillWidget.kt`, `ActiveFloorWidget.kt`, `strings.xml`, `KadaiWidgetModels.kt`)**:
+  - Replaced unsupported `<View>` spacer/dot tags with `@RemoteView`-safe `<FrameLayout>` / drawable resources across `preview_sales_pulse_widget.xml` and `preview_active_floor_widget.xml`, eliminating **"Can't load widget"** failures in the Android Widgets picker.
+  - Reflowed `QuickBillWidget` (`2×1`) compact pill sizing and localized short action labels (`Bill` / `பில்` / `बिल`, showing icon/title only when wider) to eliminate `+ ...` truncation.
+  - Removed the static/always-shown pending-sync pill from `preview_active_floor_widget.xml`, gated the `ActiveFloorWidget` turmeric sync dot strictly behind `isSignedIn && pendingSyncCount > 0`, and triggered `KadaiWidgetUpdater.refreshAll` on explicit logout so signed-out widgets clear immediately.
+- **True Floating Bottom Navigation Bar (`KadaiChromeComponents.kt`, `AppShell.kt`, `HomeScreen.kt`, `OrdersScreen.kt`, `SalesScreen.kt`, `SettingsScreen.kt`)**:
+  - Removed the fixed opaque white bottom backing strip behind `FloatingPillBottomBar` and overlaid the pill above scrollable content with `LocalFloatingBottomBarInset` (`FloatingBottomBarClearance = 96.dp`) and `navigationBars` inset awareness, positioning snackbars above the dock.
+  - Refined pill presence and proportions (`RoundedCornerShape(34.dp)`, soft `14.dp` elevation, `54.dp` centered Turmeric `+` button, `23.dp` icons, `11.sp` labels, and a bordered `18.dp` `tnum` **Orders** badge ring).
+- **Tests & Traceability (`KadaiWidgetSnapshotMapperTest.kt`, `docs/test-cases/`)**:
+  - Added regression checks forbidding `<View>`/`<Space>` and static `pending` text in `preview_*_widget.xml`, removing `widget_preview_pending_sync`, verifying `ActiveFloorWidget` strictly gates the pending dot, and capping `compactNewOrderLabel` length. Verified `134/134` JVM/Robolectric tests, clean lint, and live public download (`5,492,686` bytes, SHA-256 `9333bc94c98c4bb468cf1b79a8c6cc2c257b2c591306cdf156b0a6666e35ff98`).
+
+## [1.3.0] (versionCode 11) — 2026-12-18 · Branch: `release/v1.3.0`
+- **Jetpack Glance Home Screen Widgets (`widget/`, `res/xml/*_widget_info.xml`, `res/layout/preview_*_widget.xml`, `HomeWidgetsCard.kt`)**:
+  - Added three user-pullable minimalist home screen widgets matching KadaiOrder's Light & Dark themes (`KolamWhite`, `BananaLeaf`, `Turmeric`, `FilterCoffee`): **Quick Bill (`2×1`)**, **Today's Pulse (`2×2` with privacy mask toggle)**, and **Active Floor (`4×2` capped at 3 open bills + `syncPending` badge)**.
+  - Added day/night-aware native `previewLayout` resources, optional one-tap `requestPinAppWidget` controls inside **Settings → Shop Profile, Security & App → App & Lang**, bounded Room cache queries (`LIMIT 500`, prefs-only fast path for `QuickBillWidget`), and coalesced/battery-friendly widget refreshes that skip work when zero widgets are pinned.
+- **Release Auth Lockdown & Preview Diagnostics (`AuthGateway.kt`, `PreviewAuditTracker.kt`, `firestore.rules`)**:
+  - Kept published `release` APKs strictly gated behind Google Sign-In (`PREVIEW_SANDBOX_AUTH = false` at compile time, `isAllowedEmail()` + `isOwner(userId)` rules untouched) while isolating debug preview sandbox sessions and write-only `preview_audits` telemetry.
+- **Backfilled Record — Durable Background Replay for `syncPending = 1` Orders (`OrderReplaySyncEngine.kt`, `PendingOrderSyncWorker.kt`, `PendingOrderSyncScheduler`, `PendingOrderReplayAndWorkerTest.kt`)**:
+  - *Completed prior to `v1.3.0` (following `v1.2.4`)*: Added mutex-guarded, idempotent Firestore replay for locally settled `syncPending = 1` Room orders in bounded batches (`DEFAULT_BATCH_SIZE = 20`, `MAX_BATCHES_PER_RUN = 5`) with `LocalOrderMergePolicy` as merge authority and at most one `refreshAuthSession(forceTokenRefresh = true)` retry per pass on `PERMISSION_DENIED`.
+  - Scheduled via `WorkManager` (`UNIQUE_WORK_NAME = "kadai_pending_order_sync"`, `NetworkType.CONNECTED`, `BackoffPolicy.EXPONENTIAL`, `ExistingWorkPolicy.KEEP`), triggered safely on foreground resume, pending-sync settlements, and connectivity restoration, and leaving `syncPending = 1` untouched on offline/unauthorized outcomes.
 
 ## [1.2.7] (versionCode 10) — 2026-12-15 · Branch: `release/v1.2.7`
 - **Text-Fitting, Multi-Language & Layout Sizing Polish (`AppStrings.kt`, `SettingsScreen.kt`, `KadaiChromeComponents.kt`, `AccountAndSecurityPanes.kt`, `SalesScreen.kt`)**:

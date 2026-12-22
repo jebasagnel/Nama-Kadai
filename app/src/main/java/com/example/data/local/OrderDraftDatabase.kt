@@ -477,6 +477,17 @@ interface OrderRecordDao {
     @Query("SELECT * FROM orders WHERE uid = :uid ORDER BY paidAtMillis DESC, updatedAtMillis DESC")
     suspend fun getOrdersForUser(uid: String): List<OrderRecordEntity>
 
+    @Query(
+        "SELECT * FROM orders WHERE uid = :uid AND " +
+            "(status = 'ORDERED' OR syncPending = 1 OR businessDate = :todayBizDate OR businessDate = '') " +
+            "ORDER BY paidAtMillis DESC, updatedAtMillis DESC LIMIT :limit"
+    )
+    suspend fun getWidgetRelevantOrders(
+        uid: String,
+        todayBizDate: String,
+        limit: Int = 500
+    ): List<OrderRecordEntity>
+
     @Query("DELETE FROM orders WHERE uid = :uid AND status = 'ORDERED' AND syncPending = 0")
     suspend fun clearCachedActiveOrdersForUser(uid: String)
 

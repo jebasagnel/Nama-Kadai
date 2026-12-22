@@ -2,6 +2,8 @@
 
 **Primary Files**: `app/src/main/java/com/example/ui/orders/OrdersScreen.kt`, `app/src/main/java/com/example/ui/orders/OrderDetailPane.kt`, `app/src/main/java/com/example/ui/components/CommonComponents.kt`
 
+**Related Test Cases**: [`../test-cases/05-orders-and-link-seats.md`](../test-cases/05-orders-and-link-seats.md)
+
 ## 1. Purpose
 Manage open `ORDERED` kitchen/table bills, browse `COMPLETED` orders by business date, and audit `CANCELLED` orders (excluded from sales analytics), including multi-table shared billing (**Link Seats**), mid-order item additions, and bill cancellation.
 
