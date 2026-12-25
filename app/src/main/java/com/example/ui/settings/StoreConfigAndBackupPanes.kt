@@ -53,6 +53,7 @@ import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import com.example.ui.components.LocalFloatingBottomBarInset
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -102,11 +103,12 @@ internal fun BillingAndBusinessDaySettingsPane(
 ) {
     val billAdjustMode by viewModel.billAdjustmentMode.collectAsStateWithLifecycle()
 
+    val floatingBottomInset = LocalFloatingBottomBarInset.current
     Column(
         modifier = Modifier
             .fillMaxSize()
             .verticalScroll(rememberScrollState())
-            .padding(16.dp),
+            .padding(start = 16.dp, top = 16.dp, end = 16.dp, bottom = 24.dp + floatingBottomInset),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(16.dp)
     ) {
@@ -191,11 +193,12 @@ internal fun PaymentsSettingsPane(
     viewModel: MainViewModel,
     onShowMessage: (String) -> Unit
 ) {
+    val floatingBottomInset = LocalFloatingBottomBarInset.current
     Column(
         modifier = Modifier
             .fillMaxSize()
             .verticalScroll(rememberScrollState())
-            .padding(16.dp),
+            .padding(start = 16.dp, top = 16.dp, end = 16.dp, bottom = 24.dp + floatingBottomInset),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(16.dp)
     ) {
@@ -365,10 +368,12 @@ internal fun LanguageSettingsPane(
     viewModel: MainViewModel
 ) {
     val currentLang = snapshot.profile?.appLanguage ?: AppLanguage.ENGLISH
+    val floatingBottomInset = LocalFloatingBottomBarInset.current
     Column(
         modifier = Modifier
             .fillMaxSize()
-            .padding(16.dp),
+            .verticalScroll(rememberScrollState())
+            .padding(start = 16.dp, top = 16.dp, end = 16.dp, bottom = 24.dp + floatingBottomInset),
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
         LanguageOptionCard("English", "New order · Take payment", currentLang == AppLanguage.ENGLISH) {
@@ -419,11 +424,12 @@ internal fun BusinessDaySettingsPane(
     viewModel: MainViewModel,
     onShowMessage: (String) -> Unit
 ) {
+    val floatingBottomInset = LocalFloatingBottomBarInset.current
     Column(
         modifier = Modifier
             .fillMaxSize()
             .verticalScroll(rememberScrollState())
-            .padding(16.dp),
+            .padding(start = 16.dp, top = 16.dp, end = 16.dp, bottom = 24.dp + floatingBottomInset),
         verticalArrangement = Arrangement.spacedBy(14.dp)
     ) {
         BusinessDaySettingsContent(
@@ -713,11 +719,12 @@ internal fun BackupSettingsPane(
 
     val busy = isExporting || isParsingBackup || isRestoring
 
+    val floatingBottomInset = LocalFloatingBottomBarInset.current
     Column(
         modifier = Modifier
             .fillMaxSize()
             .verticalScroll(rememberScrollState())
-            .padding(16.dp),
+            .padding(start = 16.dp, top = 16.dp, end = 16.dp, bottom = 24.dp + floatingBottomInset),
         verticalArrangement = Arrangement.spacedBy(14.dp)
     ) {
         Surface(

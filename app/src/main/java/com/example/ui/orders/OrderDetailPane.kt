@@ -4,6 +4,7 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
@@ -73,16 +74,26 @@ import com.example.data.model.OrderType
 import com.example.data.model.PaymentMethod
 import com.example.data.model.RestaurantOrder
 import com.example.i18n.UiStrings
+import com.example.kds.SettlementGuardResult
+import com.example.kds.TicketItemStatus
+import com.example.kds.TicketStatus
 import com.example.ui.MainViewModel
 import com.example.ui.RestaurantSnapshot
 import com.example.ui.components.DietaryMark
+import com.example.ui.components.FloatingDetailActionClearance
+import com.example.ui.components.FloatingOrderActionPill
 import com.example.ui.components.ItemThumbnail
 import com.example.ui.components.KadaiPillSearchBar
 import com.example.ui.components.LinkSeatsBottomSheet
 import com.example.ui.components.LinkedChairActionDialog
+import com.example.ui.components.LocalFloatingBottomBarInset
 import com.example.ui.components.QuantityStepper
 import com.example.ui.components.SegmentedTabOption
 import com.example.ui.components.SlidingSegmentedControl
+import com.example.ui.kds.ChefCancelledAckDialog
+import com.example.ui.kds.ChefCancelledBanner
+import com.example.ui.kds.KitchenLiveStatusToggleCard
+import com.example.ui.kds.KitchenRemovedItemsCard
 import com.example.ui.theme.AppIcons
 import com.example.ui.theme.KadaiTheme
 import com.example.util.BusinessDayUtils
@@ -103,9 +114,18 @@ fun OrderDetailPane(
     val tableManagementEnabled by viewModel.tableManagementEnabled.collectAsStateWithLifecycle()
     val combosEnabled by viewModel.combosEnabled.collectAsStateWithLifecycle()
     val dietaryBadgesEnabled by viewModel.dietaryBadgesEnabled.collectAsStateWithLifecycle()
+    val kdsConfig by viewModel.kdsConfig.collectAsStateWithLifecycle()
+    val kitchenTickets by viewModel.kitchenTickets.collectAsStateWithLifecycle()
+    val linkedKitchenTicket = remember(kdsConfig.kdsEnabled, kitchenTickets, order.id) {
+        if (kdsConfig.kdsEnabled) kitchenTickets.firstOrNull { it.orderId == order.id } else null
+    }
     val allCombos by viewModel.combos.collectAsStateWithLifecycle()
     val activeCombos = remember(combosEnabled, allCombos) {
         if (combosEnabled) allCombos.filter { it.active } else emptyList()
+    }
+    val menuPriceByItemId = remember(snapshot.items, allCombos) {
+        snapshot.items.associate { it.id to it.pricePaise } +
+            allCombos.associate { it.id to it.customPricePaise }
     }
     val isActive = order.statusEnum == OrderStatus.ORDERED
     val isCancelled = order.statusEnum == OrderStatus.CANCELLED
@@ -128,6 +148,7 @@ fun OrderDetailPane(
     var showCancelDialog by remember { mutableStateOf(false) }
     var showAddItemsDialog by remember { mutableStateOf(false) }
     var showLinkSeatsSheet by remember { mutableStateOf(false) }
+    var showChefCancelAckDialog by remember { mutableStateOf(false) }
     var tappedOtherLinkedChair by remember { mutableStateOf<ChairState?>(null) }
     var actionError by remember { mutableStateOf<String?>(null) }
     var isMutatingOrder by remember(order.id) { mutableStateOf(false) }
@@ -187,11 +208,22 @@ fun OrderDetailPane(
             }
         }
 
-        Column(
+        val floatingBottomInset = LocalFloatingBottomBarInset.current
+        Box(
             modifier = Modifier
                 .weight(1f)
+                .fillMaxWidth()
+        ) {
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
                 .verticalScroll(rememberScrollState())
-                .padding(16.dp),
+                .padding(
+                    start = 16.dp,
+                    end = 16.dp,
+                    top = 16.dp,
+                    bottom = FloatingDetailActionClearance + floatingBottomInset
+                ),
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
             if (isStalePastCutoff) {
@@ -226,6 +258,21 @@ fun OrderDetailPane(
                         )
                     }
                 }
+            }
+            if (linkedKitchenTicket != null && linkedKitchenTicket.hasUnackedChefCancellation) {
+                ChefCancelledBanner(
+                    ticket = linkedKitchenTicket,
+                    strings = strings,
+                    onAcknowledge = {
+                        viewModel.acknowledgeChefCancellation(linkedKitchenTicket.ticketId)
+                    },
+                    unitPriceLookupPaise = { id -> menuPriceByItemId[id] }
+                )
+            } else if (linkedKitchenTicket != null && isActive) {
+                KitchenLiveStatusToggleCard(
+                    ticket = linkedKitchenTicket,
+                    strings = strings
+                )
             }
             Surface(
                 shape = MaterialTheme.shapes.medium,
@@ -547,46 +594,67 @@ fun OrderDetailPane(
                 }
             }
 
+            val removedTicketItems = remember(linkedKitchenTicket) {
+                linkedKitchenTicket?.items
+                    ?.filter { it.status == TicketItemStatus.OUT_OF_STOCK }
+                    .orEmpty()
+            }
+            if (removedTicketItems.isNotEmpty()) {
+                KitchenRemovedItemsCard(
+                    removedItems = removedTicketItems,
+                    strings = strings,
+                    unitPriceLookupPaise = { id -> menuPriceByItemId[id] }
+                )
+            }
+
             if (actionError != null) {
                 Text(actionError.orEmpty(), color = KadaiTheme.colors.chilli, style = MaterialTheme.typography.bodyMedium)
             }
         }
 
-        Surface(
-            color = KadaiTheme.colors.surfaceWhite,
-            border = BorderStroke(1.dp, KadaiTheme.colors.steel),
-            modifier = Modifier.fillMaxWidth()
+        FloatingOrderActionPill(
+            containerColor = if (KadaiTheme.colors.isDark) {
+                KadaiTheme.colors.surfaceMuted.copy(alpha = 0.97f)
+            } else {
+                KadaiTheme.colors.surfaceWhite.copy(alpha = 0.97f)
+            },
+            borderColor = KadaiTheme.colors.steel.copy(alpha = 0.9f),
+            shape = RoundedCornerShape(if (isActive) 28.dp else 34.dp),
+            modifier = Modifier
+                .align(Alignment.BottomCenter)
+                .padding(bottom = floatingBottomInset)
         ) {
             Column(
-                modifier = Modifier.padding(16.dp),
-                verticalArrangement = Arrangement.spacedBy(12.dp)
+                modifier = Modifier.padding(horizontal = 18.dp, vertical = 14.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp)
             ) {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Text(strings.totalLabel, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
+                    Text(strings.totalLabel, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
                     Text(
                         text = BusinessDayUtils.formatRupees(order.totalPaise),
-                        style = MaterialTheme.typography.headlineMedium.copy(fontFeatureSettings = "tnum"),
+                        style = MaterialTheme.typography.headlineSmall.copy(fontFeatureSettings = "tnum"),
                         fontWeight = FontWeight.Bold,
                         color = KadaiTheme.colors.bananaLeaf
                     )
                 }
                 if (isActive) {
                     Row(
-                        horizontalArrangement = Arrangement.spacedBy(12.dp),
+                        horizontalArrangement = Arrangement.spacedBy(10.dp),
                         modifier = Modifier.fillMaxWidth()
                     ) {
                         OutlinedButton(
                             onClick = { showCancelDialog = true },
+                            shape = CircleShape,
                             colors = ButtonDefaults.outlinedButtonColors(contentColor = KadaiTheme.colors.chilli),
-                            border = BorderStroke(1.dp, KadaiTheme.colors.chilli),
+                            border = BorderStroke(1.dp, KadaiTheme.colors.chilli.copy(alpha = 0.85f)),
                             contentPadding = PaddingValues(horizontal = 14.dp, vertical = 10.dp),
                             modifier = Modifier
                                 .weight(1f)
-                                .heightIn(min = 52.dp)
+                                .heightIn(min = 48.dp)
                                 .testTag("cancel_order_button")
                         ) {
                             Text(
@@ -598,12 +666,26 @@ fun OrderDetailPane(
                             )
                         }
                         Button(
-                            onClick = onTakePayment,
+                            onClick = {
+                                val guard = viewModel.checkSettlementGuardForOrder(order.id)
+                                when {
+                                    guard is SettlementGuardResult.BlockedChefCancellation -> {
+                                        showChefCancelAckDialog = true
+                                    }
+                                    linkedKitchenTicket?.status == TicketStatus.CANCELLED -> {
+                                        actionError = strings.kdsOrderCancelledByKitchenMsg
+                                    }
+                                    else -> {
+                                        onTakePayment()
+                                    }
+                                }
+                            },
+                            shape = CircleShape,
                             colors = ButtonDefaults.buttonColors(containerColor = KadaiTheme.colors.bananaLeaf),
                             contentPadding = PaddingValues(horizontal = 14.dp, vertical = 10.dp),
                             modifier = Modifier
                                 .weight(1.4f)
-                                .heightIn(min = 52.dp)
+                                .heightIn(min = 48.dp)
                                 .testTag("take_payment_button")
                         ) {
                             Text(
@@ -618,7 +700,29 @@ fun OrderDetailPane(
                 }
             }
         }
+        }
     }
+    }
+
+    if (showChefCancelAckDialog && linkedKitchenTicket != null) {
+        ChefCancelledAckDialog(
+            ticket = linkedKitchenTicket,
+            strings = strings,
+            onAcknowledge = {
+                showChefCancelAckDialog = false
+                val canSettleAfterAck = linkedKitchenTicket.status != TicketStatus.CANCELLED &&
+                    linkedKitchenTicket.items.any { it.isCookable }
+                viewModel.acknowledgeChefCancellation(linkedKitchenTicket.ticketId) {
+                    if (canSettleAfterAck) {
+                        onTakePayment()
+                    } else {
+                        onAfterCancel()
+                    }
+                }
+            },
+            onDismiss = { showChefCancelAckDialog = false },
+            unitPriceLookupPaise = { id -> menuPriceByItemId[id] }
+        )
     }
 
     if (showCancelDialog) {

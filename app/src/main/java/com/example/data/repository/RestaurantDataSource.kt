@@ -13,6 +13,8 @@ import com.example.data.model.OrderLine
 import com.example.data.model.PaymentMethod
 import com.example.data.model.RestaurantOrder
 import com.example.data.model.TableSeatAllocation
+import com.example.kds.ShopDeviceBinding
+import com.example.kds.ShopKdsPolicy
 import com.example.util.ImportMenuBatchItem
 import com.example.util.StoreBackupPlan
 import com.example.util.StoreBackupRestoreResult
@@ -130,6 +132,22 @@ interface RestaurantDataSource {
     suspend fun confirmOrderSyncedOnServer(orderId: String): Boolean
     suspend fun replayPendingOrders(
         orderRecordDao: OrderRecordDao,
-        batchSize: Int = OrderReplaySyncEngine.DEFAULT_BATCH_SIZE
+        batchSize: Int = OrderReplaySyncEngine.DEFAULT_BATCH_SIZE,
+        targetOrderId: String? = null,
+        expectedUid: String? = null
     ): ReplaySyncResult
+
+    suspend fun fetchShopKdsSecurityState(
+        deviceKey: String
+    ): Result<Pair<ShopKdsPolicy?, ShopDeviceBinding?>> = Result.success(null to null)
+
+    suspend fun saveShopKdsPolicy(
+        policy: ShopKdsPolicy,
+        isOnline: Boolean = true
+    ): Result<Unit> = Result.success(Unit)
+
+    suspend fun saveShopDeviceBinding(
+        binding: ShopDeviceBinding,
+        isOnline: Boolean = true
+    ): Result<Unit> = Result.success(Unit)
 }

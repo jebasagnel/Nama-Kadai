@@ -52,6 +52,7 @@ import com.example.R
 import com.example.i18n.UiStrings
 import com.example.security.PinAttemptLimiter
 import com.example.security.PinSecurity
+import com.example.ui.components.LocalFloatingBottomBarInset
 import com.example.ui.components.PasscodeTextField
 import com.example.ui.auth.findActivity
 import com.example.ui.theme.AppIcons
@@ -74,13 +75,17 @@ internal fun SettingsPasscodeGate(
     strings: UiStrings,
     onVerifyPin: (String) -> Boolean,
     onSetNewPin: (String) -> Unit,
-    onUnlockSuccess: () -> Unit
+    onUnlockSuccess: () -> Unit,
+    allowBiometricUnlock: Boolean = true,
+    allowForgotPinReset: Boolean = true
 ) {
     val context = LocalContext.current
     val lifecycleOwner = LocalLifecycleOwner.current
     val scope = rememberCoroutineScope()
-    val biometricAvailable = remember(context) { BiometricHelper.isBiometricAvailable(context) }
-    val canUseBiometric = hasExistingPin && expectedPinHash.isNotBlank() && biometricAvailable && biometricEnabled
+    val biometricAvailable = remember(context, allowBiometricUnlock) {
+        allowBiometricUnlock && BiometricHelper.isBiometricAvailable(context)
+    }
+    val canUseBiometric = hasExistingPin && expectedPinHash.isNotBlank() && biometricAvailable && biometricEnabled && allowBiometricUnlock
 
     val attemptLimiter = remember { PinAttemptLimiter() }
     var input by remember { mutableStateOf("") }
@@ -129,12 +134,13 @@ internal fun SettingsPasscodeGate(
         }
     }
 
+    val floatingBottomInset = LocalFloatingBottomBarInset.current
     Box(
         modifier = Modifier
             .fillMaxSize()
             .imePadding()
             .verticalScroll(rememberScrollState())
-            .padding(20.dp),
+            .padding(start = 20.dp, top = 20.dp, end = 20.dp, bottom = 20.dp + floatingBottomInset),
         contentAlignment = Alignment.Center
     ) {
         Surface(
@@ -244,7 +250,7 @@ internal fun SettingsPasscodeGate(
                     }
                 }
 
-                if (hasExistingPin) {
+                if (hasExistingPin && allowForgotPinReset) {
                     TextButton(
                         enabled = !isVerifyingReset,
                         onClick = {
@@ -290,6 +296,21 @@ internal fun SettingsPasscodeGate(
                             .testTag("forgot_passcode_button")
                     ) {
                         Text(strings.forgotPasscode, color = KadaiTheme.colors.bananaLeaf)
+                    }
+                } else if (hasExistingPin) {
+                    Surface(
+                        color = KadaiTheme.colors.turmericSoft,
+                        shape = MaterialTheme.shapes.medium,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("settings_owner_recovery_only_notice")
+                    ) {
+                        Text(
+                            text = strings.kdsPinRecoveryOwnerOnlyNote,
+                            color = KadaiTheme.colors.filterCoffee,
+                            style = MaterialTheme.typography.bodySmall,
+                            modifier = Modifier.padding(12.dp)
+                        )
                     }
                 }
             }

@@ -1,13 +1,13 @@
 # KadaiOrder — Software Requirements Specification (SRS)
 
-> **Current Published Version:** `v1.3.1` (`versionCode = 12`) · **Last Verified:** `2026-12-20` · **Docs Hub:** [`../README.md`](../README.md)
+> **Current QA-Verified Version:** `v1.4.1` (`versionCode = 14`) · **Last Verified:** `2026-12-25` · **Docs Hub:** [`../README.md`](../README.md)
 
-Lightweight multi-device restaurant order management, seat occupancy, Cash/UPI/Split billing, offline-first sync replay, Jetpack Glance widgets, Smart Shift Alerts, and daily sales analytics Android application built with Kotlin, Jetpack Compose, Material Design 3, Room v3, WorkManager, Firebase Auth (Google Sign-In via Jetpack Credential Manager), and Cloud Firestore.
+Lightweight multi-device restaurant order management, Kitchen Display Mode (KDS), seat occupancy, Cash/UPI/Split billing, offline-first sync replay, Jetpack Glance widgets, Smart Shift Alerts, and daily sales analytics Android application built with Kotlin, Jetpack Compose, Material Design 3, Room v4, WorkManager, Firebase Auth (Google Sign-In via Jetpack Credential Manager), and Cloud Firestore.
 
 ## 1. Application Identity & Configuration
 - **App Name**: `KadaiOrder`
 - **Application ID**: `com.aistudio.kadaiorder.rkmpxq` (`namespace`: `com.example`)
-- **Version**: `1.3.1` (`versionCode = 12`) — published live on `jebasagnel/kadaiorder-releases` (Release ID `489991009`)
+- **Version**: `1.4.1` (`versionCode = 14`) — QA-verified & Firestore rules deployed `2026-12-25` (latest live APK on `jebasagnel/kadaiorder-releases`: `v1.4.0`, Release ID `493297662`)
 - **Android SDK Targets**: `minSdk 24`, `targetSdk 36`, `compileSdk 36.1`, Java 11
 - **Firebase Project / Database**: `gen-lang-client-0037765315`, Cloud Firestore database `ai-studio-android-kadaiord-a8630f90-3dda-4a7b-9856-6732bff7dac3`
 - **Permissions**: `INTERNET`, `ACCESS_NETWORK_STATE`, `USE_BIOMETRIC`, `REQUEST_INSTALL_PACKAGES`, `POST_NOTIFICATIONS`, `RECEIVE_BOOT_COMPLETED` (plus zero-permission Android Photo Picker `PickVisualMedia`)
@@ -25,8 +25,8 @@ Lightweight multi-device restaurant order management, seat occupancy, Cash/UPI/S
 - **Unified Login & Cold-Start Unlock (`AuthScreen.kt` & `AppShell.kt`)**:
   - Persists Firebase Auth across app restarts (never calls `signOut()` on close) to keep offline Firestore cache and `users/{uid}` sync intact.
   - Holds `SplashOverlay` briefly until Firebase Auth and returning security preferences resolve.
-  - **First-Time Sign-In (`currentUser == null`)**: Language selector (English / Tanglish / Hinglish) and Google Sign-In via Jetpack `CredentialManager`.
-  - **Returning Customer Unlock (`currentUser != null && !isSessionUnlocked`)**: Reuses the exact branded login card while hiding first-time language controls, displays the signed-in Gmail, and unlocks via `BiometricPrompt` (automatic prompt when fingerprint is enabled) or App Password/PIN, with `Switch Account / Sign Out` and Google re-verification password reset.
+  - **First-Time Sign-In (`currentUser == null`)**: Language selector (English / Tanglish / Hinglish) and Google Sign-In via Jetpack `CredentialManager`. Upon sign-in, `AppShell` enforces fail-closed server verification (`fetchReturningUserSecurityPrefs(..., deviceKey, preferServer = true)`) before unlocking, surfacing `OfflineSecurityVerificationGate` if offline and locking wiped/reinstalled/unknown Kitchen devices straight into `KitchenQueueScreen` via `KitchenDeviceSecurityPolicy.resolvePostAuthDeviceState`.
+  - **Returning Customer Unlock (`currentUser != null && !isSessionUnlocked`)**: Reuses the exact branded login card while hiding first-time language controls, displays the signed-in Gmail, and unlocks via `BiometricPrompt` (disabled when restricted by Kitchen lock) or App Password/PIN, with `Switch Account / Sign Out` and Google re-verification password reset (restricted to trusted Counter devices).
 - **Protected Settings Session (`SettingsSessionManager`, `PinAttemptLimiter`)**:
   - Tracks Settings authorization per Firebase `uid` using monotonic `SystemClock.elapsedRealtime()` for a 15-minute window.
   - Passcodes use salted `PBKDF2WithHmacSHA256` (100,000 iterations, 16-byte `SecureRandom` salt, constant-time `MessageDigest.isEqual`) in `PinSecurity.kt`, protected by `PinAttemptLimiter` (30-second monotonic cooldown after 5 consecutive wrong passcode attempts).
@@ -57,8 +57,9 @@ Lightweight multi-device restaurant order management, seat occupancy, Cash/UPI/S
 - **Payments, Smart Adjustments & Split Billing (`PaymentScreen.kt`)**:
   - Inline editable final bill (`₹ Off` / `% Off` + direct final bill input, `BigDecimal` `HALF_UP` rounding, `₹0` 100%-off notice, single-tap reset).
   - **Cash**, **UPI** (exact-amount Dynamic ZXing QR + backup static QR toggle), and **Split (Cash + UPI)** (clamped UPI input + live Cash balance badge feeding exact `upiAmount` into the QR; `cashAmount`/`upiAmount` written to Firestore strictly for `SPLIT` payments).
-- **Instant Local-First Settlement & Durable Background Replay**:
-  - Room v3 (`KadaiLocalDatabase`, `DESTRUCTIVE_MIGRATION_ENABLED = false`, additive `MIGRATION_1_2` & `MIGRATION_2_3`) persists drafts and settled `COMPLETED` orders (`syncPending = 1`) instantaneously; `LocalOrderMergePolicy` merges settled totals and frees Dine-In seats immediately before returning to **Home**.
+- **Instant Local-First Settlement, Kitchen Display Sync (KDS) & Durable Background Replay**:
+  - Room v4 (`KadaiLocalDatabase`, `DESTRUCTIVE_MIGRATION_ENABLED = false`, additive `MIGRATION_1_2`, `MIGRATION_2_3`, and `MIGRATION_3_4` creating `kitchen_tickets` & `kitchen_deltas`) persists drafts, Kitchen Display state/deltas, and settled `COMPLETED` orders (`syncPending = 1`) instantaneously; `LocalOrderMergePolicy` merges settled totals and frees Dine-In seats immediately before returning to **Home**.
+  - `KdsCoordinator`, `KdsStateMachine`, `KitchenTicketSyncEngine`, `KitchenChimePlayer`, and partial stockout recalculation (`recalculateAdjustedOrderTotals`) power dual-device Counter/Kitchen workflows, automatic status badges, unique chimes, and immediate out-of-stock item bill deductions (`₹400 -> ₹200`).
   - `OrderReplaySyncEngine` + `PendingOrderSyncWorker` (`WorkManager`, `UNIQUE_WORK_NAME = "kadai_pending_order_sync"`, `NetworkType.CONNECTED`, `BackoffPolicy.EXPONENTIAL`, `ExistingWorkPolicy.KEEP`, `DEFAULT_BATCH_SIZE = 20`, `MAX_BATCHES_PER_RUN = 5`) replays pending orders idempotently with at most one `refreshAuthSession(forceTokenRefresh = true)` retry on `PERMISSION_DENIED`.
 
 ### 2.6 Sales Analytics (`SalesScreen.kt`, `SalesReportExporter.kt`)
@@ -98,8 +99,11 @@ Lightweight multi-device restaurant order management, seat occupancy, Cash/UPI/S
 - `/users/{userId}/items/{itemId}` — `MenuItem`
 - `/users/{userId}/tables/{tableId}` — `DiningTable`
 - `/users/{userId}/orders/{orderId}` — `RestaurantOrder` (optional `seatAllocations`, `linkedSeats`, and split-only `cashAmount`/`upiAmount`)
+- `/shops/{shopId}/tickets/{ticketId}` and `/shops/{shopId}/deltas/{deltaId}` — KDS Kitchen tickets and stockout/item delta events (`isOwner(shopId)`)
+- `/shops/{shopId}/config/kds` — `ShopKdsPolicy` (`kdsEnabled`, `ownerPinGuardEnabled`, `lockUnknownDevicesToKitchen`, `updatedByDeviceKey`)
+- `/shops/{shopId}/devices/{deviceKey}` — `ShopDeviceBinding` keyed by salted SHA-256 `kdev_<32-hex>` (`role`, `trustedCounter`, enforcing `!(role == 'KITCHEN' && trustedCounter == true)`)
 - `/preview_audits/{sessionId}` and `/preview_audits/{sessionId}/events/{eventId}` — Isolated write-only AI Studio Preview Sandbox audit trail (`allow read, delete: if false`, `env == "ai_studio_preview"`, `sessionId` matching `^preview_[a-zA-Z0-9_\-]+$`, never touches live `/users/{userId}` data)
-- **Security Rules (`firestore.rules`)**: Per-owner isolation via `isOwner(userId)` across `/users/{userId}` and all subcollections, strict field/state validation, and centralized `allowedEmails()` / `isAllowedEmail()` helper.
+- **Security Rules (`firestore.rules`, deployed `2026-12-25`)**: Per-owner isolation via `isOwner(userId)` / `isOwner(shopId)` across `/users/{userId}`, `/shops/{shopId}`, and all subcollections, strict field/state validation, and centralized `allowedEmails()` / `isAllowedEmail()` helper.
 
 ## 5. Packages & Dependencies Used
 - **Build & Gradle Plugins (`gradle/libs.versions.toml`, `app/build.gradle.kts`)**: AGP `9.1.1`, Kotlin Compose `2.4.21`, KSP `2.3.6` *(upgraded from `2.3.5` to resolve headless `AWT-EventQueue-0` NPE / KSP Issue #2763)*, Google Services `4.5.0`, Secrets Gradle Plugin `2.0.1`
@@ -108,7 +112,7 @@ Lightweight multi-device restaurant order management, seat occupancy, Cash/UPI/S
 
 ## 6. Build & Verification
 ```bash
-# Run JVM unit tests (141 tests across 21 suites; includes Unreleased AI Studio Preview UX batch)
+# Run JVM & Robolectric unit tests (173 tests across 25 suites)
 ./gradlew :app:testDebugUnitTest --console=plain
 
 # Build debug APK

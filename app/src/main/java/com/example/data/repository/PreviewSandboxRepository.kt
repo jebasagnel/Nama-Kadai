@@ -449,7 +449,7 @@ class PreviewSandboxRepository(
     override suspend fun updateOrderLines(orderId: String, lines: List<OrderLine>, isOnline: Boolean): Result<Unit> = mutex.withLock {
         val nowTs = Timestamp.now()
         val boundedLines = lines.take(100)
-        val safeTotal = boundedLines.sumOf { it.lineTotalPaise }.coerceIn(1L, 99_999_999L)
+        val safeTotal = boundedLines.sumOf { it.lineTotalPaise }.coerceIn(0L, 99_999_999L)
         ordersFlow.value = ordersFlow.value.map { ord ->
             if (ord.id == orderId) ord.copy(lines = boundedLines, totalPaise = safeTotal, updatedAt = nowTs) else ord
         }
@@ -664,7 +664,9 @@ class PreviewSandboxRepository(
 
     override suspend fun replayPendingOrders(
         orderRecordDao: OrderRecordDao,
-        batchSize: Int
+        batchSize: Int,
+        targetOrderId: String?,
+        expectedUid: String?
     ): ReplaySyncResult = ReplaySyncResult(
         attemptedCount = 0,
         syncedCount = 0,
@@ -845,5 +847,32 @@ class PreviewSandboxRepository(
                 )
             )
         }
+    }
+
+    private var sandboxKdsPolicy: com.example.kds.ShopKdsPolicy? = null
+    private val sandboxDeviceBindings = mutableMapOf<String, com.example.kds.ShopDeviceBinding>()
+
+    override suspend fun fetchShopKdsSecurityState(
+        deviceKey: String
+    ): Result<Pair<com.example.kds.ShopKdsPolicy?, com.example.kds.ShopDeviceBinding?>> = mutex.withLock {
+        Result.success(sandboxKdsPolicy to sandboxDeviceBindings[deviceKey])
+    }
+
+    override suspend fun saveShopKdsPolicy(
+        policy: com.example.kds.ShopKdsPolicy,
+        isOnline: Boolean
+    ): Result<Unit> = mutex.withLock {
+        sandboxKdsPolicy = policy
+        auditTracker.recordAction("PREVIEW_SAVE_KDS_POLICY", "kds=${policy.kdsEnabled}")
+        Result.success(Unit)
+    }
+
+    override suspend fun saveShopDeviceBinding(
+        binding: com.example.kds.ShopDeviceBinding,
+        isOnline: Boolean
+    ): Result<Unit> = mutex.withLock {
+        sandboxDeviceBindings[binding.deviceKey] = binding
+        auditTracker.recordAction("PREVIEW_SAVE_KDS_DEVICE", "role=${binding.role}")
+        Result.success(Unit)
     }
 }

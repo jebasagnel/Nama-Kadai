@@ -11,6 +11,7 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -1551,7 +1552,10 @@ fun OrderSummaryCard(
     onQuickSettle: (() -> Unit)? = null,
     tableManagementEnabled: Boolean = true,
     isCancelled: Boolean = false,
-    cancelledBadgeText: String = ""
+    cancelledBadgeText: String = "",
+    kdsBadgeText: String = "",
+    kdsBadgeAlert: Boolean = false,
+    kdsBadgeReady: Boolean = false
 ) {
     val isTakeaway = order.typeEnum == OrderType.TAKEAWAY
     val title = order.displayOrderTitle(
@@ -1563,21 +1567,31 @@ fun OrderSummaryCard(
     val createdMillis = order.createdAt?.toDate()?.time ?: System.currentTimeMillis()
     val elapsed = BusinessDayUtils.formatElapsedMinutes(createdMillis)
 
+    val haptics = rememberKadaiHaptics()
+    val cardInteraction = remember { MutableInteractionSource() }
+    val highlightColor = when {
+        selected -> KadaiTheme.colors.bananaLeaf
+        isCancelled -> KadaiTheme.colors.chilli.copy(alpha = 0.4f)
+        isStalePastCutoff -> KadaiTheme.colors.chilli.copy(alpha = 0.45f)
+        else -> null
+    }
+
     Surface(
+        onClick = {
+            haptics.tick()
+            onClick()
+        },
+        interactionSource = cardInteraction,
         shape = MaterialTheme.shapes.large,
         color = if (selected) KadaiTheme.colors.bananaLeafSoft else KadaiTheme.colors.surfaceWhite,
-        border = BorderStroke(
-            width = if (selected) 2.dp else 1.dp,
-            color = when {
-                selected -> KadaiTheme.colors.bananaLeaf
-                isCancelled -> KadaiTheme.colors.chilli.copy(alpha = 0.35f)
-                isStalePastCutoff -> KadaiTheme.colors.chilli.copy(alpha = 0.45f)
-                else -> KadaiTheme.colors.steel
-            }
+        shadowElevation = kadaiCardElevation(isSelected = selected),
+        border = kadaiCardBorder(
+            highlightColor = highlightColor,
+            highlightWidth = if (selected) 2.dp else 1.dp
         ),
         modifier = modifier
             .fillMaxWidth()
-            .clickable(onClick = onClick)
+            .tactilePressScale(cardInteraction)
             .testTag("order_card_${order.id}")
     ) {
         Row(
@@ -1686,6 +1700,31 @@ fun OrderSummaryCard(
                         )
                     }
                 }
+                if (kdsBadgeText.isNotBlank()) {
+                    Surface(
+                        color = when {
+                            kdsBadgeAlert -> KadaiTheme.colors.chilliSoft
+                            kdsBadgeReady -> KadaiTheme.colors.bananaLeafSoft
+                            else -> KadaiTheme.colors.turmericSoft
+                        },
+                        shape = RoundedCornerShape(6.dp),
+                        modifier = Modifier.testTag("order_kds_badge_${order.id}")
+                    ) {
+                        Text(
+                            text = kdsBadgeText,
+                            style = MaterialTheme.typography.labelSmall,
+                            fontWeight = FontWeight.Bold,
+                            color = when {
+                                kdsBadgeAlert -> KadaiTheme.colors.chilli
+                                kdsBadgeReady -> KadaiTheme.colors.bananaLeaf
+                                else -> KadaiTheme.colors.filterCoffee
+                            },
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
+                        )
+                    }
+                }
                 if (isStalePastCutoff && staleBadgeText.isNotBlank()) {
                     Surface(
                         color = KadaiTheme.colors.chilliSoft,
@@ -1719,8 +1758,9 @@ fun OrderSummaryCard(
                 horizontalAlignment = Alignment.End,
                 verticalArrangement = Arrangement.spacedBy(6.dp)
             ) {
-                Text(
-                    text = BusinessDayUtils.formatRupees(order.totalPaise),
+                RollingNumberText(
+                    numericValue = order.totalPaise,
+                    formattedText = BusinessDayUtils.formatRupees(order.totalPaise),
                     style = MaterialTheme.typography.titleLarge.copy(fontFeatureSettings = "tnum"),
                     fontWeight = FontWeight.Bold,
                     color = if (isCancelled) KadaiTheme.colors.chilli else KadaiTheme.colors.filterCoffee

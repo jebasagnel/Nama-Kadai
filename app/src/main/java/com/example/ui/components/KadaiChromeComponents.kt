@@ -3,7 +3,9 @@ package com.example.ui.components
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -215,6 +217,8 @@ fun SectionHeaderWithAction(
 }
 
 val FloatingBottomBarClearance = 96.dp
+val FloatingActionPillClearance = 104.dp
+val FloatingDetailActionClearance = 152.dp
 val LocalFloatingBottomBarInset = compositionLocalOf { 0.dp }
 
 internal fun resolveDockTabIndex(
@@ -249,12 +253,13 @@ fun FloatingPillBottomBar(
     val barShape = RoundedCornerShape(34.dp)
     val isDark = KadaiTheme.colors.isDark
     val dockSurfaceColor = if (isDark) {
-        KadaiTheme.colors.surfaceMuted.copy(alpha = 0.97f)
+        KadaiTheme.colors.surfaceMuted.copy(alpha = 0.94f)
     } else {
-        KadaiTheme.colors.surfaceWhite.copy(alpha = 0.97f)
+        KadaiTheme.colors.surfaceWhite.copy(alpha = 0.93f)
     }
     val shadowAmbient = if (isDark) Color.Black.copy(alpha = 0.40f) else KadaiTheme.colors.filterCoffee.copy(alpha = 0.14f)
     val shadowSpot = if (isDark) Color.Black.copy(alpha = 0.55f) else KadaiTheme.colors.filterCoffee.copy(alpha = 0.18f)
+    val haptics = rememberKadaiHaptics()
 
     val activeIndex = resolveDockTabIndex(
         isHomeSelected = isHomeSelected,
@@ -367,6 +372,7 @@ fun FloatingPillBottomBar(
                             }
                     )
                     if (showNewOrderAction) {
+                        val fabInteraction = remember { MutableInteractionSource() }
                         Box(
                             contentAlignment = Alignment.Center,
                             modifier = Modifier
@@ -378,15 +384,22 @@ fun FloatingPillBottomBar(
                                 color = KadaiTheme.colors.turmeric,
                                 modifier = Modifier
                                     .size(54.dp)
+                                    .tactilePressScale(fabInteraction, pressedScale = 0.92f)
                                     .shadow(
-                                        elevation = 4.dp,
+                                        elevation = 5.dp,
                                         shape = CircleShape,
                                         ambientColor = shadowAmbient,
                                         spotColor = shadowSpot,
                                         clip = false
                                     )
                                     .clip(CircleShape)
-                                    .clickable(onClick = onOpenNewOrder)
+                                    .clickable(
+                                        interactionSource = fabInteraction,
+                                        indication = LocalIndication.current
+                                    ) {
+                                        haptics.tick()
+                                        onOpenNewOrder()
+                                    }
                                     .semantics { contentDescription = strings.newOrder }
                                     .testTag("bottom_nav_new_order")
                             ) {
@@ -457,13 +470,23 @@ private fun BottomDockItem(
         label = "dockBadgeRing_$tag"
     )
 
+    val haptics = rememberKadaiHaptics()
+    val itemInteraction = remember { MutableInteractionSource() }
+
     Column(
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(2.dp, Alignment.CenterVertically),
         modifier = modifier
             .heightIn(min = 52.dp)
+            .tactilePressScale(itemInteraction, pressedScale = 0.94f)
             .clip(RoundedCornerShape(22.dp))
-            .clickable(onClick = onClick)
+            .clickable(
+                interactionSource = itemInteraction,
+                indication = LocalIndication.current
+            ) {
+                haptics.tick()
+                onClick()
+            }
             .semantics(mergeDescendants = true) { contentDescription = label }
             .testTag(tag)
             .padding(vertical = 6.dp, horizontal = 4.dp)
@@ -514,5 +537,52 @@ private fun BottomDockItem(
             maxLines = 1,
             overflow = TextOverflow.Ellipsis
         )
+    }
+}
+
+/**
+ * Shared floating pill container for bottom order-taking / review / payment actions.
+ * Keeps outer area strictly transparent so list content scrolls smoothly underneath
+ * instead of clipping against a solid docked bar.
+ */
+@Composable
+fun FloatingOrderActionPill(
+    containerColor: Color,
+    borderColor: Color = Color.Transparent,
+    shape: RoundedCornerShape = RoundedCornerShape(34.dp),
+    maxWidth: androidx.compose.ui.unit.Dp = 700.dp,
+    applyNavigationBarsPadding: Boolean = false,
+    modifier: Modifier = Modifier,
+    surfaceModifier: Modifier = Modifier,
+    content: @Composable () -> Unit
+) {
+    val isDark = KadaiTheme.colors.isDark
+    val shadowAmbient = if (isDark) Color.Black.copy(alpha = 0.44f) else KadaiTheme.colors.filterCoffee.copy(alpha = 0.16f)
+    val shadowSpot = if (isDark) Color.Black.copy(alpha = 0.58f) else KadaiTheme.colors.filterCoffee.copy(alpha = 0.22f)
+
+    Box(
+        contentAlignment = Alignment.Center,
+        modifier = modifier
+            .fillMaxWidth()
+            .then(if (applyNavigationBarsPadding) Modifier.navigationBarsPadding() else Modifier)
+            .padding(start = 16.dp, end = 16.dp, top = 6.dp, bottom = 12.dp)
+    ) {
+        Surface(
+            shape = shape,
+            color = containerColor,
+            border = if (borderColor.alpha > 0f) BorderStroke(1.dp, borderColor) else null,
+            modifier = surfaceModifier
+                .widthIn(max = maxWidth)
+                .fillMaxWidth()
+                .shadow(
+                    elevation = 14.dp,
+                    shape = shape,
+                    ambientColor = shadowAmbient,
+                    spotColor = shadowSpot,
+                    clip = false
+                )
+        ) {
+            content()
+        }
     }
 }

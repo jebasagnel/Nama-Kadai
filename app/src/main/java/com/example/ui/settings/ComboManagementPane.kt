@@ -68,6 +68,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
+import com.example.ui.components.LocalFloatingBottomBarInset
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextAlign
@@ -117,10 +118,11 @@ internal fun ManageCombosPane(
     var editingCombo by remember { mutableStateOf<MenuCombo?>(null) }
     var deleteConfirmCombo by remember { mutableStateOf<MenuCombo?>(null) }
 
+    val floatingBottomInset = LocalFloatingBottomBarInset.current
     Column(
         modifier = Modifier
             .fillMaxSize()
-            .padding(16.dp),
+            .padding(start = 16.dp, top = 16.dp, end = 16.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
         Surface(
@@ -228,6 +230,7 @@ internal fun ManageCombosPane(
         } else {
             LazyColumn(
                 modifier = Modifier.weight(1f),
+                contentPadding = PaddingValues(bottom = 20.dp + floatingBottomInset),
                 verticalArrangement = Arrangement.spacedBy(10.dp)
             ) {
                 items(

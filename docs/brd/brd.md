@@ -1,6 +1,6 @@
 # KadaiOrder — Business Requirements Document (BRD)
 
-> **Product:** `KadaiOrder` (`com.aistudio.kadaiorder.rkmpxq`) · **Current Live Version:** `v1.3.1` (`versionCode = 12`) · **Last Updated:** `2026-12-20` · **Docs Hub:** [`../README.md`](../README.md)
+> **Product:** `KadaiOrder` (`com.aistudio.kadaiorder.rkmpxq`) · **Current QA-Verified Version:** `v1.4.1` (`versionCode = 14`, rules deployed) · **Last Updated:** `2026-12-25` · **Docs Hub:** [`../README.md`](../README.md)
 
 ---
 
@@ -11,11 +11,11 @@
 | **Document ID** | `KADAI-BRD-001` |
 | **Product / App Name** | `KadaiOrder` |
 | **Application ID** | `com.aistudio.kadaiorder.rkmpxq` (`namespace`: `com.example`) |
-| **Current Published Baseline** | `v1.3.1` (`versionCode = 12`, GitHub Release ID `489991009`) |
+| **Current Published Baseline** | `v1.4.0` (`versionCode = 13`, GitHub Release ID `493297662`) |
 | **Distribution Channel** | Isolated GitHub Releases (`jebasagnel/kadaiorder-releases`) + In-App Updater |
 | **Governance Policy** | **Mandatory Living Document** — MUST be updated alongside FRDs, SRS, Test Cases, Security Review, and Release Logs on every new process, feature, fix, release, or architectural decision discussed in chat. |
 
-### BRD Evolution Ledger (Initial Plan → `v1.3.1`)
+### BRD Evolution Ledger (Initial Plan → `v1.4.0`)
 
 | Date | Covered Version Transition | Scope Added to Business Baseline | Linked Artifacts |
 | --- | --- | --- | --- |
@@ -27,7 +27,8 @@
 | `2026-12-14` – `2026-12-15` | `v1.2.4` → `v1.2.7` (`8`–`10`) | Mobile-native polish, tabular numerals (`tnum`), `JankStats` frame stability, EN/Tanglish/Hinglish text fitting | [`CHANGELOG.md`](../../CHANGELOG.md) |
 | `2026-12-18` | `v1.2.7` → `v1.3.0` (`11`) | 3 Jetpack Glance Home Screen Widgets, backfilled durable `WorkManager` sync replay, compile-time Release Auth Lockdown + debug sandbox audits | [`FRD-09`](../frd/09-widgets-alerts-and-updates.md), [`security-review.md`](../security/security-review.md) |
 | `2026-12-20` | `v1.3.0` → `v1.3.1` (`12`) | Launcher widget preview fixes, Quick Bill compact label fix, strict pending-dot & logout clearing, true floating bottom bar, centralized `docs/` + page-wise test-case traceability & BRD | [`TRACEABILITY_LOG.md`](../test-cases/TRACEABILITY_LOG.md), [`VERSIONING.md`](../releases/VERSIONING.md) |
-| `2026-12-22` | `v1.3.1` (`12`) → `UNRELEASED (AI Studio Preview)` | **Neutral Obsidian Dark Theme** (`Light \| Dark \| System`, `#0E0F11`/`#17191C`/`#202327`/`#2C3036`), **Sliding Bottom-Bar Pill Indicator**, **KSP `2.3.6` fix**, **Home Floor Ergonomics**, **Actionable Empty Active Orders CTA**, and **Direct Table-to-Seat Selection Shortcut** | [`FRD-03`](../frd/03-home-dashboard.md), [`FRD-04`](../frd/04-new-order-and-menu.md), [`FRD-08`](../frd/08-settings-and-tables.md), [`TRACEABILITY_LOG.md`](../test-cases/TRACEABILITY_LOG.md) |
+| `2026-12-22` | `v1.3.1` → `v1.4.0` (`13`) | **Sales crash fix + runtime safety hardening**, **Neutral Obsidian Dark Theme** (`Light \| Dark \| System`), **Unified `SlidingSegmentedControl` across dock/tabs/filters/payment/auth**, **KSP `2.3.6` fix**, **Home Floor Ergonomics**, **Actionable Empty Active Orders CTA**, and **Direct Table-to-Seat Selection Shortcut** | [`FRD-03`](../frd/03-home-dashboard.md), [`FRD-04`](../frd/04-new-order-and-menu.md), [`FRD-08`](../frd/08-settings-and-tables.md), [`TRACEABILITY_LOG.md`](../test-cases/TRACEABILITY_LOG.md) |
+| `2026-12-25` | `v1.4.0` → `v1.4.1` (`14`) | **Kitchen Display Mode (KDS)** (1-tap Kitchen workflow, auto-lifecycle counter pill, unique Kitchen chime, partial stockout bill deduction, floating Take Order pills, Room `MIGRATION_3_4`) + **Fail-Closed Shared-Gmail Kitchen-Device Reinstall Security** (`ShopKdsPolicy`, `ShopDeviceBinding`, offline gate, biometric/forgot-PIN lockout, Kitchen route guards) | [`FRD-01`](../frd/01-auth-and-unlock.md), [`FRD-08`](../frd/08-settings-and-tables.md), [`security-review.md`](../security/security-review.md), [`TRACEABILITY_LOG.md`](../test-cases/TRACEABILITY_LOG.md) |
 
 ---
 
@@ -51,6 +52,7 @@ Many small food businesses rely on paper slips or heavy desktop POS terminals th
 | --- | --- | --- |
 | **Shop Owner / Admin** | Initial onboarding, menu & combo pricing, dietary toggles, table floor configuration, UPI VPA/QR setup, business-day cut-off rules, smart shift alerts, daily/range sales & CSV/WhatsApp closing audits, store backup/restore, PIN/security, app updates | Google Sign-In (verified allowlist + `isOwner(userId)`), cold-start Biometric/PIN unlock, and 15-minute UID-scoped **Settings Passcode Gate** (`PinAttemptLimiter` brute-force protection) |
 | **Counter / Floor Cashier & Waitstaff** | Taking dine-in/takeaway orders, seat allocation & multi-table seat linking, adding mid-meal items, collecting Cash / UPI / Split payments, tracking active & completed tokens (`D-###`, `T-###`) | Unlocked app session via Home, Orders, `+ New Order`, and Payment workflows; locked out of pricing, deletion, and backup controls without Settings authorization |
+| **Kitchen / Cook Handset (`DeviceRole.KITCHEN`)** | Viewing active Kitchen queue tickets, 1-tap `Start` -> `Mark Ready` -> `Served` actions, item-level `Stockout` updates triggering instant bill deduction | Strictly locked to `KitchenQueueScreen` via cloud `ShopKdsPolicy` + per-device `ShopDeviceBinding` even across uninstall/data wipe; device biometrics & shared-Gmail forgot-PIN reset disabled; exiting to Counter requires 4-digit Owner PIN |
 
 ### 2.2 Supported Store Operating Modes
 
@@ -76,7 +78,7 @@ Many small food businesses rely on paper slips or heavy desktop POS terminals th
 
 ---
 
-## 4. Product Scope & Chronological Evolution (Initial Plan → `v1.3.1`)
+## 4. Product Scope & Chronological Evolution (Initial Plan → `v1.4.0`)
 
 ### Phase 0 — Initial Project Plan & Baseline (`v1.0.0`, `versionCode = 1`)
 Established KadaiOrder's foundational business capabilities:
@@ -111,17 +113,21 @@ Established KadaiOrder's foundational business capabilities:
 - Launched three offline Room-cached Jetpack Glance widgets (**Quick Bill `2×1`**, **Today's Pulse `2×2`**, **Active Floor `4×2`**) with dark/light `GlanceTheme`, XML picker previews, coalesced battery-friendly refreshes, and Settings `requestPinAppWidget` shortcuts.
 - Formalized **`AuthGateway` release lockdown** (`PREVIEW_SANDBOX_AUTH = false` in `release`, write-only debug `preview_audits` telemetry) and recorded **Durable WorkManager Replay (`PendingOrderSyncWorker` / `OrderReplaySyncEngine`)**.
 
-### Phase 7 — Widget Picker Reliability, Floating Chrome & Living Docs (`v1.3.1`, `versionCode = 12` · `2026-12-20`, Current Live)
+### Phase 7 — Widget Picker Reliability, Floating Chrome & Living Docs (`v1.3.1`, `versionCode = 12` · `2026-12-20`)
 - Eliminated Android launcher `"Can't load widget"` failures by replacing unsupported `<View>` preview tags with `@RemoteView`-safe `<FrameLayout>` containers.
 - Fixed Quick Bill (`2×1`) `+ ...` truncation using compact localized `Bill` / `பில்` / `बिल` labels; removed static `pending` preview text; strictly gated the Active Floor turmeric dot on `isSignedIn && pendingSyncCount > 0`; and cleared widgets cleanly on logout.
 - Upgraded compact navigation to a true **floating pill bottom bar** (`LocalFloatingBottomBarInset = 96.dp`, `navigationBars` insets, `54.dp` Turmeric `+`, bordered `tnum` Orders badge).
 - Reorganized all specs into structured `docs/` subfolders with complete page-wise test cases (`134` Kotlin `@Test` + `10` Firestore rules + `41` manual checks), full release traceability, and this living BRD.
 
-### Phase 8 — UI/UX Polish, Obsidian Dark Mode & Floor Ergonomics (`UNRELEASED — AI Studio Preview / Demo Build` on `v1.3.1 (12)` · `2026-12-22`)
+### Phase 8 — Stability Fixes, Obsidian Dark Mode, Unified Sliding Pills & Floor Ergonomics (`v1.4.0`, `versionCode = 13` · `2026-12-22`, Current Live)
 - **Neutral Obsidian Dark Theme:** Added `Light | Dark | System` selector in **Settings → Shop Profile, Security & App → App & Lang**, backed by `ThemePrefs` (`SharedPrefsThemePrefs`, default `LIGHT`) and neutral charcoal/obsidian palette (`#0E0F11`, `#17191C`, `#202327`, `#2C3036`, `#47B07B`/`#153325`, `#F4BD3E`/`#332910`, `#F4F5F7`/`#9CA3AF`) synchronized with Glance widget night tokens, preserving contrast via `onBananaLeaf`, `bananaLeafHeader`, and `onTurmeric`.
 - **Unified Sliding Pill Component (`SlidingSegmentedControl` / `SlidingTabIndicator`):** Built one shared Compose indicator using measured slot coordinates, `animateDpAsState` (`Spring.DampingRatioNoBouncy`, `Spring.StiffnessMediumLow`), `animateColorAsState` text/icon tints, `1.dp` hairline border, `48.dp` min touch targets, and optional icons/scrollable layout. Migrated the floating bottom bar (`zIndex(2f)` stationary center `+`), all 6 `KadaiSegmentedTabs` bars (`Profile | Security | App & Lang`, `Light | Dark | System`, `All | Store | Account`, `Items | Categories`, `Active | Completed | Cancelled`, `Dine-In | Takeaway`), and every remaining `FilterChip` selector (`₹ Off | % Off`, `Cash | UPI | Split`, `Generated QR | Backup QR`, Sales period & order-type/payment filters, Auth language switcher, and menu/`AddItemsDialog`/combo category rows). Zero `FilterChip` pop/swap selectors remain in `ui/`.
 - **Home Floor & Empty-State Ergonomics (`HomeScreen`):** Added compact color-coded mini seat-dot indicators (occupied green, linked amber, free outlined, capped neatly) and live bill total / elapsed minutes (`₹420 · 18m` or `N bills · ₹X`) onto floor tiles, plus an inline `+ New order` CTA (`home_empty_new_order_button`) inside the empty active orders card.
 - **Direct Table-to-Seat Selection Shortcut (`HomeScreen` → `NewOrderScreen` Step 2):** Tapping a free floor tile launches `NewOrderScreen` directly at **Step 2 (Table & Seat Selection)** with that exact table highlighted/scrolled into view, displaying its available seats (`InteractiveChairPicker`), dynamic guest/seat stepper, and **Link seats from other tables**, with an explicit confirmation guard before discarding a conflicting cart draft (`shouldPromptSwitchTableDraft`).
+
+### Phase 9 — Kitchen Display Mode (KDS), Stockout Billing Math & Shared-Gmail Reinstall Lock (`v1.4.1`, `versionCode = 14` · `2026-12-25`, QA-Verified)
+- **Kitchen Display Mode (`KdsCoordinator`, `KdsStateMachine`, `KitchenQueueScreen`, `KitchenChimePlayer`, `KadaiLocalDatabase` v4 `MIGRATION_3_4`):** Dual-role `Counter` / `Kitchen` workflow with 1-tap Kitchen ticket progression, subtle live chef-status pill on Counter active orders, synthesized multi-note new-order chime, stockout suppression & alerts, partial stockout bill recalculation (`totalPaise` updated automatically and full bill cancelled when zero items remain), and uniform KadaiOrder palette & floating Take Order pills.
+- **Shared-Gmail Kitchen-Device Reinstall Protection (`KitchenDeviceSecurityPolicy`, `KdsPrefs`, `firestore.rules`, `AppShell`, `AuthScreen`, `SettingsPasscodeGate`):** Anchors device roles in Firestore (`/shops/{shopId}/config/kds`, `/shops/{shopId}/devices/{deviceKey}`) keyed by salted per-shop SHA-256 device identity (`kdev_<32-hex>`), verifies server policy before unlocking fresh/reinstalled sign-ins (failing closed behind `OfflineSecurityVerificationGate` if unreachable offline), locks Kitchen handsets directly into `KitchenQueueScreen`, disables biometrics & shared-Gmail forgot-PIN resets on locked Kitchen phones, and gates all Counter routes, deep links, widget jumps, and draft auto-restore.
 
 ---
 
@@ -146,7 +152,7 @@ Established KadaiOrder's foundational business capabilities:
 
 1. **Upgrade & Schema Continuity:**
    - Never change `applicationId` (`com.aistudio.kadaiorder.rkmpxq`) or signing certificate (`9942a64a...a3d3464`) across updates.
-   - Preserve Room schema `v3` (`DESTRUCTIVE_MIGRATION_ENABLED = false`) unless a deliberate non-destructive migration (`MIGRATION_3_4`) is authored and tested.
+   - Preserve Room schema `v4` (`DESTRUCTIVE_MIGRATION_ENABLED = false`, non-destructive `MIGRATION_1_2`, `MIGRATION_2_3`, `MIGRATION_3_4`) unless a deliberate non-destructive migration (`MIGRATION_4_5`) is authored and tested.
 2. **Financial & Rules Integrity:**
    - Never alter checkout/split `BigDecimal` rounding or break `firestore.rules` terminal immutability (`ORDERED -> COMPLETED | CANCELLED`).
    - Excluded statuses (`CANCELLED`, `ORDERED`) must never inflate realized Sales KPIs or closing reports.

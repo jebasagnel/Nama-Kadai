@@ -1,8 +1,8 @@
 # Test Cases — 01: Authentication, Cold-Start Unlock & AuthGateway
 
 - **Related FRD:** [`../frd/01-auth-and-unlock.md`](../frd/01-auth-and-unlock.md)
-- **Automated Coverage:** 19 Kotlin `@Test` methods (`AuthAndSessionTest.kt` [11], `AuthGatewayIsolationTest.kt` [7], `ExampleRobolectricTest.kt` [1]) + 4 Manual Smoke Checks
-- **Last Verified Run:** `2026-12-19 10:34 UTC` · Version `v1.3.0 (11)` → `v1.3.1 (12)` · **`PASS` (19/19)**
+- **Automated Coverage:** 25 Kotlin `@Test` methods (`AuthAndSessionTest.kt` [11], `AuthGatewayIsolationTest.kt` [8], `KitchenReinstallSecurityTest.kt` [5], `ExampleRobolectricTest.kt` [1]) + 5 Manual Smoke Checks
+- **Last Verified Run:** `2026-12-25 12:45 UTC` · Version `v1.4.0 (13)` → `v1.4.1 (14)` · **`PASS` (25/25)**
 
 ## Automated Test Cases
 
@@ -27,12 +27,18 @@
 | `TC-AUTH-017` | `PreviewSandboxAuthGateway` logs preview audit start and yields preview session when allowed | Unit | `AuthGatewayIsolationTest.kt` → `PreviewSandboxAuthGateway logs preview audit start and yields preview session when allowed` | `2026-12-19 10:34` | `v1.3.0 (11)` | `v1.3.1 (12)` | `PASS` | Included in `134/134` Gradle run |
 | `TC-AUTH-018` | `PreviewAuditEvent` writes isolated `env` and session metadata | Unit | `AuthGatewayIsolationTest.kt` → `PreviewAuditEvent writes isolated env and session metadata` | `2026-12-19 10:34` | `v1.3.0 (11)` | `v1.3.1 (12)` | `PASS` | Included in `134/134` Gradle run |
 | `TC-AUTH-019` | `PreviewSandboxRepository` seeds isolated store and records mutation audits | Unit | `AuthGatewayIsolationTest.kt` → `PreviewSandboxRepository seeds isolated store and records preview mutation audits` | `2026-12-19 10:34` | `v1.3.0 (11)` | `v1.3.1 (12)` | `PASS` | Included in `134/134` Gradle run |
+| `TC-AUTH-020` | Reinstalled phone with wiped prefs & cloud `KITCHEN` binding fails closed to `KITCHEN` | Unit | `KitchenReinstallSecurityTest.kt` → `reinstalled phone with wiped local prefs but cloud KITCHEN binding fails closed to KITCHEN` | `2026-12-25 12:45` | `v1.4.0 (13)` | `v1.4.1 (14)` | `PASS` | Included in `173/173` Gradle run |
+| `TC-AUTH-021` | Unknown/factory-reset handset signing in with shared Gmail under active KDS policy fails closed to `KITCHEN` | Unit | `KitchenReinstallSecurityTest.kt` → `unknown factory-reset handset signing in with shared Gmail under active KDS policy fails closed to KITCHEN` | `2026-12-25 12:45` | `v1.4.0 (13)` | `v1.4.1 (14)` | `PASS` | Included in `173/173` Gradle run |
+| `TC-AUTH-022` | Authorized owner Counter device retains `COUNTER` role and biometric/forgot-PIN recovery | Unit | `KitchenReinstallSecurityTest.kt` → `authorized owner Counter device retains COUNTER role and biometric or recovery rights` | `2026-12-25 12:45` | `v1.4.0 (13)` | `v1.4.1 (14)` | `PASS` | Included in `173/173` Gradle run |
+| `TC-AUTH-023` | `deriveDeviceKey` creates per-shop salted `kdev_*` hash and never exposes raw `ANDROID_ID` | Unit | `KitchenReinstallSecurityTest.kt` → `deriveDeviceKey produces per-shop salted hash and never leaks raw android id` | `2026-12-25 12:45` | `v1.4.0 (13)` | `v1.4.1 (14)` | `PASS` | Included in `173/173` Gradle run |
+| `TC-AUTH-024` | `AuthScreen` hides biometrics & forgot-password and shows owner notice when Kitchen lock disables recovery | Robolectric UI | `KitchenReinstallSecurityTest.kt` → `AuthScreen hides biometrics and forgot password when kitchen device lock disables recovery` | `2026-12-25 12:45` | `v1.4.0 (13)` | `v1.4.1 (14)` | `PASS` | Verified with Compose test rule |
 
 ## Manual Device Smoke Checks
 
 | TC ID | Scenario / Expected Result | Type | Automated Ref | Date / Time (UTC) | Current Ver | Ver After Release | Status | Notes / Evidence |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| `TC-AUTH-M01` | Fresh install of `v1.3.1` release APK shows Google Sign-In screen (no sandbox bypass) | Manual | — | `2026-12-20 12:15` | `v1.3.0 (11)` | `v1.3.1 (12)` | `MANUAL-REQUIRED` | `BuildConfig.PREVIEW_SANDBOX_AUTH = false` & SHA-1 verified |
+| `TC-AUTH-M01` | Fresh install of release APK shows Google Sign-In screen (no sandbox bypass) | Manual | — | `2026-12-25 12:45` | `v1.4.0 (13)` | `v1.4.1 (14)` | `MANUAL-REQUIRED` | `BuildConfig.PREVIEW_SANDBOX_AUTH = false` verified |
 | `TC-AUTH-M02` | Cold-start returning owner unlocks with BiometricPrompt or App PIN without losing offline cache | Manual | — | `2026-12-20 12:15` | `v1.3.0 (11)` | `v1.3.1 (12)` | `MANUAL-REQUIRED` | Verify on physical device |
 | `TC-AUTH-M03` | Forgot Password re-authenticates via matching Google email and prompts for new PIN | Manual | — | `2026-12-20 12:15` | `v1.3.0 (11)` | `v1.3.1 (12)` | `MANUAL-REQUIRED` | Verify on physical device |
 | `TC-AUTH-M04` | Explicit Logout clears Home Screen widgets immediately and suppresses auto sign-in | Manual | — | `2026-12-20 12:15` | `v1.3.0 (11)` | `v1.3.1 (12)` | `MANUAL-REQUIRED` | Added `KadaiWidgetUpdater.refreshAll` in `executeLogoutNow` (`v1.3.1`) |
+| `TC-AUTH-M05` | Uninstall & reinstall app on Phone 2 (Kitchen handset), sign back into shared shop Gmail -> opens directly in locked Kitchen Queue (offline gate if airplane mode) | Manual | `TC-AUTH-020..024` | `2026-12-25 12:45` | `v1.4.0 (13)` | `v1.4.1 (14)` | `MANUAL-REQUIRED` | PoC verified in logic/UI tests (`walkthrough.md`); smoke on 2 physical devices |

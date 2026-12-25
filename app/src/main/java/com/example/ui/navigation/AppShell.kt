@@ -21,6 +21,7 @@ import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -81,6 +82,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
+import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.material3.rememberDrawerState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
@@ -88,6 +90,7 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -99,6 +102,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
@@ -126,9 +130,17 @@ import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
 import com.example.R
 import com.example.data.firebase.AccountCacheManager
+import com.example.data.firebase.FirestoreKitchenGateway
 import com.example.data.firebase.PendingOrderSyncScheduler
 import com.example.data.local.KadaiLocalDatabase
+import com.example.data.local.OrderSyncState
 import com.example.data.local.RoomOrderDraftRepository
+import com.example.kds.CapabilityGate
+import com.example.kds.DeviceRole
+import com.example.kds.KitchenDeviceSecurityPolicy
+import com.example.kds.PinProtectedTarget
+import com.example.ui.kds.KitchenQueueScreen
+import com.example.ui.kds.OwnerPinGuardDialog
 import com.example.data.model.AppLanguage
 import com.example.data.model.DiningTable
 import com.example.data.preferences.AppThemeController
@@ -139,6 +151,7 @@ import com.example.data.preferences.SharedPrefsAppUpdatePrefs
 import com.example.data.preferences.SharedPrefsBillAdjustmentPrefs
 import com.example.data.preferences.SharedPrefsCombosPrefs
 import com.example.data.preferences.SharedPrefsDietaryDisplayPrefs
+import com.example.data.preferences.SharedPrefsKdsPrefs
 import com.example.data.preferences.SharedPrefsSmartAlertPrefs
 import com.example.data.preferences.SharedPrefsTableManagementPrefs
 import com.example.data.repository.PreviewSandboxRepository
@@ -298,6 +311,9 @@ fun KadaiOrderApp(
     var isSwitchingAccount by remember { mutableStateOf(false) }
     var authLanguage by rememberSaveable { mutableStateOf(AppLanguage.ENGLISH) }
     var minSplashElapsed by remember { mutableStateOf(false) }
+    var policyCheckAttempt by remember { mutableIntStateOf(0) }
+    var preferServerPolicyCheck by remember { mutableStateOf(false) }
+    val kdsPrefs = remember(context) { SharedPrefsKdsPrefs(context.applicationContext) }
 
     val showSplash = !isPreviewSandbox && (
         !isAuthStateResolved ||
@@ -333,6 +349,7 @@ fun KadaiOrderApp(
                     readyUid = null
                     returningPrefs = null
                     isReturningPrefsResolved = false
+                    preferServerPolicyCheck = false
                     sessionGateViewModel.lockSession()
                 }
                 authSession = session
@@ -341,7 +358,7 @@ fun KadaiOrderApp(
         }
     }
 
-    LaunchedEffect(authSession.uidOrNull, isAuthStateResolved, isSessionUnlocked) {
+    LaunchedEffect(authSession.uidOrNull, isAuthStateResolved, isSessionUnlocked, policyCheckAttempt) {
         val activeSession = authSession
         val activeUid = activeSession.uidOrNull
         if (isAuthStateResolved && activeUid != null && isPreviewSandbox && activeSession is AuthSession.PreviewSandboxUser) {
@@ -352,8 +369,14 @@ fun KadaiOrderApp(
             isReturningPrefsResolved = false
             AccountCacheManager.ensureIsolatedForUser(context.applicationContext, activeUid)
             readyUid = activeUid
+            val deviceKey = kdsPrefs.getDeviceKey(activeUid)
             returningPrefs = RestaurantRepository(context.applicationContext)
-                .fetchReturningUserSecurityPrefs(activeUid)
+                .fetchReturningUserSecurityPrefs(
+                    userId = activeUid,
+                    deviceKey = deviceKey,
+                    preferServer = preferServerPolicyCheck
+                )
+            preferServerPolicyCheck = false
             isReturningPrefsResolved = true
         } else if (activeUid == null) {
             returningPrefs = null
@@ -377,8 +400,12 @@ fun KadaiOrderApp(
                     selectedLanguage = authLanguage,
                     onLanguageSelected = { authLanguage = it },
                     onAuthSuccess = {
+                        // Force fail-closed server verification of ShopKdsPolicy & ShopDeviceBinding
+                        // before granting access on fresh / reinstalled sign-ins.
+                        preferServerPolicyCheck = true
+                        returningPrefs = null
+                        isReturningPrefsResolved = false
                         authSession = authGateway.currentSession()
-                        sessionGateViewModel.unlockSession()
                     }
                 )
             }
@@ -392,7 +419,66 @@ fun KadaiOrderApp(
                 }
             } else {
                 val prefs = returningPrefs ?: ReturningSecurityPrefs()
-                if ((prefs.profileConfirmedMissing && prefs.settingsPinHash.isBlank()) || prefs.permissionDenied) {
+                val returningLanguage = if (prefs.hasProfile) prefs.language else authLanguage
+                val gateStrings = remember(returningLanguage) { AppStrings.get(returningLanguage) }
+                val localKdsConfig = remember(activeUid, prefs) { kdsPrefs.getConfig(activeUid) }
+                val trustedCounterUid = remember(activeUid, prefs) { kdsPrefs.getTrustedCounterUid() }
+                val resolution = remember(activeUid, localKdsConfig, trustedCounterUid, prefs) {
+                    KitchenDeviceSecurityPolicy.resolvePostAuthDeviceState(
+                        localConfig = localKdsConfig,
+                        localTrustedCounterUid = trustedCounterUid,
+                        currentUid = activeUid,
+                        cloudPolicy = prefs.kdsPolicy,
+                        cloudDevice = prefs.deviceBinding,
+                        hasConfiguredPin = prefs.settingsPinHash.isNotBlank()
+                    )
+                }
+
+                if (prefs.networkVerificationFailed && !prefs.permissionDenied) {
+                    KadaiOrderTheme(language = returningLanguage, darkTheme = isDarkTheme) {
+                        OfflineSecurityVerificationGate(
+                            strings = gateStrings,
+                            onRetry = {
+                                preferServerPolicyCheck = true
+                                isReturningPrefsResolved = false
+                                policyCheckAttempt++
+                            },
+                            onSwitchAccount = {
+                                isSwitchingAccount = true
+                                readyUid = null
+                                returningPrefs = null
+                                isReturningPrefsResolved = false
+                                preferServerPolicyCheck = false
+                                scope.launch {
+                                    authGateway.signOut(
+                                        credentialManager = credentialManager,
+                                        context = context,
+                                        onBeforeFirebaseSignOut = {
+                                            AccountCacheManager.teardownAndClearCache(context.applicationContext) {}
+                                        }
+                                    )
+                                    sessionGateViewModel.lockSession()
+                                    isSwitchingAccount = false
+                                    authSession = authGateway.currentSession()
+                                }
+                            }
+                        )
+                    }
+                } else if (resolution.forceOpenKitchenQueue) {
+                    LaunchedEffect(activeUid, prefs, resolution) {
+                        kdsPrefs.clearCounterTrust(activeUid)
+                        kdsPrefs.setKdsEnabled(activeUid, resolution.effectiveKdsEnabled)
+                        kdsPrefs.setDeviceRole(activeUid, DeviceRole.KITCHEN)
+                        kdsPrefs.setOwnerPinGuardEnabled(activeUid, resolution.effectiveOwnerPinGuard)
+                        sessionGateViewModel.unlockSession()
+                    }
+                    KadaiOrderTheme(language = returningLanguage, darkTheme = isDarkTheme) {
+                        Surface(
+                            modifier = Modifier.fillMaxSize(),
+                            color = MaterialTheme.colorScheme.background
+                        ) {}
+                    }
+                } else if ((prefs.profileConfirmedMissing && prefs.settingsPinHash.isBlank()) || prefs.permissionDenied) {
                     LaunchedEffect(activeUid, prefs) {
                         sessionGateViewModel.unlockSession()
                     }
@@ -403,48 +489,50 @@ fun KadaiOrderApp(
                         ) {}
                     }
                 } else {
-                    val returningLanguage = if (prefs.hasProfile) prefs.language else authLanguage
                     KadaiOrderTheme(language = returningLanguage, darkTheme = isDarkTheme) {
-                    AuthScreen(
-                        selectedLanguage = returningLanguage,
-                        onLanguageSelected = { authLanguage = it },
-                        onAuthSuccess = {
-                            authSession = authGateway.currentSession()
-                            sessionGateViewModel.unlockSession()
-                        },
-                        returningAccount = ReturningAuthAccount(
-                            uid = activeUid,
-                            email = activeSession.emailOrEmpty
-                                .ifBlank { activeSession.displayNameOrEmpty.ifBlank { activeUid } },
-                            settingsPinHash = prefs.settingsPinHash,
-                            biometricEnabled = prefs.biometricEnabled
-                        ),
-                        isSplashVisible = showSplash,
-                        isSwitchingAccount = isSwitchingAccount,
-                        onReturningUnlocked = { promptPasswordReset ->
-                            authSession = authGateway.currentSession()
-                            sessionGateViewModel.unlockSession(promptPasswordReset = promptPasswordReset)
-                        },
-                        onSwitchAccount = {
-                            isSwitchingAccount = true
-                            readyUid = null
-                            returningPrefs = null
-                            isReturningPrefsResolved = false
-                            scope.launch {
-                                authGateway.signOut(
-                                    credentialManager = credentialManager,
-                                    context = context,
-                                    onBeforeFirebaseSignOut = {
-                                        AccountCacheManager.teardownAndClearCache(context.applicationContext) {}
-                                    }
-                                )
-                                sessionGateViewModel.lockSession()
-                                isSwitchingAccount = false
+                        AuthScreen(
+                            selectedLanguage = returningLanguage,
+                            onLanguageSelected = { authLanguage = it },
+                            onAuthSuccess = {
                                 authSession = authGateway.currentSession()
+                                sessionGateViewModel.unlockSession()
+                            },
+                            returningAccount = ReturningAuthAccount(
+                                uid = activeUid,
+                                email = activeSession.emailOrEmpty
+                                    .ifBlank { activeSession.displayNameOrEmpty.ifBlank { activeUid } },
+                                settingsPinHash = prefs.settingsPinHash,
+                                biometricEnabled = prefs.biometricEnabled,
+                                allowBiometricUnlock = resolution.allowBiometricUnlock,
+                                allowForgotPinReset = resolution.allowForgotPinReset
+                            ),
+                            isSplashVisible = showSplash,
+                            isSwitchingAccount = isSwitchingAccount,
+                            onReturningUnlocked = { promptPasswordReset ->
+                                authSession = authGateway.currentSession()
+                                sessionGateViewModel.unlockSession(promptPasswordReset = promptPasswordReset)
+                            },
+                            onSwitchAccount = {
+                                isSwitchingAccount = true
+                                readyUid = null
+                                returningPrefs = null
+                                isReturningPrefsResolved = false
+                                preferServerPolicyCheck = false
+                                scope.launch {
+                                    authGateway.signOut(
+                                        credentialManager = credentialManager,
+                                        context = context,
+                                        onBeforeFirebaseSignOut = {
+                                            AccountCacheManager.teardownAndClearCache(context.applicationContext) {}
+                                        }
+                                    )
+                                    sessionGateViewModel.lockSession()
+                                    isSwitchingAccount = false
+                                    authSession = authGateway.currentSession()
+                                }
                             }
-                        }
-                    )
-                }
+                        )
+                    }
                 }
             }
         } else {
@@ -544,7 +632,10 @@ fun KadaiOrderApp(
                                         KadaiWidgetUpdater.refreshAll(appCtx)
                                     },
                                     isPreviewSandbox = isPreviewSandbox,
-                                    previewAuditTracker = if (isPreviewSandbox) previewAuditTracker else NoOpPreviewAuditTracker
+                                    previewAuditTracker = if (isPreviewSandbox) previewAuditTracker else NoOpPreviewAuditTracker,
+                                    kdsPrefs = SharedPrefsKdsPrefs(appCtx),
+                                    kitchenTicketDao = KadaiLocalDatabase.getInstance(appCtx).kitchenTicketDao(),
+                                    kitchenRemoteGateway = if (isPreviewSandbox) null else FirestoreKitchenGateway(appCtx)
                                 ) as T
                             }
                         }
@@ -565,6 +656,10 @@ fun KadaiOrderApp(
                         SmartShiftNotificationHelper.ensureChannels(appCtx)
                         KadaiWidgetUpdater.schedulePeriodicRefresh(appCtx)
                         viewModel.onSessionStarted()
+                    }
+                    val kdsConfigForSync by viewModel.kdsConfig.collectAsStateWithLifecycle()
+                    LaunchedEffect(viewModel, kdsConfigForSync.kdsEnabled) {
+                        viewModel.startKdsSyncIfEnabled()
                     }
 
                     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
@@ -1088,13 +1183,29 @@ private fun AuthenticatedNavRoot(
         }
     }
 
+    val kdsConfigForNav by viewModel.kdsConfig.collectAsStateWithLifecycle()
+    val isDedicatedKitchenMode = kdsConfigForNav.kdsEnabled && kdsConfigForNav.deviceRole == DeviceRole.KITCHEN
+
+    LaunchedEffect(isDedicatedKitchenMode, currentNavRoute) {
+        if (isDedicatedKitchenMode && currentNavRoute != null && currentNavRoute != ROUTE_SHELL) {
+            navController.popToShellSafely()
+        }
+    }
+
     var currentTab by rememberSaveable { mutableStateOf(TopTab.HOME) }
     var ordersCompletedTab by rememberSaveable { mutableStateOf(false) }
     var selectedOrderId by rememberSaveable { mutableStateOf<String?>(null) }
     var hasAutoRestoredDraftThisSession by rememberSaveable { mutableStateOf(false) }
 
-    LaunchedEffect(deepLinkTab) {
+    LaunchedEffect(deepLinkTab, isDedicatedKitchenMode) {
         if (!deepLinkTab.isNullOrBlank()) {
+            if (isDedicatedKitchenMode) {
+                selectedOrderId = null
+                hasAutoRestoredDraftThisSession = true
+                navController.popToShellSafely()
+                onConsumeDeepLinkTab()
+                return@LaunchedEffect
+            }
             val target = TopTab.entries.firstOrNull { it.name == deepLinkTab } ?: TopTab.HOME
             selectedOrderId = null
             ordersCompletedTab = false
@@ -1105,8 +1216,15 @@ private fun AuthenticatedNavRoot(
         }
     }
 
-    LaunchedEffect(widgetRoute) {
+    LaunchedEffect(widgetRoute, isDedicatedKitchenMode) {
         if (!widgetRoute.isNullOrBlank()) {
+            if (isDedicatedKitchenMode) {
+                selectedOrderId = null
+                hasAutoRestoredDraftThisSession = true
+                navController.popToShellSafely()
+                onConsumeWidgetRoute()
+                return@LaunchedEffect
+            }
             selectedOrderId = null
             ordersCompletedTab = false
             hasAutoRestoredDraftThisSession = true
@@ -1149,9 +1267,10 @@ private fun AuthenticatedNavRoot(
         widgetRoute,
         currentNavRoute,
         tableManagementEnabled,
-        quickPayNowEnabled
+        quickPayNowEnabled,
+        isDedicatedKitchenMode
     ) {
-        if (hasAutoRestoredDraftThisSession || !isDraftLoaded) return@LaunchedEffect
+        if (isDedicatedKitchenMode || hasAutoRestoredDraftThisSession || !isDraftLoaded) return@LaunchedEffect
         val draft = ongoingDraft
         val shouldRestore = deepLinkTab.isNullOrBlank() &&
             widgetRoute.isNullOrBlank() &&
@@ -1278,6 +1397,12 @@ private fun AuthenticatedNavRoot(
                 }
             )
         ) { entry ->
+            if (isDedicatedKitchenMode) {
+                LaunchedEffect(isDedicatedKitchenMode) {
+                    navController.popToShellSafely()
+                }
+                return@composable
+            }
             val preselectTableId = entry.arguments?.getString(ROUTE_NEW_ORDER_ARG).orEmpty()
             Surface(
                 modifier = Modifier.fillMaxSize(),
@@ -1317,6 +1442,12 @@ private fun AuthenticatedNavRoot(
         }
 
         composable(ROUTE_PAYMENT_QUICK) {
+            if (isDedicatedKitchenMode) {
+                LaunchedEffect(isDedicatedKitchenMode) {
+                    navController.popToShellSafely()
+                }
+                return@composable
+            }
             var retainedDraft by remember { mutableStateOf(quickCheckoutDraft) }
             val currentQuickDraft = quickCheckoutDraft
             if (currentQuickDraft != null && currentQuickDraft.lines.isNotEmpty()) {
@@ -1381,6 +1512,12 @@ private fun AuthenticatedNavRoot(
             route = ROUTE_PAYMENT,
             arguments = listOf(navArgument("orderId") { type = NavType.StringType })
         ) { entry ->
+            if (isDedicatedKitchenMode) {
+                LaunchedEffect(isDedicatedKitchenMode) {
+                    navController.popToShellSafely()
+                }
+                return@composable
+            }
             val orderId = entry.arguments?.getString("orderId").orEmpty()
             val liveOrder = snapshot.orders.firstOrNull { it.id == orderId }
             var retainedOrder by remember(orderId) { mutableStateOf(liveOrder) }
@@ -1388,20 +1525,29 @@ private fun AuthenticatedNavRoot(
                 retainedOrder = liveOrder
             }
             val activeOrder = liveOrder ?: retainedOrder
-            val canOpenPayment = remember(orderId) {
-                InputSanitizer.isValidDocumentId(orderId) &&
-                    liveOrder?.statusEnum == com.example.data.model.OrderStatus.ORDERED
+            var initiallyValid by remember(orderId) {
+                mutableStateOf(
+                    InputSanitizer.isValidDocumentId(orderId) &&
+                        liveOrder?.statusEnum == com.example.data.model.OrderStatus.ORDERED
+                )
             }
+            val cancelledByKitchenOrCounter = liveOrder?.statusEnum == com.example.data.model.OrderStatus.CANCELLED
+            val canStayOnPayment = initiallyValid && !cancelledByKitchenOrCounter
             var isExiting by remember(orderId) { mutableStateOf(false) }
             TrackScreenJankState("Payment")
             Surface(
                 modifier = Modifier.fillMaxSize(),
                 color = MaterialTheme.colorScheme.background
             ) {
-                if (activeOrder == null || !canOpenPayment) {
-                    LaunchedEffect(orderId, canOpenPayment, isExiting) {
+                if (activeOrder == null || !canStayOnPayment) {
+                    LaunchedEffect(orderId, canStayOnPayment, cancelledByKitchenOrCounter, isExiting) {
                         if (!isExiting) {
                             isExiting = true
+                            if (cancelledByKitchenOrCounter) {
+                                scope.launch {
+                                    snackbarHostState.showSnackbar(strings.kdsOrderCancelledByKitchenMsg)
+                                }
+                            }
                             navController.popBackStackSafely()
                         }
                     }
@@ -1465,8 +1611,31 @@ private fun AdaptiveMainShell(
     val scope = rememberCoroutineScope()
     val drawerState = rememberDrawerState(initialValue = DrawerValue.Closed)
     var showCloseDialog by remember { mutableStateOf(false) }
+    var isPeekingKitchen by remember { mutableStateOf(false) }
+    var showExitKitchenPinDialog by remember { mutableStateOf(false) }
+    var showReportsPinDialog by remember { mutableStateOf(false) }
+    val kdsConfig by viewModel.kdsConfig.collectAsStateWithLifecycle()
+    val hasConfiguredPin = !snapshot.profile?.settingsPinHash.isNullOrBlank()
+    val isDedicatedKitchenMode = kdsConfig.kdsEnabled && kdsConfig.deviceRole == DeviceRole.KITCHEN
 
-    BackHandler(enabled = currentTab != TopTab.HOME) {
+    val requestSelectTab: (TopTab) -> Unit = { target ->
+        if (target == TopTab.SALES &&
+            CapabilityGate.requiresOwnerPin(kdsConfig.ownerPinGuardEnabled, hasConfiguredPin, PinProtectedTarget.REPORTS) &&
+            !viewModel.isSettingsUnlocked.value
+        ) {
+            showReportsPinDialog = true
+        } else {
+            onSelectTab(target)
+        }
+    }
+
+    LaunchedEffect(kdsConfig.kdsEnabled) {
+        if (!kdsConfig.kdsEnabled) {
+            isPeekingKitchen = false
+        }
+    }
+
+    BackHandler(enabled = !isDedicatedKitchenMode && !isPeekingKitchen && currentTab != TopTab.HOME) {
         if (currentTab == TopTab.ORDERS && selectedOrderId != null) {
             onSelectOrder(null)
         } else {
@@ -1474,13 +1643,60 @@ private fun AdaptiveMainShell(
         }
     }
 
-    BackHandler(enabled = currentTab == TopTab.HOME) {
+    BackHandler(enabled = !isDedicatedKitchenMode && !isPeekingKitchen && currentTab == TopTab.HOME) {
         showCloseDialog = true
     }
 
     val restaurantTitle = snapshot.profile?.restaurantName?.ifBlank { strings.appTitle } ?: strings.appTitle
     val ownerName = snapshot.profile?.ownerName.orEmpty()
     val mobileNumber = snapshot.profile?.mobileNumber.orEmpty()
+
+    if (isDedicatedKitchenMode || isPeekingKitchen) {
+        KitchenQueueScreen(
+            shopTitle = restaurantTitle,
+            currentBizDate = currentBizDate,
+            strings = strings,
+            viewModel = viewModel,
+            isDedicatedKitchenMode = isDedicatedKitchenMode,
+            syncPillContent = {
+                SyncStatusPill(
+                    viewModel = viewModel,
+                    strings = strings,
+                    onClick = { viewModel.replayPendingOrdersNonBlocking() }
+                )
+            },
+            onExitToCounter = {
+                if (isDedicatedKitchenMode) {
+                    if (CapabilityGate.requiresOwnerPin(
+                            ownerPinGuardEnabled = kdsConfig.ownerPinGuardEnabled,
+                            hasConfiguredPin = hasConfiguredPin,
+                            target = PinProtectedTarget.EXIT_KITCHEN_MODE
+                        )
+                    ) {
+                        showExitKitchenPinDialog = true
+                    } else {
+                        viewModel.setDeviceRole(DeviceRole.COUNTER)
+                    }
+                } else {
+                    isPeekingKitchen = false
+                }
+            },
+            onShowMessage = onShowMessage
+        )
+        if (showExitKitchenPinDialog) {
+            val expectedPinHash = snapshot.profile?.settingsPinHash.orEmpty()
+            OwnerPinGuardDialog(
+                strings = strings,
+                onVerifyPin = { input -> viewModel.verifySettingsPin(input, expectedPinHash) },
+                onSuccess = {
+                    showExitKitchenPinDialog = false
+                    viewModel.authorizeCounterRoleAfterPinVerified()
+                },
+                onDismiss = { showExitKitchenPinDialog = false }
+            )
+        }
+        return
+    }
 
     BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
         val width = maxWidth
@@ -1495,10 +1711,12 @@ private fun AdaptiveMainShell(
             } else {
                 0.dp
             }
+            val topBarScrollBehavior = TopAppBarDefaults.pinnedScrollBehavior()
             CompositionLocalProvider(LocalFloatingBottomBarInset provides floatingBarInset) {
             Box(modifier = Modifier.fillMaxSize()) {
             Scaffold(
                 containerColor = KadaiTheme.colors.kolamWhite,
+                modifier = Modifier.nestedScroll(topBarScrollBehavior.nestedScrollConnection),
                 contentWindowInsets = if (showCompactBottomBar) {
                     WindowInsets.systemBars.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal)
                 } else {
@@ -1518,6 +1736,7 @@ private fun AdaptiveMainShell(
                 },
                 topBar = {
                     TopAppBar(
+                        scrollBehavior = topBarScrollBehavior,
                         title = {
                             Text(
                                 text = restaurantTitle,
@@ -1558,10 +1777,27 @@ private fun AdaptiveMainShell(
                                     )
                                 }
                             }
-                            SyncStatusPill(viewModel = viewModel, strings = strings)
+                            if (kdsConfig.kdsEnabled) {
+                                IconButton(
+                                    onClick = { isPeekingKitchen = true },
+                                    modifier = Modifier.testTag("topbar_open_kitchen_button")
+                                ) {
+                                    Icon(
+                                        imageVector = AppIcons.Restaurant,
+                                        contentDescription = strings.kdsOpenKitchenDesc,
+                                        tint = KadaiTheme.colors.filterCoffee
+                                    )
+                                }
+                            }
+                            SyncStatusPill(
+                                viewModel = viewModel,
+                                strings = strings,
+                                onClick = { viewModel.replayPendingOrdersNonBlocking() }
+                            )
                         },
                         colors = TopAppBarDefaults.topAppBarColors(
-                            containerColor = KadaiTheme.colors.surfaceWhite,
+                            containerColor = KadaiTheme.colors.kolamWhite,
+                            scrolledContainerColor = KadaiTheme.colors.surfaceWhite,
                             titleContentColor = KadaiTheme.colors.filterCoffee,
                             navigationIconContentColor = KadaiTheme.colors.filterCoffee
                         )
@@ -1675,8 +1911,8 @@ private fun AdaptiveMainShell(
                         }
                     },
                     onOpenNewOrder = onOpenNewOrder,
-                    onSelectSales = { onSelectTab(TopTab.SALES) },
-                    onSelectSettings = { onSelectTab(TopTab.SETTINGS) },
+                    onSelectSales = { requestSelectTab(TopTab.SALES) },
+                    onSelectSettings = { requestSelectTab(TopTab.SETTINGS) },
                     showNewOrderAction = showNewOrderForTab,
                     modifier = Modifier.align(Alignment.BottomCenter)
                 )
@@ -1699,7 +1935,7 @@ private fun AdaptiveMainShell(
                                 mobileNumber = mobileNumber,
                                 currentTab = currentTab,
                                 strings = strings,
-                                onSelectTab = onSelectTab,
+                                onSelectTab = requestSelectTab,
                                 showNewOrderAction = showNewOrderForTab,
                                 onOpenNewOrder = onOpenNewOrder
                             )
@@ -1766,14 +2002,14 @@ private fun AdaptiveMainShell(
                             icon = AppIcons.BarChart,
                             label = strings.navSales,
                             tag = "rail_sales",
-                            onClick = { onSelectTab(TopTab.SALES) }
+                            onClick = { requestSelectTab(TopTab.SALES) }
                         )
                         RailItem(
                             selected = currentTab == TopTab.SETTINGS,
                             icon = Icons.Rounded.Settings,
                             label = strings.navSettings,
                             tag = "rail_settings",
-                            onClick = { onSelectTab(TopTab.SETTINGS) }
+                            onClick = { requestSelectTab(TopTab.SETTINGS) }
                         )
                         Spacer(Modifier.weight(1f))
                         Spacer(Modifier.height(12.dp))
@@ -1806,7 +2042,7 @@ private fun AdaptiveMainShell(
                                 strings = strings,
                                 onSelectTab = { tab ->
                                     scope.launch { drawerState.close() }
-                                    onSelectTab(tab)
+                                    requestSelectTab(tab)
                                 },
                                 showNewOrderAction = false,
                                 onOpenNewOrder = {
@@ -1850,33 +2086,80 @@ private fun AdaptiveMainShell(
             }
         )
     }
+
+    if (showReportsPinDialog) {
+        val expectedPinHash = snapshot.profile?.settingsPinHash.orEmpty()
+        OwnerPinGuardDialog(
+            strings = strings,
+            onVerifyPin = { input -> viewModel.verifySettingsPin(input, expectedPinHash) },
+            onSuccess = {
+                showReportsPinDialog = false
+                viewModel.unlockSettings()
+                onSelectTab(TopTab.SALES)
+            },
+            onDismiss = { showReportsPinDialog = false }
+        )
+    }
 }
 
 @Composable
-private fun SyncStatusPill(
+internal fun SyncStatusPill(
     viewModel: MainViewModel,
-    strings: UiStrings
+    strings: UiStrings,
+    onClick: () -> Unit
 ) {
     val hasPendingWrites by viewModel.hasPendingWrites.collectAsStateWithLifecycle()
+    val pendingSyncOrders by viewModel.pendingSyncOrders.collectAsStateWithLifecycle()
+    val pendingSyncTickets by viewModel.pendingSyncTickets.collectAsStateWithLifecycle()
     val isCloudSyncing by viewModel.isCloudSyncing.collectAsStateWithLifecycle()
     val isOnline by viewModel.isOnline.collectAsStateWithLifecycle()
 
-    val isSynced = isOnline && !hasPendingWrites && !isCloudSyncing
+    val pendingCount = pendingSyncOrders.size + pendingSyncTickets.size
+    val hasNeedsAttention = isOnline && !isCloudSyncing && (
+        pendingSyncOrders.any {
+            it.resolvedSyncState == OrderSyncState.NEEDS_ATTENTION ||
+                it.resolvedSyncState == OrderSyncState.NON_TRANSIENT_ERROR
+        } || pendingSyncTickets.any {
+            it.syncState == OrderSyncState.NEEDS_ATTENTION ||
+                it.syncState == OrderSyncState.NON_TRANSIENT_ERROR
+        }
+    )
+    val isSynced = isOnline && !hasPendingWrites && pendingCount == 0 && !isCloudSyncing
     val icon = when {
+        hasNeedsAttention -> AppIcons.ErrorOutline
         isSynced -> AppIcons.CloudDone
         isOnline -> AppIcons.Sync
         else -> AppIcons.CloudOff
     }
     val statusDescription = when {
+        hasNeedsAttention -> strings.syncStatusNeedsAttention
         isSynced -> strings.syncedStatusLabel
         isOnline -> strings.syncingChangesLabel
         else -> strings.pendingSyncStatusLabel
     }
+    val pillBackground = when {
+        hasNeedsAttention -> KadaiTheme.colors.chilliSoft
+        isSynced -> KadaiTheme.colors.bananaLeafSoft
+        else -> KadaiTheme.colors.turmericSoft
+    }
+    val iconTint = when {
+        hasNeedsAttention -> KadaiTheme.colors.chilli
+        isSynced -> KadaiTheme.colors.bananaLeaf
+        else -> KadaiTheme.colors.filterCoffee
+    }
+    val labelText = when {
+        hasNeedsAttention -> "Sync paused"
+        isOnline -> "Syncing"
+        else -> "Offline"
+    }
     Surface(
         shape = CircleShape,
-        color = if (isSynced) KadaiTheme.colors.bananaLeafSoft else KadaiTheme.colors.turmericSoft,
+        color = pillBackground,
         modifier = Modifier
-            .padding(end = 10.dp)
+            .padding(end = 6.dp)
+            .minimumInteractiveComponentSize()
+            .clip(CircleShape)
+            .clickable(enabled = !isSynced, onClick = onClick)
             .testTag("topbar_sync_status_pill")
     ) {
         Row(
@@ -1887,15 +2170,15 @@ private fun SyncStatusPill(
             Icon(
                 imageVector = icon,
                 contentDescription = statusDescription,
-                tint = if (isSynced) KadaiTheme.colors.bananaLeaf else KadaiTheme.colors.filterCoffee,
+                tint = iconTint,
                 modifier = Modifier.size(16.dp)
             )
             if (!isSynced) {
                 Text(
-                    text = if (isOnline) "Syncing" else "Pending",
+                    text = labelText,
                     style = MaterialTheme.typography.labelSmall,
                     fontWeight = FontWeight.SemiBold,
-                    color = KadaiTheme.colors.filterCoffee,
+                    color = if (hasNeedsAttention) KadaiTheme.colors.chilli else KadaiTheme.colors.filterCoffee,
                     maxLines = 1
                 )
             }
@@ -2085,3 +2368,102 @@ private fun RailItem(
         modifier = Modifier.testTag(tag)
     )
 }
+
+@Composable
+private fun OfflineSecurityVerificationGate(
+    strings: UiStrings,
+    onRetry: () -> Unit,
+    onSwitchAccount: () -> Unit
+) {
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(KadaiTheme.colors.kolamWhite)
+            .systemBarsPadding()
+            .padding(24.dp),
+        contentAlignment = Alignment.Center
+    ) {
+        Surface(
+            modifier = Modifier
+                .fillMaxWidth()
+                .widthIn(max = 460.dp)
+                .testTag("security_verify_offline_card"),
+            shape = MaterialTheme.shapes.large,
+            color = KadaiTheme.colors.surfaceWhite,
+            border = BorderStroke(1.dp, KadaiTheme.colors.steel),
+            shadowElevation = 2.dp
+        ) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(24.dp),
+                horizontalAlignment = Alignment.CenterHorizontally
+            ) {
+                Surface(
+                    shape = CircleShape,
+                    color = KadaiTheme.colors.bananaLeafSoft,
+                    modifier = Modifier.size(64.dp)
+                ) {
+                    Box(contentAlignment = Alignment.Center) {
+                        Icon(
+                            imageVector = Icons.Rounded.Lock,
+                            contentDescription = strings.securityVerifyOfflineTitle,
+                            tint = KadaiTheme.colors.bananaLeaf,
+                            modifier = Modifier.size(30.dp)
+                        )
+                    }
+                }
+                Spacer(Modifier.height(16.dp))
+                Text(
+                    text = strings.securityVerifyOfflineTitle,
+                    style = MaterialTheme.typography.titleLarge,
+                    fontWeight = FontWeight.Bold,
+                    color = KadaiTheme.colors.filterCoffee,
+                    textAlign = TextAlign.Center
+                )
+                Spacer(Modifier.height(8.dp))
+                Text(
+                    text = strings.securityVerifyOfflineBody,
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = KadaiTheme.colors.filterCoffeeMuted,
+                    textAlign = TextAlign.Center
+                )
+                Spacer(Modifier.height(24.dp))
+                Button(
+                    onClick = onRetry,
+                    shape = CircleShape,
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = KadaiTheme.colors.bananaLeaf,
+                        contentColor = Color.White
+                    ),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(48.dp)
+                        .testTag("retry_verification_button")
+                ) {
+                    Text(
+                        text = strings.retryVerificationButton,
+                        fontWeight = FontWeight.Bold
+                    )
+                }
+                Spacer(Modifier.height(10.dp))
+                OutlinedButton(
+                    onClick = onSwitchAccount,
+                    shape = CircleShape,
+                    border = BorderStroke(1.dp, KadaiTheme.colors.steel),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(48.dp)
+                        .testTag("offline_gate_switch_account_button")
+                ) {
+                    Text(
+                        text = strings.switchAccountSignOut,
+                        color = KadaiTheme.colors.filterCoffee,
+                        fontWeight = FontWeight.SemiBold
+                    )
+                }
+            }
+        }
+    }
+}
+

@@ -16,8 +16,9 @@ android {
     applicationId = "com.aistudio.kadaiorder.rkmpxq"
     minSdk = 24
     targetSdk = 36
-    versionCode = 12
-    versionName = "1.3.1"
+    versionCode = 14
+    versionName = "1.4.1"
+    buildConfigField("String", "RELEASE_READ_TOKEN", "\"\"")
 
     testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
   }
@@ -79,12 +80,12 @@ android {
 providers.fileContents(rootProject.layout.projectDirectory.file(".env")).asText.orNull
 providers.environmentVariable("RELEASE_REPO_OWNER").orNull
 providers.environmentVariable("RELEASE_REPO_NAME").orNull
-providers.environmentVariable("RELEASE_READ_TOKEN").orNull
 secrets {
   propertiesFileName = ".env"
   defaultPropertiesFileName = ".env.example"
   ignoreList.add("FIREBASE_APPCHECK_DEBUG_TOKEN")
   ignoreList.add("RELEASE_PUBLISH_TOKEN")
+  ignoreList.add("RELEASE_READ_TOKEN")
 }
 
 googleServices { missingGoogleServicesStrategy = MissingGoogleServicesStrategy.WARN }

@@ -2,6 +2,8 @@ package com.example.ui.sales
 
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
@@ -20,6 +22,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -32,15 +35,17 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.DateRange
 import androidx.compose.material.icons.rounded.Share
 import com.example.ui.theme.AppIcons
-import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.BottomSheetDefaults
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -80,6 +85,9 @@ import com.example.ui.RestaurantSnapshot
 import com.example.ui.components.LocalFloatingBottomBarInset
 import com.example.ui.components.SegmentedTabOption
 import com.example.ui.components.SlidingSegmentedControl
+import com.example.ui.components.kadaiCardBorder
+import com.example.ui.components.kadaiCardElevation
+import com.example.ui.components.rememberKadaiHaptics
 import com.example.ui.orders.showDatePicker
 import com.example.ui.theme.KadaiTheme
 import com.example.data.model.RestaurantOrder
@@ -97,6 +105,7 @@ import kotlinx.coroutines.withContext
 import java.util.Locale
 import kotlin.math.roundToInt
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun SalesScreen(
     snapshot: RestaurantSnapshot,
@@ -574,115 +583,132 @@ fun SalesScreen(
                     }
 
                     if (showCsvDialog) {
-                        AlertDialog(
+                        val csvHaptics = rememberKadaiHaptics()
+                        ModalBottomSheet(
                             onDismissRequest = { showCsvDialog = false },
                             containerColor = KadaiTheme.colors.surfaceWhite,
-                            title = {
+                            dragHandle = { BottomSheetDefaults.DragHandle(color = KadaiTheme.colors.steel) }
+                        ) {
+                            val dateRangeDisplay = if (isSingleDay) {
+                                BusinessDayUtils.formatDisplayDate(effectiveStart)
+                            } else {
+                                "${BusinessDayUtils.formatDisplayDate(effectiveStart)} – ${BusinessDayUtils.formatDisplayDate(effectiveEnd)}"
+                            }
+                            Column(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .navigationBarsPadding()
+                                    .padding(horizontal = 20.dp)
+                                    .padding(bottom = 24.dp),
+                                verticalArrangement = Arrangement.spacedBy(12.dp)
+                            ) {
                                 Text(
                                     text = strings.salesExportCsvTitle,
                                     style = MaterialTheme.typography.titleLarge,
                                     fontWeight = FontWeight.Bold,
                                     color = KadaiTheme.colors.filterCoffee
                                 )
-                            },
-                            text = {
-                                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                                    val dateRangeDisplay = if (isSingleDay) {
-                                        BusinessDayUtils.formatDisplayDate(effectiveStart)
-                                    } else {
-                                        "${BusinessDayUtils.formatDisplayDate(effectiveStart)} – ${BusinessDayUtils.formatDisplayDate(effectiveEnd)}"
-                                    }
-                                    Text(
-                                        text = "$dateRangeDisplay · ${matchingCompletedOrders.size} ${strings.navOrders}",
-                                        style = MaterialTheme.typography.bodyMedium,
-                                        color = KadaiTheme.colors.filterCoffeeMuted
-                                    )
-                                    Button(
-                                        colors = ButtonDefaults.buttonColors(containerColor = KadaiTheme.colors.bananaLeaf),
-                                        contentPadding = PaddingValues(horizontal = 16.dp, vertical = 12.dp),
-                                        modifier = Modifier
-                                            .fillMaxWidth()
-                                            .heightIn(min = 48.dp)
-                                            .testTag("sales_save_csv_dialog_button"),
-                                        onClick = {
-                                            showCsvDialog = false
-                                            val fileName = SalesReportExporter.buildSalesCsvFileName(
-                                                restaurantName = snapshot.profile?.restaurantName.orEmpty(),
-                                                startDate = effectiveStart,
-                                                endDate = effectiveEnd
-                                            )
-                                            saveCsvLauncher.launch(fileName)
-                                        }
-                                    ) {
-                                        Icon(AppIcons.ArrowDownward, contentDescription = null, modifier = Modifier.size(18.dp))
-                                        Spacer(Modifier.width(8.dp))
-                                        Text(
-                                            text = strings.salesSaveCsvButton,
-                                            style = MaterialTheme.typography.labelLarge,
-                                            maxLines = 1,
-                                            softWrap = false,
-                                            overflow = TextOverflow.Ellipsis
+                                Text(
+                                    text = "$dateRangeDisplay · ${matchingCompletedOrders.size} ${strings.navOrders}",
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    color = KadaiTheme.colors.filterCoffeeMuted
+                                )
+                                Button(
+                                    shape = CircleShape,
+                                    colors = ButtonDefaults.buttonColors(containerColor = KadaiTheme.colors.bananaLeaf),
+                                    contentPadding = PaddingValues(horizontal = 16.dp, vertical = 12.dp),
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .heightIn(min = 50.dp)
+                                        .testTag("sales_save_csv_dialog_button"),
+                                    onClick = {
+                                        csvHaptics.confirm()
+                                        showCsvDialog = false
+                                        val fileName = SalesReportExporter.buildSalesCsvFileName(
+                                            restaurantName = snapshot.profile?.restaurantName.orEmpty(),
+                                            startDate = effectiveStart,
+                                            endDate = effectiveEnd
                                         )
+                                        saveCsvLauncher.launch(fileName)
                                     }
-                                    OutlinedButton(
-                                        border = BorderStroke(1.dp, KadaiTheme.colors.steel),
-                                        contentPadding = PaddingValues(horizontal = 16.dp, vertical = 12.dp),
-                                        modifier = Modifier
-                                            .fillMaxWidth()
-                                            .heightIn(min = 48.dp)
-                                            .testTag("sales_share_csv_dialog_button"),
-                                        onClick = {
-                                            showCsvDialog = false
-                                            isExportingReport = true
-                                            exportStatusText = null
-                                            scope.launch {
-                                                try {
-                                                    val fileName = SalesReportExporter.buildSalesCsvFileName(
-                                                        restaurantName = snapshot.profile?.restaurantName.orEmpty(),
-                                                        startDate = effectiveStart,
-                                                        endDate = effectiveEnd
-                                                    )
-                                                    val csv = withContext(Dispatchers.Default) {
-                                                        SalesReportExporter.buildSalesCsv(matchingCompletedOrders, snapshot.profile)
-                                                    }
-                                                    val uri = withContext(Dispatchers.IO) {
-                                                        ExportFileUtils.writeExportFileToCache(context, fileName, csv)
-                                                    }
-                                                    ExportFileUtils.shareExportFile(
-                                                        context = context,
-                                                        uri = uri,
-                                                        mimeType = "text/csv",
-                                                        subject = "${snapshot.profile?.restaurantName?.ifBlank { "KadaiOrder" } ?: "KadaiOrder"} CSV ($dateRangeDisplay)",
-                                                        chooserTitle = strings.salesShareCsvButton
-                                                    ).onFailure { err ->
-                                                        exportStatusIsError = true
-                                                        exportStatusText = err.localizedMessage ?: "No app available to share CSV."
-                                                    }
-                                                } catch (e: Exception) {
-                                                    exportStatusIsError = true
-                                                    exportStatusText = e.localizedMessage ?: "Failed to export CSV."
-                                                } finally {
-                                                    isExportingReport = false
+                                ) {
+                                    Icon(AppIcons.ArrowDownward, contentDescription = null, modifier = Modifier.size(18.dp))
+                                    Spacer(Modifier.width(8.dp))
+                                    Text(
+                                        text = strings.salesSaveCsvButton,
+                                        style = MaterialTheme.typography.labelLarge,
+                                        fontWeight = FontWeight.Bold,
+                                        maxLines = 1,
+                                        softWrap = false,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                }
+                                OutlinedButton(
+                                    shape = CircleShape,
+                                    border = BorderStroke(1.dp, KadaiTheme.colors.steel),
+                                    contentPadding = PaddingValues(horizontal = 16.dp, vertical = 12.dp),
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .heightIn(min = 50.dp)
+                                        .testTag("sales_share_csv_dialog_button"),
+                                    onClick = {
+                                        csvHaptics.tick()
+                                        showCsvDialog = false
+                                        isExportingReport = true
+                                        exportStatusText = null
+                                        scope.launch {
+                                            try {
+                                                val fileName = SalesReportExporter.buildSalesCsvFileName(
+                                                    restaurantName = snapshot.profile?.restaurantName.orEmpty(),
+                                                    startDate = effectiveStart,
+                                                    endDate = effectiveEnd
+                                                )
+                                                val csv = withContext(Dispatchers.Default) {
+                                                    SalesReportExporter.buildSalesCsv(matchingCompletedOrders, snapshot.profile)
                                                 }
+                                                val uri = withContext(Dispatchers.IO) {
+                                                    ExportFileUtils.writeExportFileToCache(context, fileName, csv)
+                                                }
+                                                ExportFileUtils.shareExportFile(
+                                                    context = context,
+                                                    uri = uri,
+                                                    mimeType = "text/csv",
+                                                    subject = "${snapshot.profile?.restaurantName?.ifBlank { "KadaiOrder" } ?: "KadaiOrder"} CSV ($dateRangeDisplay)",
+                                                    chooserTitle = strings.salesShareCsvButton
+                                                ).onFailure { err ->
+                                                    exportStatusIsError = true
+                                                    exportStatusText = err.localizedMessage ?: "No app available to share CSV."
+                                                }
+                                            } catch (e: Exception) {
+                                                exportStatusIsError = true
+                                                exportStatusText = e.localizedMessage ?: "Failed to export CSV."
+                                            } finally {
+                                                isExportingReport = false
                                             }
                                         }
-                                    ) {
-                                        Icon(Icons.Rounded.Share, contentDescription = null, tint = KadaiTheme.colors.bananaLeaf, modifier = Modifier.size(18.dp))
-                                        Spacer(Modifier.width(8.dp))
-                                        Text(
-                                            text = strings.salesShareCsvButton,
-                                            style = MaterialTheme.typography.labelLarge,
-                                            color = KadaiTheme.colors.bananaLeaf,
-                                            maxLines = 1,
-                                            softWrap = false,
-                                            overflow = TextOverflow.Ellipsis
-                                        )
                                     }
+                                ) {
+                                    Icon(Icons.Rounded.Share, contentDescription = null, tint = KadaiTheme.colors.bananaLeaf, modifier = Modifier.size(18.dp))
+                                    Spacer(Modifier.width(8.dp))
+                                    Text(
+                                        text = strings.salesShareCsvButton,
+                                        style = MaterialTheme.typography.labelLarge,
+                                        color = KadaiTheme.colors.bananaLeaf,
+                                        fontWeight = FontWeight.SemiBold,
+                                        maxLines = 1,
+                                        softWrap = false,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
                                 }
-                            },
-                            confirmButton = {},
-                            dismissButton = {
-                                TextButton(onClick = { showCsvDialog = false }) {
+                                TextButton(
+                                    onClick = {
+                                        csvHaptics.tick()
+                                        showCsvDialog = false
+                                    },
+                                    modifier = Modifier
+                                        .align(Alignment.CenterHorizontally)
+                                        .heightIn(min = 48.dp)
+                                ) {
                                     Text(
                                         text = strings.cancel,
                                         maxLines = 1,
@@ -691,7 +717,7 @@ fun SalesScreen(
                                     )
                                 }
                             }
-                        )
+                        }
                     }
 
                     val cutoffMins = remember(snapshot.profile, todayBizDate) {
@@ -1059,7 +1085,8 @@ private fun SalesKpiCard(
     Surface(
         shape = MaterialTheme.shapes.large,
         color = KadaiTheme.colors.surfaceWhite,
-        border = BorderStroke(1.dp, KadaiTheme.colors.steel),
+        shadowElevation = kadaiCardElevation(isInteractive = false),
+        border = kadaiCardBorder(),
         modifier = modifier
     ) {
         Column(
@@ -1129,7 +1156,8 @@ private fun Last7DaysBarChartCard(
     Surface(
         shape = MaterialTheme.shapes.large,
         color = KadaiTheme.colors.surfaceWhite,
-        border = BorderStroke(1.dp, KadaiTheme.colors.steel),
+        shadowElevation = kadaiCardElevation(isInteractive = false),
+        border = kadaiCardBorder(),
         modifier = Modifier.fillMaxWidth()
     ) {
         Column(
@@ -1152,9 +1180,15 @@ private fun Last7DaysBarChartCard(
                 horizontalArrangement = Arrangement.spacedBy(if (useHorizontalScroll) 6.dp else 4.dp),
                 verticalAlignment = Alignment.Bottom
             ) {
+                val chartHaptics = rememberKadaiHaptics()
                 bars.forEach { bar ->
                     val isSelected = selectedDate.isNotEmpty() && bar.businessDate == selectedDate
-                    val ratio = (bar.totalSalesPaise.toFloat() / maxSales.toFloat()).coerceIn(0f, 1f)
+                    val targetRatio = (bar.totalSalesPaise.toFloat() / maxSales.toFloat()).coerceIn(0f, 1f)
+                    val animatedRatio by animateFloatAsState(
+                        targetValue = targetRatio,
+                        animationSpec = spring(dampingRatio = 0.78f, stiffness = 420f),
+                        label = "salesBarRatio_${bar.businessDate}"
+                    )
                     val colModifier = if (useHorizontalScroll) {
                         Modifier.width(52.dp)
                     } else {
@@ -1164,7 +1198,10 @@ private fun Last7DaysBarChartCard(
                         horizontalAlignment = Alignment.CenterHorizontally,
                         verticalArrangement = Arrangement.spacedBy(4.dp),
                         modifier = colModifier
-                            .clickable { onSelectBarDate(bar.businessDate) }
+                            .clickable {
+                                chartHaptics.tick()
+                                onSelectBarDate(bar.businessDate)
+                            }
                             .padding(vertical = 4.dp)
                     ) {
                         Text(
@@ -1186,7 +1223,7 @@ private fun Last7DaysBarChartCard(
                             val barWidth = size.width * 0.56f
                             val x = (size.width - barWidth) / 2f
                             val minBarHeight = 6.dp.toPx()
-                            val barHeight = (size.height * ratio).coerceAtLeast(minBarHeight)
+                            val barHeight = (size.height * animatedRatio).coerceAtLeast(minBarHeight)
                             drawRoundRect(
                                 color = barColor,
                                 topLeft = Offset(x, size.height - barHeight),
@@ -1242,7 +1279,8 @@ private fun SplitCard(
     Surface(
         shape = MaterialTheme.shapes.large,
         color = KadaiTheme.colors.surfaceWhite,
-        border = BorderStroke(1.dp, KadaiTheme.colors.steel),
+        shadowElevation = kadaiCardElevation(isInteractive = false),
+        border = kadaiCardBorder(),
         modifier = Modifier.fillMaxWidth()
     ) {
         Column(
@@ -1300,7 +1338,8 @@ private fun QuickBillingSummaryCard(
     Surface(
         shape = MaterialTheme.shapes.large,
         color = KadaiTheme.colors.surfaceWhite,
-        border = BorderStroke(1.dp, KadaiTheme.colors.steel),
+        shadowElevation = kadaiCardElevation(isInteractive = false),
+        border = kadaiCardBorder(),
         modifier = Modifier
             .fillMaxWidth()
             .testTag("sales_quick_summary_card")

@@ -169,11 +169,15 @@ class SplitPaymentAndSalesTest {
     @Test
     fun `store backup round trip preserves split amounts and Room uses non-destructive v3 migration`() {
         assertFalse(KadaiLocalDatabase.DESTRUCTIVE_MIGRATION_ENABLED)
-        assertEquals(2, KadaiLocalDatabase.MIGRATIONS.size)
+        assertEquals(4, KadaiLocalDatabase.MIGRATIONS.size)
         assertEquals(1, KadaiLocalDatabase.MIGRATIONS[0].startVersion)
         assertEquals(2, KadaiLocalDatabase.MIGRATIONS[0].endVersion)
         assertEquals(2, KadaiLocalDatabase.MIGRATIONS[1].startVersion)
         assertEquals(3, KadaiLocalDatabase.MIGRATIONS[1].endVersion)
+        assertEquals(3, KadaiLocalDatabase.MIGRATIONS[2].startVersion)
+        assertEquals(4, KadaiLocalDatabase.MIGRATIONS[2].endVersion)
+        assertEquals(4, KadaiLocalDatabase.MIGRATIONS[3].startVersion)
+        assertEquals(5, KadaiLocalDatabase.MIGRATIONS[3].endVersion)
 
         val splitOrder = RestaurantOrder(
             id = "ord_split_1",

@@ -48,6 +48,7 @@ import com.example.data.model.UNASSIGNED_CATEGORY_ID
 import com.example.i18n.UiStrings
 import com.example.ui.MainViewModel
 import com.example.ui.RestaurantSnapshot
+import com.example.ui.components.LocalFloatingBottomBarInset
 import com.example.ui.components.DietaryMark
 import com.example.ui.components.ItemEditorDialog
 import com.example.ui.components.ItemThumbnail
@@ -166,12 +167,13 @@ internal fun ItemsAndCategoriesPane(
                 val itemsListState = rememberLazyListState()
                 TrackScrollJankState("menu_items_list", itemsListState)
 
+                val floatingBottomInset = LocalFloatingBottomBarInset.current
                 LazyColumn(
                     state = itemsListState,
                     modifier = Modifier
                         .weight(1f)
                         .fillMaxWidth(),
-                    contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = 16.dp),
+                    contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = 20.dp + floatingBottomInset),
                     verticalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
                     if (groupedItems.isEmpty()) {
@@ -318,12 +320,13 @@ internal fun ItemsAndCategoriesPane(
                 val categoriesListState = rememberLazyListState()
                 TrackScrollJankState("menu_categories_list", categoriesListState)
 
+                val floatingBottomInset = LocalFloatingBottomBarInset.current
                 LazyColumn(
                     state = categoriesListState,
                     modifier = Modifier
                         .weight(1f)
                         .fillMaxWidth(),
-                    contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = 16.dp),
+                    contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = 20.dp + floatingBottomInset),
                     verticalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
                     itemsIndexed(

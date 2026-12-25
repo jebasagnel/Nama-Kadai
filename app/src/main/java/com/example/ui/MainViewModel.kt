@@ -57,11 +57,27 @@ import com.example.security.PinSecurity
 import com.example.security.PreviewAuditTracker
 import com.example.security.SettingsSessionManager
 import com.example.BuildConfig
+import com.example.data.firebase.KitchenTicketRemoteGateway
+import com.example.data.local.KitchenTicketDao
+import com.example.data.local.KitchenTicketEntity
 import com.example.data.local.LocalOrderMergePolicy
 import com.example.data.local.OngoingOrderDraft
 import com.example.data.local.OrderDraftRepository
 import com.example.data.local.OrderRecordDao
 import com.example.data.local.OrderRecordEntity
+import com.example.data.preferences.KdsConfig
+import com.example.data.preferences.KdsPrefs
+import com.example.kds.DeviceRole
+import com.example.kds.KdsCoordinator
+import com.example.kds.KdsStateMachine
+import com.example.kds.KitchenCancelReason
+import com.example.kds.KitchenDeviceSecurityPolicy
+import com.example.kds.KitchenTicket
+import com.example.kds.SettlementGuardResult
+import com.example.kds.ShopDeviceBinding
+import com.example.kds.ShopKdsPolicy
+import com.example.kds.TicketItemStatus
+import com.example.kds.TicketStatus
 import com.example.util.ActiveOrderWorkflowState
 import com.example.util.AppUpdateEscalationPolicy
 import com.example.util.AppUpdateInstaller
@@ -314,6 +330,9 @@ class MainViewModel(
     private val onLaunchUpdateInstaller: ((java.io.File) -> Result<Unit>)? = null,
     private val orderDraftRepository: OrderDraftRepository? = null,
     private val orderRecordDao: OrderRecordDao? = null,
+    private val kdsPrefs: KdsPrefs? = null,
+    private val kitchenTicketDao: KitchenTicketDao? = null,
+    private val kitchenRemoteGateway: KitchenTicketRemoteGateway? = null,
     private val onEnqueuePendingOrderSync: (() -> Unit)? = null,
     private val onSyncWidgetSnapshot: (suspend (RestaurantSnapshot, String) -> Unit)? = null,
     private val onRefreshWidgets: (() -> Unit)? = null,
@@ -371,6 +390,79 @@ class MainViewModel(
 
     private val _hasPendingWrites = MutableStateFlow(false)
     val hasPendingWrites: StateFlow<Boolean> = _hasPendingWrites.asStateFlow()
+
+    val pendingSyncOrders: StateFlow<List<OrderRecordEntity>> =
+        orderRecordDao?.observePendingSyncOrders(currentUserId)
+            ?.stateIn(
+                scope = viewModelScope,
+                started = SharingStarted.WhileSubscribed(5000L),
+                initialValue = emptyList()
+            )
+            ?: MutableStateFlow(emptyList())
+
+    private val _isRetryingSync = MutableStateFlow(false)
+    val isRetryingSync: StateFlow<Boolean> = _isRetryingSync.asStateFlow()
+
+    private val _retryingOrderId = MutableStateFlow<String?>(null)
+    val retryingOrderId: StateFlow<String?> = _retryingOrderId.asStateFlow()
+
+    private val _syncQueueMessage = MutableStateFlow<String?>(null)
+    val syncQueueMessage: StateFlow<String?> = _syncQueueMessage.asStateFlow()
+
+    private val _kdsConfig = MutableStateFlow(
+        kdsPrefs?.getConfig(currentUserId) ?: KdsConfig()
+    )
+    val kdsConfig: StateFlow<KdsConfig> = _kdsConfig.asStateFlow()
+
+    private val _cloudKdsPolicy = MutableStateFlow<ShopKdsPolicy?>(null)
+    private val _cloudDeviceBinding = MutableStateFlow<ShopDeviceBinding?>(null)
+    private val _isDeviceKitchenLocked = MutableStateFlow(
+        _kdsConfig.value.let { it.kdsEnabled && it.deviceRole == DeviceRole.KITCHEN }
+    )
+    val isDeviceKitchenLocked: StateFlow<Boolean> = _isDeviceKitchenLocked.asStateFlow()
+
+    private val _allowBiometricOnThisDevice = MutableStateFlow(!_isDeviceKitchenLocked.value)
+    val allowBiometricOnThisDevice: StateFlow<Boolean> = _allowBiometricOnThisDevice.asStateFlow()
+
+    private val _allowForgotPinOnThisDevice = MutableStateFlow(!_isDeviceKitchenLocked.value)
+    val allowForgotPinOnThisDevice: StateFlow<Boolean> = _allowForgotPinOnThisDevice.asStateFlow()
+
+    private val _retryingTicketId = MutableStateFlow<String?>(null)
+    val retryingTicketId: StateFlow<String?> = _retryingTicketId.asStateFlow()
+
+    private val kdsCoordinator: KdsCoordinator? = kitchenTicketDao?.let { dao ->
+        KdsCoordinator(
+            shopId = currentUserId,
+            dao = dao,
+            remoteGateway = kitchenRemoteGateway,
+            deviceIdProvider = { currentDeviceKey() },
+            isOnlineProvider = { isOnline.value },
+            onEnqueueBackgroundSync = { onEnqueuePendingOrderSync?.invoke() }
+        )
+    }
+
+    val kitchenTickets: StateFlow<List<KitchenTicket>> =
+        kitchenTicketDao?.observeTicketsForShop(currentUserId)
+            ?.map { rows -> KdsStateMachine.sortQueue(rows.map { it.toDomain() }) }
+            ?.stateIn(
+                scope = viewModelScope,
+                started = SharingStarted.WhileSubscribed(5000L),
+                initialValue = emptyList()
+            )
+            ?: MutableStateFlow(emptyList())
+
+    val pendingSyncTickets: StateFlow<List<KitchenTicketEntity>> =
+        kitchenTicketDao?.observePendingSyncTickets(currentUserId)
+            ?.stateIn(
+                scope = viewModelScope,
+                started = SharingStarted.WhileSubscribed(5000L),
+                initialValue = emptyList()
+            )
+            ?: MutableStateFlow(emptyList())
+
+    private var kdsRemoteObserverJob: Job? = null
+    private var kdsOrderReconcilerJob: Job? = null
+    private val kdsReconciliationMutex = Mutex()
 
     private val _isProfileFromCache = MutableStateFlow(false)
     val isProfileFromCache: StateFlow<Boolean> = _isProfileFromCache.asStateFlow()
@@ -634,6 +726,7 @@ class MainViewModel(
             previewAuditTracker.recordAction("PREVIEW_APP_READY", currentUserId)
         }
         triggerSyncAndAuthRefresh(SyncTrigger.APP_OPEN)
+        refreshCloudKdsSecurityPolicyAsync()
         replayPendingOrdersNonBlocking()
         onRefreshWidgets?.invoke()
         if (!hasAutoCheckedUpdateThisSession) {
@@ -647,6 +740,7 @@ class MainViewModel(
         refreshSettingsAuthState()
         if (_sessionActive.value) {
             triggerSyncAndAuthRefresh(SyncTrigger.FOREGROUND_RESUME)
+            refreshCloudKdsSecurityPolicyAsync()
             replayPendingOrdersNonBlocking()
         }
     }
@@ -689,6 +783,10 @@ class MainViewModel(
         activeSyncJob = null
         pendingReplayJob?.cancel()
         pendingReplayJob = null
+        kdsRemoteObserverJob?.cancel()
+        kdsRemoteObserverJob = null
+        kdsOrderReconcilerJob?.cancel()
+        kdsOrderReconcilerJob = null
         activeUpdateJob?.cancel()
         activeUpdateJob = null
         hasAutoCheckedUpdateThisSession = false
@@ -744,6 +842,389 @@ class MainViewModel(
         tableManagementPrefs?.setQuickPayNowEnabled(currentUserId, enabled)
         _quickPayNowEnabled.value = enabled
         _quickCheckoutDraft.value = null
+    }
+
+    private fun currentDeviceKey(): String =
+        kdsPrefs?.getDeviceKey(currentUserId) ?: _kdsConfig.value.deviceId.ifBlank { "dev_local" }
+
+    private fun hasConfiguredProfilePin(): Boolean =
+        !(uiState.value as? AppUiState.Success)?.data?.profile?.settingsPinHash.isNullOrBlank()
+
+    private fun applyResolvedDeviceSecurityState(
+        cloudPolicy: ShopKdsPolicy?,
+        cloudDevice: ShopDeviceBinding?
+    ) {
+        _cloudKdsPolicy.value = cloudPolicy
+        _cloudDeviceBinding.value = cloudDevice
+        val current = _kdsConfig.value
+        val resolution = KitchenDeviceSecurityPolicy.resolvePostAuthDeviceState(
+            localConfig = current,
+            localTrustedCounterUid = kdsPrefs?.getTrustedCounterUid(),
+            currentUid = currentUserId,
+            cloudPolicy = cloudPolicy,
+            cloudDevice = cloudDevice,
+            hasConfiguredPin = hasConfiguredProfilePin()
+        )
+        if (resolution.forceOpenKitchenQueue) {
+            kdsPrefs?.clearCounterTrust(currentUserId)
+            if (current.kdsEnabled != resolution.effectiveKdsEnabled ||
+                current.deviceRole != DeviceRole.KITCHEN ||
+                current.ownerPinGuardEnabled != resolution.effectiveOwnerPinGuard
+            ) {
+                kdsPrefs?.setKdsEnabled(currentUserId, resolution.effectiveKdsEnabled)
+                kdsPrefs?.setDeviceRole(currentUserId, DeviceRole.KITCHEN)
+                kdsPrefs?.setOwnerPinGuardEnabled(currentUserId, resolution.effectiveOwnerPinGuard)
+                _kdsConfig.value = current.copy(
+                    kdsEnabled = resolution.effectiveKdsEnabled,
+                    deviceRole = DeviceRole.KITCHEN,
+                    ownerPinGuardEnabled = resolution.effectiveOwnerPinGuard,
+                    deviceId = currentDeviceKey()
+                )
+            }
+            lockSettings()
+            syncKdsRemoteListenerState(true)
+        }
+        _isDeviceKitchenLocked.value = resolution.isRestrictedKitchenLock
+        _allowBiometricOnThisDevice.value = resolution.allowBiometricUnlock
+        _allowForgotPinOnThisDevice.value = resolution.allowForgotPinReset
+    }
+
+    private fun refreshCloudKdsSecurityPolicyAsync() {
+        if (isPreviewSandbox || currentUserId.isBlank()) return
+        val deviceKey = currentDeviceKey()
+        viewModelScope.launch {
+            repository.fetchShopKdsSecurityState(deviceKey).onSuccess { (policy, device) ->
+                applyResolvedDeviceSecurityState(policy, device)
+            }
+        }
+    }
+
+    private fun persistCloudKdsSecurityStateAsync(
+        config: KdsConfig,
+        markCounterTrusted: Boolean
+    ) {
+        if (currentUserId.isBlank()) return
+        val deviceKey = currentDeviceKey()
+        val nowMs = System.currentTimeMillis()
+        val deviceLabel = android.os.Build.MODEL.orEmpty().take(60)
+        val policy = ShopKdsPolicy(
+            shopId = currentUserId,
+            kdsEnabled = config.kdsEnabled,
+            ownerPinGuardEnabled = config.ownerPinGuardEnabled,
+            lockUnknownDevicesToKitchen = true,
+            updatedAtMillis = nowMs,
+            updatedByDeviceKey = deviceKey
+        )
+        val binding = ShopDeviceBinding(
+            deviceKey = deviceKey,
+            shopId = currentUserId,
+            role = config.deviceRole.name,
+            trustedCounter = markCounterTrusted && config.deviceRole == DeviceRole.COUNTER,
+            deviceLabel = deviceLabel,
+            updatedAtMillis = nowMs
+        )
+        _cloudKdsPolicy.value = policy
+        _cloudDeviceBinding.value = binding
+        viewModelScope.launch {
+            repository.saveShopKdsPolicy(policy, isOnline = isOnline.value)
+            repository.saveShopDeviceBinding(binding, isOnline = isOnline.value)
+        }
+    }
+
+    fun setKdsEnabled(enabled: Boolean) {
+        val deviceKey = currentDeviceKey()
+        val nextRole = if (!enabled) DeviceRole.COUNTER else _kdsConfig.value.deviceRole
+        kdsPrefs?.setKdsEnabled(currentUserId, enabled)
+        if (!enabled) {
+            kdsPrefs?.setDeviceRole(currentUserId, DeviceRole.COUNTER)
+            kdsPrefs?.markCounterTrusted(currentUserId, deviceKey)
+        } else if (nextRole == DeviceRole.COUNTER) {
+            kdsPrefs?.markCounterTrusted(currentUserId, deviceKey)
+        }
+        val next = _kdsConfig.value.copy(
+            kdsEnabled = enabled,
+            deviceRole = nextRole,
+            deviceId = deviceKey
+        )
+        _kdsConfig.value = next
+        _isDeviceKitchenLocked.value = enabled && nextRole == DeviceRole.KITCHEN
+        _allowBiometricOnThisDevice.value = !_isDeviceKitchenLocked.value
+        _allowForgotPinOnThisDevice.value = !_isDeviceKitchenLocked.value
+        persistCloudKdsSecurityStateAsync(next, markCounterTrusted = nextRole == DeviceRole.COUNTER)
+        syncKdsRemoteListenerState(enabled)
+    }
+
+    fun setDeviceRole(role: DeviceRole) {
+        if (role == DeviceRole.KITCHEN && !_kdsConfig.value.kdsEnabled) return
+        val deviceKey = currentDeviceKey()
+        val currentPinGuard = _kdsConfig.value.ownerPinGuardEnabled
+        val nextPinGuard = if (role == DeviceRole.KITCHEN && hasConfiguredProfilePin()) {
+            true
+        } else {
+            currentPinGuard
+        }
+        kdsPrefs?.setDeviceRole(currentUserId, role)
+        if (role == DeviceRole.KITCHEN) {
+            kdsPrefs?.clearCounterTrust(currentUserId)
+            kdsPrefs?.setOwnerPinGuardEnabled(currentUserId, nextPinGuard)
+            lockSettings()
+        } else {
+            kdsPrefs?.markCounterTrusted(currentUserId, deviceKey)
+        }
+        val next = _kdsConfig.value.copy(
+            deviceRole = role,
+            ownerPinGuardEnabled = nextPinGuard,
+            deviceId = deviceKey
+        )
+        _kdsConfig.value = next
+        _isDeviceKitchenLocked.value = next.kdsEnabled && role == DeviceRole.KITCHEN
+        _allowBiometricOnThisDevice.value = !_isDeviceKitchenLocked.value
+        _allowForgotPinOnThisDevice.value = !_isDeviceKitchenLocked.value
+        persistCloudKdsSecurityStateAsync(next, markCounterTrusted = role == DeviceRole.COUNTER)
+    }
+
+    fun authorizeCounterRoleAfterPinVerified() {
+        val deviceKey = currentDeviceKey()
+        kdsPrefs?.setDeviceRole(currentUserId, DeviceRole.COUNTER)
+        kdsPrefs?.markCounterTrusted(currentUserId, deviceKey)
+        val next = _kdsConfig.value.copy(
+            deviceRole = DeviceRole.COUNTER,
+            deviceId = deviceKey
+        )
+        _kdsConfig.value = next
+        _isDeviceKitchenLocked.value = false
+        _allowBiometricOnThisDevice.value = true
+        _allowForgotPinOnThisDevice.value = true
+        persistCloudKdsSecurityStateAsync(next, markCounterTrusted = true)
+    }
+
+    fun setOwnerPinGuardEnabled(enabled: Boolean) {
+        if (enabled && !hasConfiguredProfilePin()) return
+        val deviceKey = currentDeviceKey()
+        kdsPrefs?.setOwnerPinGuardEnabled(currentUserId, enabled)
+        if (_kdsConfig.value.deviceRole == DeviceRole.COUNTER) {
+            kdsPrefs?.markCounterTrusted(currentUserId, deviceKey)
+        }
+        val next = _kdsConfig.value.copy(
+            ownerPinGuardEnabled = enabled,
+            deviceId = deviceKey
+        )
+        _kdsConfig.value = next
+        persistCloudKdsSecurityStateAsync(
+            next,
+            markCounterTrusted = _kdsConfig.value.deviceRole == DeviceRole.COUNTER
+        )
+    }
+
+    fun setKitchenChimeEnabled(enabled: Boolean) {
+        kdsPrefs?.setKitchenChimeEnabled(currentUserId, enabled)
+        _kdsConfig.value = _kdsConfig.value.copy(kitchenChimeEnabled = enabled)
+    }
+
+    fun setStockoutBannerEnabled(enabled: Boolean) {
+        kdsPrefs?.setStockoutBannerEnabled(currentUserId, enabled)
+        _kdsConfig.value = _kdsConfig.value.copy(stockoutBannerEnabled = enabled)
+    }
+
+    fun setStockoutMutatesMenuActive(enabled: Boolean) {
+        kdsPrefs?.setStockoutMutatesMenuActive(currentUserId, enabled)
+        _kdsConfig.value = _kdsConfig.value.copy(stockoutMutatesMenuActive = enabled)
+    }
+
+    fun startKdsSyncIfEnabled() {
+        syncKdsRemoteListenerState(_kdsConfig.value.kdsEnabled)
+    }
+
+    private fun syncKdsRemoteListenerState(enabled: Boolean) {
+        kdsRemoteObserverJob?.cancel()
+        kdsRemoteObserverJob = null
+        kdsOrderReconcilerJob?.cancel()
+        kdsOrderReconcilerJob = null
+        val coordinator = kdsCoordinator ?: return
+        if (!enabled || !_sessionActive.value || currentUserId.isBlank()) return
+        val gateway = kitchenRemoteGateway
+        if (gateway != null) {
+            kdsRemoteObserverJob = viewModelScope.launch {
+                gateway.observeShopTickets(currentUserId)
+                    .catch { /* Room cache remains authoritative while offline or awaiting rules deploy */ }
+                    .collect { remoteTickets ->
+                        coordinator.mergeRemoteSnapshot(remoteTickets)
+                    }
+            }
+        }
+        kdsOrderReconcilerJob = viewModelScope.launch {
+            combine(
+                kitchenTickets,
+                uiState.map { (it as? AppUiState.Success)?.data?.orders.orEmpty() }.distinctUntilChanged()
+            ) { tickets, orders ->
+                tickets to orders
+            }.collect { (tickets, orders) ->
+                if (!_kdsConfig.value.kdsEnabled || orders.isEmpty() || tickets.isEmpty()) return@collect
+                val activeOrdersById = orders
+                    .asSequence()
+                    .filter { it.statusEnum == OrderStatus.ORDERED }
+                    .associateBy { it.id }
+                for (ticket in tickets) {
+                    val order = activeOrdersById[ticket.orderId] ?: continue
+                    if (needsKdsBillingReconciliation(order, ticket)) {
+                        reconcileOrderWithKitchenTicket(ticket)
+                    }
+                }
+            }
+        }
+    }
+
+    private fun needsKdsBillingReconciliation(order: RestaurantOrder, ticket: KitchenTicket): Boolean {
+        if (order.statusEnum != OrderStatus.ORDERED) return false
+        val remainingLines = KdsStateMachine.reconcileOrderLinesWithTicket(order.lines, ticket)
+        if (ticket.status == TicketStatus.CANCELLED || remainingLines.isEmpty()) return true
+        if (remainingLines != order.lines) return true
+        val hasCancelledItems = ticket.items.any { it.status == TicketItemStatus.OUT_OF_STOCK }
+        if (!hasCancelledItems) return false
+        val expectedTotal = remainingLines.sumOf { it.lineTotalPaise }.coerceIn(0L, 99_999_999L)
+        return order.totalPaise != expectedTotal
+    }
+
+    private suspend fun reconcileOrderWithKitchenTicket(ticket: KitchenTicket) {
+        if (!_kdsConfig.value.kdsEnabled || ticket.orderId.isBlank()) return
+        kdsReconciliationMutex.withLock {
+            val snapshot = (uiState.value as? AppUiState.Success)?.data ?: return@withLock
+            val order = snapshot.orders.firstOrNull { it.id == ticket.orderId } ?: return@withLock
+            if (order.statusEnum != OrderStatus.ORDERED) return@withLock
+
+            val remainingLines = KdsStateMachine.reconcileOrderLinesWithTicket(order.lines, ticket)
+            if (ticket.status == TicketStatus.CANCELLED || remainingLines.isEmpty()) {
+                beginBillingMutation()
+                try {
+                    repository.cancelOrder(order, isOnline = isOnline.value)
+                } finally {
+                    endBillingMutation()
+                }
+            } else {
+                val expectedTotal = remainingLines.sumOf { it.lineTotalPaise }.coerceIn(0L, 99_999_999L)
+                val hasCancelledItems = ticket.items.any { it.status == TicketItemStatus.OUT_OF_STOCK }
+                if (remainingLines != order.lines || (hasCancelledItems && order.totalPaise != expectedTotal)) {
+                    beginBillingMutation()
+                    try {
+                        repository.updateOrderLines(order.id, remainingLines, isOnline = isOnline.value)
+                    } finally {
+                        endBillingMutation()
+                    }
+                }
+            }
+        }
+    }
+
+    fun checkSettlementGuardForOrder(orderId: String): SettlementGuardResult {
+        if (!_kdsConfig.value.kdsEnabled) return SettlementGuardResult.Allowed
+        val ticket = kitchenTickets.value.firstOrNull { it.orderId == orderId }
+        return KdsStateMachine.checkSettlementGuard(ticket)
+    }
+
+    fun updateKitchenTicketStatus(ticketId: String, targetStatus: TicketStatus, onResult: (Result<KitchenTicket>) -> Unit = {}) {
+        val coordinator = kdsCoordinator ?: return
+        viewModelScope.launch {
+            onResult(coordinator.updateTicketStatus(ticketId, targetStatus))
+        }
+    }
+
+    fun updateKitchenItemStatus(
+        ticketId: String,
+        lineKey: String,
+        targetStatus: TicketItemStatus,
+        onResult: (Result<KitchenTicket>) -> Unit = {}
+    ) {
+        val coordinator = kdsCoordinator ?: return
+        viewModelScope.launch {
+            onResult(coordinator.updateItemStatus(ticketId, lineKey, targetStatus))
+        }
+    }
+
+    fun markKitchenItemOutOfStock(
+        ticketId: String,
+        lineKey: String,
+        itemId: String,
+        reason: KitchenCancelReason,
+        onResult: (Result<KitchenTicket>) -> Unit = {}
+    ) {
+        val coordinator = kdsCoordinator ?: return
+        viewModelScope.launch {
+            val res = coordinator.markItemOutOfStock(ticketId, lineKey, reason)
+            res.onSuccess { updatedTicket ->
+                reconcileOrderWithKitchenTicket(updatedTicket)
+                if (reason == KitchenCancelReason.OUT_OF_STOCK &&
+                    _kdsConfig.value.stockoutMutatesMenuActive &&
+                    itemId.isNotBlank()
+                ) {
+                    repository.toggleItemActive(itemId, active = false, isOnline = isOnline.value)
+                }
+            }
+            onResult(res)
+        }
+    }
+
+    fun cancelKitchenTicket(
+        ticketId: String,
+        reason: KitchenCancelReason,
+        onResult: (Result<KitchenTicket>) -> Unit = {}
+    ) {
+        val coordinator = kdsCoordinator ?: return
+        viewModelScope.launch {
+            val res = coordinator.cancelTicket(ticketId, reason)
+            res.onSuccess { updatedTicket ->
+                reconcileOrderWithKitchenTicket(updatedTicket)
+            }
+            onResult(res)
+        }
+    }
+
+    fun acknowledgeKitchenItemDelta(ticketId: String, lineKey: String) {
+        val coordinator = kdsCoordinator ?: return
+        viewModelScope.launch {
+            coordinator.acknowledgeItemDelta(ticketId, lineKey)
+        }
+    }
+
+    fun acknowledgeChefCancellation(ticketId: String, onDone: () -> Unit = {}) {
+        val coordinator = kdsCoordinator ?: run {
+            onDone()
+            return
+        }
+        viewModelScope.launch {
+            val currentTicket = kitchenTickets.value.firstOrNull { it.ticketId == ticketId }
+            if (currentTicket != null) {
+                reconcileOrderWithKitchenTicket(currentTicket)
+            }
+            val updated = coordinator.acknowledgeChefCancellation(ticketId)
+            if (updated != null) {
+                reconcileOrderWithKitchenTicket(updated)
+            }
+            onDone()
+        }
+    }
+
+    fun retryPendingKitchenTicket(ticketId: String) {
+        val coordinator = kdsCoordinator ?: return
+        if (!_sessionActive.value || currentUserId.isBlank() || ticketId.isBlank()) return
+        if (_isRetryingSync.value) return
+        _isRetryingSync.value = true
+        _retryingTicketId.value = ticketId
+        _syncQueueMessage.value = null
+        viewModelScope.launch {
+            try {
+                val res = coordinator.replayPending(targetTicketId = ticketId)
+                _syncQueueMessage.value = when {
+                    res.unauthenticated -> res.lastErrorReason.ifBlank { "Sign in again to sync" }
+                    res.permissionDenied -> res.lastErrorReason.ifBlank { "Permission denied. Sign in again" }
+                    res.syncedCount > 0 -> "Kitchen ticket synced"
+                    res.lastErrorReason.isNotBlank() -> res.lastErrorReason
+                    else -> "No pending ticket to retry"
+                }
+            } finally {
+                _retryingTicketId.value = null
+                _isRetryingSync.value = false
+            }
+        }
     }
 
     fun setCombosEnabled(enabled: Boolean) {
@@ -1134,31 +1615,176 @@ class MainViewModel(
 
     suspend fun flushPendingWrites(): Result<Unit> = repository.flushPendingWrites()
 
-    fun replayPendingOrdersNonBlocking() {
+    fun clearSyncQueueMessage() {
+        _syncQueueMessage.value = null
+    }
+
+    fun retryPendingOrder(orderId: String) {
         val dao = orderRecordDao ?: return
-        if (!_sessionActive.value || currentUserId.isBlank()) return
-        if (pendingReplayJob?.isActive == true) return
-        pendingReplayJob = viewModelScope.launch {
-            runCatching {
-                val pendingCount = withContext(Dispatchers.IO) {
-                    dao.countPendingSyncOrders(currentUserId)
-                }
-                if (pendingCount <= 0) return@launch
-                if (!isOnline.value) {
-                    onEnqueuePendingOrderSync?.invoke()
-                    return@launch
-                }
+        if (!_sessionActive.value || currentUserId.isBlank() || orderId.isBlank()) return
+        if (_isRetryingSync.value) return
+        _isRetryingSync.value = true
+        _retryingOrderId.value = orderId
+        _syncQueueMessage.value = null
+        viewModelScope.launch {
+            try {
                 val result = withContext(Dispatchers.IO) {
-                    repository.replayPendingOrders(dao)
+                    repository.replayPendingOrders(
+                        orderRecordDao = dao,
+                        targetOrderId = orderId,
+                        expectedUid = currentUserId
+                    )
                 }
                 if (result.syncedCount > 0) {
                     onRefreshWidgets?.invoke()
                 }
-                if (
-                    result.transientFailureCount > 0 ||
-                    (result.remainingPendingCount > 0 && !result.permissionDenied && !result.unauthenticated)
-                ) {
+                _syncQueueMessage.value = when {
+                    result.unauthenticated -> result.lastErrorReason.ifBlank { "Sign in again to sync" }
+                    result.permissionDenied -> result.lastErrorReason.ifBlank { "Permission denied. Sign in again" }
+                    result.syncedCount > 0 -> "Bill synced to cloud"
+                    result.transientFailureCount > 0 -> result.lastErrorReason.ifBlank { "Still offline. Will retry" }
+                    result.lastErrorReason.isNotBlank() -> result.lastErrorReason
+                    else -> "No pending bill to retry"
+                }
+            } finally {
+                _retryingOrderId.value = null
+                _isRetryingSync.value = false
+            }
+        }
+    }
+
+    fun retryAllPendingOrders() {
+        val dao = orderRecordDao
+        val coordinator = kdsCoordinator
+        if (dao == null && coordinator == null) return
+        if (!_sessionActive.value || currentUserId.isBlank()) return
+        if (_isRetryingSync.value) return
+        _isRetryingSync.value = true
+        _retryingOrderId.value = null
+        _retryingTicketId.value = null
+        _syncQueueMessage.value = null
+        viewModelScope.launch {
+            try {
+                val orderRes = if (dao != null) {
+                    withContext(Dispatchers.IO) {
+                        repository.replayPendingOrders(
+                            orderRecordDao = dao,
+                            expectedUid = currentUserId
+                        )
+                    }
+                } else {
+                    null
+                }
+                val ticketRes = if (coordinator != null) {
+                    coordinator.replayPending(targetTicketId = null)
+                } else {
+                    null
+                }
+                if ((orderRes?.syncedCount ?: 0) > 0) {
+                    onRefreshWidgets?.invoke()
+                }
+                val anyTransient = (orderRes?.transientFailureCount ?: 0) > 0 || (ticketRes?.transientFailureCount ?: 0) > 0
+                val anyPermDenied = orderRes?.permissionDenied == true || ticketRes?.permissionDenied == true
+                val anyUnauth = orderRes?.unauthenticated == true || ticketRes?.unauthenticated == true
+                if (anyTransient && !anyPermDenied && !anyUnauth) {
                     onEnqueuePendingOrderSync?.invoke()
+                }
+                val totalSynced = (orderRes?.syncedCount ?: 0) + (ticketRes?.syncedCount ?: 0)
+                val totalRemaining = (orderRes?.remainingPendingCount ?: 0) + (ticketRes?.remainingPendingCount ?: 0)
+                _syncQueueMessage.value = when {
+                    anyUnauth -> orderRes?.lastErrorReason?.ifBlank { null }
+                        ?: ticketRes?.lastErrorReason?.ifBlank { null }
+                        ?: "Sign in again to sync"
+                    anyPermDenied -> orderRes?.lastErrorReason?.ifBlank { null }
+                        ?: ticketRes?.lastErrorReason?.ifBlank { null }
+                        ?: "Permission denied. Sign in again"
+                    totalRemaining == 0 -> "All pending items synced"
+                    totalSynced > 0 && totalRemaining > 0 ->
+                        "Synced $totalSynced; $totalRemaining still pending"
+                    else -> orderRes?.lastErrorReason?.ifBlank { null }
+                        ?: ticketRes?.lastErrorReason?.ifBlank { null }
+                        ?: "$totalRemaining item(s) still pending"
+                }
+            } finally {
+                _isRetryingSync.value = false
+            }
+        }
+    }
+
+    fun replayPendingOrdersNonBlocking() {
+        val dao = orderRecordDao
+        val ticketDao = kitchenTicketDao
+        val coordinator = kdsCoordinator
+        if (dao == null && (ticketDao == null || coordinator == null)) return
+        if (!_sessionActive.value || currentUserId.isBlank()) return
+        if (pendingReplayJob?.isActive == true) return
+        pendingReplayJob = viewModelScope.launch {
+            var markedSyncing = false
+            try {
+                val pendingOrderCount = if (dao != null) {
+                    withContext(Dispatchers.IO) { dao.countPendingSyncOrders(currentUserId) }
+                } else {
+                    0
+                }
+                val pendingTicketCount = if (ticketDao != null && coordinator != null) {
+                    withContext(Dispatchers.IO) { ticketDao.countPendingSyncTickets(currentUserId) }
+                } else {
+                    0
+                }
+                if (pendingOrderCount <= 0 && pendingTicketCount <= 0) return@launch
+                if (!isOnline.value) {
+                    onEnqueuePendingOrderSync?.invoke()
+                    return@launch
+                }
+                _isCloudSyncing.value = true
+                markedSyncing = true
+                val orderRes = if (dao != null && pendingOrderCount > 0) {
+                    withContext(Dispatchers.IO) {
+                        repository.replayPendingOrders(
+                            orderRecordDao = dao,
+                            expectedUid = currentUserId
+                        )
+                    }
+                } else {
+                    null
+                }
+                val ticketRes = if (coordinator != null && pendingTicketCount > 0) {
+                    coordinator.replayPending(targetTicketId = null)
+                } else {
+                    null
+                }
+                if ((orderRes?.syncedCount ?: 0) > 0) {
+                    onRefreshWidgets?.invoke()
+                }
+                val orderRetryable = orderRes != null && (
+                    orderRes.transientFailureCount > 0 ||
+                        (
+                            orderRes.remainingPendingCount > 0 &&
+                                orderRes.syncedCount > 0 &&
+                                !orderRes.permissionDenied &&
+                                !orderRes.unauthenticated &&
+                                orderRes.nonTransientFailureCount == 0
+                            )
+                    )
+                val ticketRetryable = ticketRes != null && (
+                    ticketRes.transientFailureCount > 0 ||
+                        (
+                            ticketRes.remainingPendingCount > 0 &&
+                                ticketRes.syncedCount > 0 &&
+                                !ticketRes.permissionDenied &&
+                                !ticketRes.unauthenticated
+                            )
+                    )
+                if (orderRetryable || ticketRetryable) {
+                    onEnqueuePendingOrderSync?.invoke()
+                }
+            } catch (ce: CancellationException) {
+                throw ce
+            } catch (_: Exception) {
+                onEnqueuePendingOrderSync?.invoke()
+            } finally {
+                if (markedSyncing && activeSyncJob?.isActive != true) {
+                    _isCloudSyncing.value = false
                 }
             }
         }
@@ -1425,6 +2051,15 @@ class MainViewModel(
                 val result = repository.createOrder(order, isOnline = isOnline.value)
                 result.fold(
                     onSuccess = {
+                        if (_kdsConfig.value.kdsEnabled) {
+                            viewModelScope.launch {
+                                kdsCoordinator?.emitTicketForOrder(
+                                    order = order,
+                                    kdsEnabled = true,
+                                    isQuickCheckout = false
+                                )
+                            }
+                        }
                         clearOngoingOrderDraft()
                         onRefreshWidgets?.invoke()
                         onSuccess()
@@ -1525,7 +2160,15 @@ class MainViewModel(
         beginBillingMutation()
         viewModelScope.launch {
             try {
-                onResult(repository.updateOrderLines(orderId, lines, isOnline = isOnline.value))
+                val res = repository.updateOrderLines(orderId, lines, isOnline = isOnline.value)
+                if (res.isSuccess && _kdsConfig.value.kdsEnabled) {
+                    kdsCoordinator?.emitOrderLineDelta(
+                        orderId = orderId,
+                        nextLines = lines,
+                        kdsEnabled = true
+                    )
+                }
+                onResult(res)
             } finally {
                 endBillingMutation()
             }
@@ -1545,13 +2188,54 @@ class MainViewModel(
         onResult: (Result<Unit>) -> Unit
     ) {
         if (!inFlightPaymentOrderIds.add(order.id)) return
-        if (order.statusEnum != OrderStatus.ORDERED) {
+        val latestOrder = (uiState.value as? AppUiState.Success)
+            ?.data
+            ?.orders
+            ?.firstOrNull { it.id == order.id }
+            ?: order
+        if (latestOrder.statusEnum != OrderStatus.ORDERED) {
             inFlightPaymentOrderIds.remove(order.id)
             onResult(Result.failure(IllegalStateException("Order is already finalized")))
             return
         }
-        val targetTotal = editedTotalPaise?.coerceIn(0L, 99_999_999L)
-        val finalTotalPaise = targetTotal ?: order.totalPaise.coerceIn(0L, 99_999_999L)
+        val linkedTicket = if (_kdsConfig.value.kdsEnabled) {
+            kitchenTickets.value.firstOrNull { it.orderId == order.id }
+        } else {
+            null
+        }
+        if (linkedTicket != null && linkedTicket.status == TicketStatus.CANCELLED) {
+            inFlightPaymentOrderIds.remove(order.id)
+            onResult(Result.failure(IllegalStateException("Order was cancelled by kitchen")))
+            return
+        }
+        val guard = checkSettlementGuardForOrder(order.id)
+        if (guard is SettlementGuardResult.BlockedChefCancellation) {
+            inFlightPaymentOrderIds.remove(order.id)
+            onResult(
+                Result.failure(
+                    IllegalStateException("Acknowledge chef-cancelled items before settling ${guard.orderNumberLabel}")
+                )
+            )
+            return
+        }
+        val reconciledLines = if (linkedTicket != null) {
+            KdsStateMachine.reconcileOrderLinesWithTicket(latestOrder.lines, linkedTicket)
+        } else {
+            latestOrder.lines
+        }
+        if (linkedTicket != null && reconciledLines.isEmpty()) {
+            inFlightPaymentOrderIds.remove(order.id)
+            onResult(Result.failure(IllegalStateException("All items in this order were cancelled by kitchen")))
+            return
+        }
+        val linesWereReconciled = reconciledLines != latestOrder.lines
+        val baseTotalPaise = if (linesWereReconciled) {
+            reconciledLines.sumOf { it.lineTotalPaise }.coerceIn(0L, 99_999_999L)
+        } else {
+            latestOrder.totalPaise.coerceIn(0L, 99_999_999L)
+        }
+        val targetTotal = if (linesWereReconciled) null else editedTotalPaise?.coerceIn(0L, 99_999_999L)
+        val finalTotalPaise = targetTotal ?: baseTotalPaise
         val safeTotalRupees = finalTotalPaise / 100.0
         val resolvedCash = when {
             cashAmount != null -> kotlin.math.round(cashAmount.coerceIn(0.0, 999_999.99) * 100.0) / 100.0
@@ -1566,11 +2250,10 @@ class MainViewModel(
         val paymentRequestId = UUID.randomUUID().toString()
         val nowMs = System.currentTimeMillis()
         val nowTs = Timestamp(nowMs / 1000L, ((nowMs % 1000L) * 1_000_000L).toInt())
-        val effectiveOrder = if (targetTotal != null && targetTotal != order.totalPaise) {
-            order.copy(totalPaise = finalTotalPaise)
-        } else {
-            order
-        }
+        val effectiveOrder = latestOrder.copy(
+            lines = reconciledLines,
+            totalPaise = finalTotalPaise
+        )
         val settledOrder = effectiveOrder.copy(
             status = OrderStatus.COMPLETED.name,
             totalPaise = finalTotalPaise,
@@ -1596,11 +2279,11 @@ class MainViewModel(
         viewModelScope.launch(NonCancellable) {
             try {
                 suspend fun attemptRemoteSync(): Result<Unit> {
-                    if (targetTotal != null && targetTotal != order.totalPaise) {
+                    if (linesWereReconciled || (targetTotal != null && targetTotal != latestOrder.totalPaise)) {
                         val preUpdate = repository.updateOrderTotalBeforePayment(
                             orderId = order.id,
-                            lines = order.lines,
-                            updatedTotalPaise = targetTotal,
+                            lines = reconciledLines,
+                            updatedTotalPaise = finalTotalPaise,
                             isOnline = isOnline.value
                         )
                         if (preUpdate.isFailure) {
@@ -1810,7 +2493,11 @@ class MainViewModel(
         beginBillingMutation()
         viewModelScope.launch {
             try {
-                onResult(repository.cancelOrder(order, isOnline = isOnline.value))
+                val res = repository.cancelOrder(order, isOnline = isOnline.value)
+                if (res.isSuccess && _kdsConfig.value.kdsEnabled) {
+                    kdsCoordinator?.cancelTicketForOrder(order.id, KitchenCancelReason.CUSTOMER_CHANGE)
+                }
+                onResult(res)
             } finally {
                 endBillingMutation()
             }

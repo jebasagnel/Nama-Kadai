@@ -25,6 +25,9 @@ import com.example.data.model.TableSeatAllocation
 import com.example.data.model.UNASSIGNED_CATEGORY_ID
 import com.example.data.model.buildCombinedTableName
 import com.example.data.model.mergeSeatAllocations
+import com.example.kds.DeviceRole
+import com.example.kds.ShopDeviceBinding
+import com.example.kds.ShopKdsPolicy
 import com.example.security.InputSanitizer
 import com.example.util.BusinessDayUtils
 import com.example.util.ImportMenuBatchItem
@@ -75,7 +78,10 @@ data class ReturningSecurityPrefs(
     val biometricEnabled: Boolean = true,
     val hasProfile: Boolean = false,
     val profileConfirmedMissing: Boolean = false,
-    val permissionDenied: Boolean = false
+    val permissionDenied: Boolean = false,
+    val kdsPolicy: ShopKdsPolicy? = null,
+    val deviceBinding: ShopDeviceBinding? = null,
+    val networkVerificationFailed: Boolean = false
 )
 
 class SeatConflictException : IllegalStateException("Seats are no longer free. Pick another table")
@@ -105,13 +111,21 @@ class RestaurantRepository(
     private fun itemsCol(uid: String) = userDoc(uid).collection("items")
     private fun tablesCol(uid: String) = userDoc(uid).collection("tables")
     private fun ordersCol(uid: String) = userDoc(uid).collection("orders")
+    private fun shopKdsPolicyDoc(shopId: String) = db.collection("shops").document(shopId).collection("config").document("kds")
+    private fun shopDevicesCol(shopId: String) = db.collection("shops").document(shopId).collection("devices")
+    private fun shopDeviceDoc(shopId: String, deviceKey: String) = shopDevicesCol(shopId).document(deviceKey)
 
     /**
-     * Reads only the persisted user profile security preferences (biometricEnabled, settingsPinHash, language)
-     * from Firestore's local cache first so the unified Login screen renders the user's preferred unlock
-     * method immediately on cold start without opening the main dashboard or running collection listeners.
+     * Reads persisted user profile security preferences alongside Cloud KDS policy & device binding.
+     * On fresh interactive sign-in (`preferServer = true`) or cache miss, prefers server verification
+     * and sets `networkVerificationFailed = true` when offline/unreadable so reinstalled Kitchen handsets
+     * fail closed instead of dropping straight into Counter mode.
      */
-    suspend fun fetchReturningUserSecurityPrefs(userId: String): ReturningSecurityPrefs {
+    suspend fun fetchReturningUserSecurityPrefs(
+        userId: String,
+        deviceKey: String = "",
+        preferServer: Boolean = false
+    ): ReturningSecurityPrefs {
         if (userId.isBlank() || auth.currentUser?.uid != userId) {
             return ReturningSecurityPrefs()
         }
@@ -120,12 +134,10 @@ class RestaurantRepository(
             withTimeoutOrNull(450L) { ref.get(Source.CACHE).await() }
         }.getOrNull()
         var isPermissionDenied = false
-        val snap = if (cachedSnap != null && cachedSnap.exists()) {
-            cachedSnap
-        } else {
+        val serverSnap = if (preferServer || cachedSnap == null || !cachedSnap.exists()) {
             try {
-                withTimeoutOrNull(1800L) { ref.get(Source.SERVER).await() }
-                    ?: withTimeoutOrNull(1200L) { ref.get().await() }
+                withTimeoutOrNull(2200L) { ref.get(Source.SERVER).await() }
+                    ?: withTimeoutOrNull(1400L) { ref.get().await() }
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
@@ -137,24 +149,84 @@ class RestaurantRepository(
                 }
                 null
             }
+        } else {
+            null
         }
+        val snap = serverSnap ?: cachedSnap?.takeIf { it.exists() }
         if (snap == null) {
-            return ReturningSecurityPrefs(permissionDenied = isPermissionDenied)
+            return ReturningSecurityPrefs(
+                permissionDenied = isPermissionDenied,
+                networkVerificationFailed = !isPermissionDenied
+            )
         }
+
+        val (kdsPolicy, deviceBinding) = fetchKdsSecurityPairBestEffort(
+            shopId = userId,
+            deviceKey = deviceKey,
+            preferServer = preferServer || cachedSnap == null || !cachedSnap.exists()
+        )
+
         if (!snap.exists()) {
             return ReturningSecurityPrefs(
                 hasProfile = false,
-                profileConfirmedMissing = true
+                profileConfirmedMissing = true,
+                kdsPolicy = kdsPolicy,
+                deviceBinding = deviceBinding
             )
         }
         val profile = snap.toObject(RestaurantProfile::class.java)
-            ?: return ReturningSecurityPrefs(hasProfile = false)
+            ?: return ReturningSecurityPrefs(
+                hasProfile = false,
+                kdsPolicy = kdsPolicy,
+                deviceBinding = deviceBinding
+            )
         return ReturningSecurityPrefs(
             language = profile.appLanguage,
             settingsPinHash = profile.settingsPinHash,
             biometricEnabled = profile.biometricEnabled,
-            hasProfile = true
+            hasProfile = true,
+            kdsPolicy = kdsPolicy,
+            deviceBinding = deviceBinding
         )
+    }
+
+    private suspend fun fetchKdsSecurityPairBestEffort(
+        shopId: String,
+        deviceKey: String,
+        preferServer: Boolean
+    ): Pair<ShopKdsPolicy?, ShopDeviceBinding?> {
+        val policyRef = shopKdsPolicyDoc(shopId)
+        val policySnap = runCatching {
+            if (preferServer) {
+                withTimeoutOrNull(1600L) { policyRef.get(Source.SERVER).await() }
+                    ?: withTimeoutOrNull(450L) { policyRef.get(Source.CACHE).await() }
+            } else {
+                withTimeoutOrNull(900L) { policyRef.get().await() }
+                    ?: withTimeoutOrNull(400L) { policyRef.get(Source.CACHE).await() }
+            }
+        }.getOrNull()
+        val policy = policySnap?.takeIf { it.exists() }?.let { snap ->
+            runCatching { snap.toObject(ShopKdsPolicy::class.java) }.getOrNull()
+        }
+
+        val binding = if (deviceKey.isNotBlank() && InputSanitizer.isValidDocumentId(deviceKey)) {
+            val deviceRef = shopDeviceDoc(shopId, deviceKey)
+            val deviceSnap = runCatching {
+                if (preferServer) {
+                    withTimeoutOrNull(1600L) { deviceRef.get(Source.SERVER).await() }
+                        ?: withTimeoutOrNull(450L) { deviceRef.get(Source.CACHE).await() }
+                } else {
+                    withTimeoutOrNull(900L) { deviceRef.get().await() }
+                        ?: withTimeoutOrNull(400L) { deviceRef.get(Source.CACHE).await() }
+                }
+            }.getOrNull()
+            deviceSnap?.takeIf { it.exists() }?.let { snap ->
+                runCatching { snap.toObject(ShopDeviceBinding::class.java) }.getOrNull()
+            }
+        } else {
+            null
+        }
+        return policy to binding
     }
 
     override fun observeProfile(userId: String): Flow<ObservedProfile> = flow {
@@ -1061,7 +1133,7 @@ class RestaurantRepository(
             require(boundedLines.isNotEmpty()) { "Order must contain at least one item" }
             val ref = ordersCol(uid).document(orderId)
             docPath = ref.path
-            val safeTotal = boundedLines.sumOf { it.lineTotalPaise }.coerceIn(1L, 99_999_999L)
+            val safeTotal = boundedLines.sumOf { it.lineTotalPaise }.coerceIn(0L, 99_999_999L)
             ref.update(
                 mapOf(
                     "lines" to boundedLines.map { it.toMap() },
@@ -1884,7 +1956,9 @@ class RestaurantRepository(
 
     override suspend fun replayPendingOrders(
         orderRecordDao: OrderRecordDao,
-        batchSize: Int
+        batchSize: Int,
+        targetOrderId: String?,
+        expectedUid: String?
     ): ReplaySyncResult {
         val gateway = object : PendingOrderRemoteGateway {
             override fun currentUserId(): String? = auth.currentUser?.uid
@@ -1900,7 +1974,9 @@ class RestaurantRepository(
         return OrderReplaySyncEngine.replayPendingOrders(
             dao = orderRecordDao,
             gateway = gateway,
-            batchSize = batchSize
+            batchSize = batchSize,
+            targetOrderId = targetOrderId,
+            expectedUid = expectedUid
         )
     }
 
@@ -2109,6 +2185,88 @@ class RestaurantRepository(
                     PendingOrderUpsertOutcome.NonTransientFailure(e)
                 }
             }
+        }
+    }
+
+    override suspend fun fetchShopKdsSecurityState(
+        deviceKey: String
+    ): Result<Pair<ShopKdsPolicy?, ShopDeviceBinding?>> {
+        val docPath = "shops/unauthenticated/config/kds"
+        return try {
+            val uid = requireUserId()
+            val pair = fetchKdsSecurityPairBestEffort(
+                shopId = uid,
+                deviceKey = deviceKey,
+                preferServer = true
+            )
+            Result.success(pair)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            handleFirestoreError(e, OperationType.GET, docPath)
+            Result.failure(e)
+        }
+    }
+
+    override suspend fun saveShopKdsPolicy(
+        policy: ShopKdsPolicy,
+        isOnline: Boolean
+    ): Result<Unit> {
+        var docPath = "shops/unauthenticated/config/kds"
+        return try {
+            val uid = requireUserId()
+            val byKey = policy.updatedByDeviceKey.ifBlank { "dev_unknown" }.take(128)
+            val ref = shopKdsPolicyDoc(uid)
+            docPath = ref.path
+            val payload = mapOf(
+                "shopId" to uid,
+                "kdsEnabled" to policy.kdsEnabled,
+                "ownerPinGuardEnabled" to policy.ownerPinGuardEnabled,
+                "lockUnknownDevicesToKitchen" to policy.lockUnknownDevicesToKitchen,
+                "updatedAtMillis" to System.currentTimeMillis().coerceAtLeast(0L),
+                "updatedByDeviceKey" to byKey,
+                "serverTimestamp" to FieldValue.serverTimestamp()
+            )
+            ref.set(payload).awaitQueuedWrite(isOnline, OperationType.WRITE, docPath)
+            Result.success(Unit)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            handleFirestoreError(e, OperationType.WRITE, docPath)
+            Result.failure(e)
+        }
+    }
+
+    override suspend fun saveShopDeviceBinding(
+        binding: ShopDeviceBinding,
+        isOnline: Boolean
+    ): Result<Unit> {
+        var docPath = "shops/unauthenticated/devices/${binding.deviceKey}"
+        return try {
+            val uid = requireUserId()
+            val safeDeviceKey = binding.deviceKey.trim()
+            require(InputSanitizer.isValidDocumentId(safeDeviceKey)) { "Invalid deviceKey" }
+            val ref = shopDeviceDoc(uid, safeDeviceKey)
+            docPath = ref.path
+            val normalizedRole = binding.deviceRoleEnum
+            val safeTrusted = if (normalizedRole == DeviceRole.KITCHEN) false else binding.trustedCounter
+            val safeLabel = InputSanitizer.sanitizeText(binding.deviceLabel, 60)
+            val payload = mapOf(
+                "deviceKey" to safeDeviceKey,
+                "shopId" to uid,
+                "role" to normalizedRole.name,
+                "trustedCounter" to safeTrusted,
+                "deviceLabel" to safeLabel,
+                "updatedAtMillis" to System.currentTimeMillis().coerceAtLeast(0L),
+                "serverTimestamp" to FieldValue.serverTimestamp()
+            )
+            ref.set(payload).awaitQueuedWrite(isOnline, OperationType.WRITE, docPath)
+            Result.success(Unit)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            handleFirestoreError(e, OperationType.WRITE, docPath)
+            Result.failure(e)
         }
     }
 

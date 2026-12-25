@@ -9,6 +9,7 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.PaddingValues
@@ -170,12 +171,13 @@ fun SlidingSegmentedControl(
     }
 
     val activeSlotPx = if (safeSelectedIndex >= 0) slotBoundsPx[safeSelectedIndex] else null
+    val haptics = rememberKadaiHaptics()
 
     val trackContent: @Composable () -> Unit = {
         Surface(
             shape = containerShape,
             color = containerColor,
-            border = BorderStroke(1.dp, borderColor),
+            border = BorderStroke(0.75.dp, borderColor.copy(alpha = 0.7f)),
             modifier = if (scrollable) Modifier else Modifier.fillMaxWidth()
         ) {
             Box(
@@ -236,6 +238,7 @@ fun SlidingSegmentedControl(
                             label = "${labelPrefix}Fg_$index"
                         )
 
+                        val segmentInteraction = remember(index) { MutableInteractionSource() }
                         Box(
                             contentAlignment = Alignment.Center,
                             modifier = Modifier
@@ -247,12 +250,20 @@ fun SlidingSegmentedControl(
                                     }
                                 )
                                 .heightIn(min = minSegmentHeight)
+                                .tactilePressScale(segmentInteraction, pressedScale = 0.96f)
                                 .clip(indicatorShape)
                                 .onGloballyPositioned { coords ->
                                     itemCoordsMap[index] = coords
                                     updateSlotBound(index, coords, trackCoords)
                                 }
-                                .clickable(enabled = option.enabled) { onSelect(index) }
+                                .clickable(
+                                    interactionSource = segmentInteraction,
+                                    indication = androidx.compose.foundation.LocalIndication.current,
+                                    enabled = option.enabled
+                                ) {
+                                    haptics.tick()
+                                    onSelect(index)
+                                }
                                 .semantics {
                                     role = Role.Tab
                                     selected = isSelected

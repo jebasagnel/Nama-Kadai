@@ -14,12 +14,15 @@ import androidx.work.WorkerParameters
 import com.example.data.local.KadaiLocalDatabase
 import com.example.data.repository.RestaurantRepository
 import com.example.widget.KadaiWidgetUpdater
+import com.google.firebase.Firebase
+import com.google.firebase.auth.auth
 import java.util.concurrent.TimeUnit
 import kotlinx.coroutines.CancellationException
 
 enum class WorkerSyncOutcome {
     SUCCESS,
-    RETRY
+    RETRY,
+    NEEDS_ATTENTION
 }
 
 object PendingOrderSyncExecution {
@@ -37,12 +40,12 @@ object PendingOrderSyncExecution {
                 val outcome = replayExecutor(batchSize)
                 batchesRun++
                 when {
-                    outcome.unauthenticated -> return WorkerSyncOutcome.SUCCESS
-                    outcome.permissionDenied -> return WorkerSyncOutcome.SUCCESS
+                    outcome.unauthenticated -> return WorkerSyncOutcome.NEEDS_ATTENTION
+                    outcome.permissionDenied -> return WorkerSyncOutcome.NEEDS_ATTENTION
                     outcome.transientFailureCount > 0 -> return WorkerSyncOutcome.RETRY
                     outcome.remainingPendingCount <= 0 -> return WorkerSyncOutcome.SUCCESS
-                    outcome.attemptedCount == 0 -> return WorkerSyncOutcome.SUCCESS
-                    outcome.syncedCount == 0 -> return WorkerSyncOutcome.SUCCESS
+                    outcome.syncedCount == 0 -> return WorkerSyncOutcome.NEEDS_ATTENTION
+                    outcome.attemptedCount == 0 -> return WorkerSyncOutcome.NEEDS_ATTENTION
                 }
             }
             WorkerSyncOutcome.RETRY
@@ -64,11 +67,37 @@ class PendingOrderSyncWorker internal constructor(
         appContext = appContext,
         params = params,
         replayExecutor = { batchSize ->
-            val dao = KadaiLocalDatabase.getInstance(appContext).orderRecordDao()
-            RestaurantRepository(appContext).replayPendingOrders(
-                orderRecordDao = dao,
+            val db = KadaiLocalDatabase.getInstance(appContext)
+            val orderRes = RestaurantRepository(appContext).replayPendingOrders(
+                orderRecordDao = db.orderRecordDao(),
                 batchSize = batchSize
             )
+            val uid = runCatching { Firebase.auth.currentUser?.uid.orEmpty() }.getOrDefault("")
+            val ticketRes = if (uid.isNotBlank()) {
+                KitchenTicketSyncEngine.replayPendingTickets(
+                    dao = db.kitchenTicketDao(),
+                    gateway = FirestoreKitchenGateway(appContext),
+                    expectedShopId = uid,
+                    batchSize = batchSize
+                )
+            } else {
+                null
+            }
+            if (ticketRes == null) {
+                orderRes
+            } else {
+                ReplaySyncResult(
+                    attemptedCount = orderRes.attemptedCount + ticketRes.attemptedCount,
+                    syncedCount = orderRes.syncedCount + ticketRes.syncedCount,
+                    remainingPendingCount = orderRes.remainingPendingCount + ticketRes.remainingPendingCount,
+                    transientFailureCount = orderRes.transientFailureCount + ticketRes.transientFailureCount,
+                    nonTransientFailureCount = orderRes.nonTransientFailureCount,
+                    permissionDenied = orderRes.permissionDenied || ticketRes.permissionDenied,
+                    unauthenticated = orderRes.unauthenticated || ticketRes.unauthenticated,
+                    lastErrorCode = orderRes.lastErrorCode,
+                    lastErrorReason = orderRes.lastErrorReason.ifBlank { ticketRes.lastErrorReason }
+                )
+            }
         }
     )
 
@@ -82,6 +111,9 @@ class PendingOrderSyncWorker internal constructor(
         return when (outcome) {
             WorkerSyncOutcome.SUCCESS -> Result.success()
             WorkerSyncOutcome.RETRY -> Result.retry()
+            // Safe for OneTimeWorkRequest with ExistingWorkPolicy.KEEP and no downstream chain:
+            // halts tight retry spam while keeping syncPending=1 & NEEDS_ATTENTION in Room for user retry/re-auth.
+            WorkerSyncOutcome.NEEDS_ATTENTION -> Result.failure()
         }
     }
 

@@ -170,8 +170,8 @@ class AuthGatewayIsolationTest {
 
     @Test
     fun `release build config and firestore rules enforce strict production lockdown`() {
-        assertEquals(12, BuildConfig.VERSION_CODE)
-        assertEquals("1.3.1", BuildConfig.VERSION_NAME)
+        assertEquals(14, BuildConfig.VERSION_CODE)
+        assertEquals("1.4.1", BuildConfig.VERSION_NAME)
         assertEquals("com.aistudio.kadaiorder.rkmpxq", BuildConfig.APPLICATION_ID)
 
         val gradleFile = listOf(File("build.gradle.kts"), File("app/build.gradle.kts"))
@@ -194,5 +194,40 @@ class AuthGatewayIsolationTest {
         assertTrue(rules.contains("match /preview_audits/{sessionId}"))
         assertTrue(rules.contains("allow read, delete: if false;"))
         assertTrue(rules.contains("data.env == 'ai_studio_preview'"))
+    }
+
+    @Test
+    fun `release and read GitHub tokens are isolated from BuildConfig and APK builds`() {
+        assertEquals("", BuildConfig.RELEASE_READ_TOKEN)
+        val buildConfigFieldNames = BuildConfig::class.java.declaredFields.map { it.name }.toSet()
+        assertFalse(
+            "RELEASE_PUBLISH_TOKEN must never be generated into BuildConfig",
+            buildConfigFieldNames.contains("RELEASE_PUBLISH_TOKEN")
+        )
+        assertFalse(
+            "RELEASE_READ_TOKEN must never hold a non-empty token value in BuildConfig",
+            BuildConfig.RELEASE_READ_TOKEN.isNotBlank()
+        )
+
+        val gradleFile = listOf(File("build.gradle.kts"), File("app/build.gradle.kts"))
+            .firstOrNull { it.exists() }
+        assertTrue("Expected app/build.gradle.kts to exist", gradleFile != null)
+        val gradleContent = gradleFile!!.readText()
+        assertTrue(
+            "defaultConfig must hardcode RELEASE_READ_TOKEN to empty string",
+            gradleContent.contains("""buildConfigField("String", "RELEASE_READ_TOKEN", "\"\"")""")
+        )
+        assertTrue(
+            "secrets.ignoreList must exclude RELEASE_PUBLISH_TOKEN",
+            gradleContent.contains("""ignoreList.add("RELEASE_PUBLISH_TOKEN")""")
+        )
+        assertTrue(
+            "secrets.ignoreList must exclude RELEASE_READ_TOKEN",
+            gradleContent.contains("""ignoreList.add("RELEASE_READ_TOKEN")""")
+        )
+        assertFalse(
+            "Gradle file must not read RELEASE_READ_TOKEN into providers or BuildConfig",
+            gradleContent.contains("""environmentVariable("RELEASE_READ_TOKEN")""")
+        )
     }
 }

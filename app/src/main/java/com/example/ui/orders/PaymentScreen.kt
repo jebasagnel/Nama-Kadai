@@ -6,6 +6,9 @@ import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.spring
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.Image
@@ -72,16 +75,25 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.unit.dp
 import com.example.ui.theme.KadaiTheme
+import com.example.data.model.OrderStatus
 import com.example.data.model.OrderType
 import com.example.data.model.PaymentMethod
 import com.example.data.model.RestaurantOrder
 import com.example.i18n.UiStrings
+import com.example.kds.SettlementGuardResult
+import com.example.kds.TicketStatus
 import com.example.ui.MainViewModel
 import com.example.ui.RestaurantSnapshot
+import com.example.ui.components.RollingNumberText
 import com.example.ui.components.SegmentedTabOption
 import com.example.ui.components.SlidingSegmentedControl
+import com.example.ui.components.kadaiCardBorder
+import com.example.ui.components.kadaiCardElevation
+import com.example.ui.components.rememberKadaiHaptics
+import com.example.ui.kds.ChefCancelledBanner
 import com.example.ui.theme.AppIcons
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.data.preferences.BillAdjustmentMode
@@ -110,12 +122,25 @@ fun PaymentScreen(
     onPaymentRecordedMessage: (String) -> Unit = {}
 ) {
     val scope = rememberCoroutineScope()
+    val paymentHaptics = rememberKadaiHaptics()
     var selectedMethod by remember { mutableStateOf(PaymentMethod.CASH) }
     var amountReceivedText by remember { mutableStateOf("") }
     var isSaving by remember { mutableStateOf(false) }
     var errorMsg by remember { mutableStateOf<String?>(null) }
     var paymentDone by remember { mutableStateOf(false) }
     val hasQueuedUpdatePrompt by viewModel.hasQueuedUpdatePrompt.collectAsStateWithLifecycle()
+    val kdsConfig by viewModel.kdsConfig.collectAsStateWithLifecycle()
+    val kitchenTickets by viewModel.kitchenTickets.collectAsStateWithLifecycle()
+    val menuPriceByItemId = remember(snapshot.items) {
+        snapshot.items.associate { it.id to it.pricePaise }
+    }
+    val unackedCancelledTicket = remember(isQuickCheckout, kdsConfig.kdsEnabled, kitchenTickets, order.id) {
+        if (isQuickCheckout || !kdsConfig.kdsEnabled) {
+            null
+        } else {
+            kitchenTickets.firstOrNull { it.orderId == order.id && it.hasUnackedChefCancellation }
+        }
+    }
 
     LaunchedEffect(isSaving) {
         viewModel.setPaymentSettling(isSaving)
@@ -257,10 +282,23 @@ fun PaymentScreen(
             contentAlignment = Alignment.TopCenter
         ) {
             if (paymentDone) {
+                val haptics = rememberKadaiHaptics()
+                val checkScale = remember { Animatable(0.55f) }
+                LaunchedEffect(Unit) {
+                    haptics.confirm()
+                    checkScale.animateTo(
+                        targetValue = 1f,
+                        animationSpec = spring(
+                            dampingRatio = Spring.DampingRatioMediumBouncy,
+                            stiffness = Spring.StiffnessMediumLow
+                        )
+                    )
+                }
                 Surface(
                     shape = MaterialTheme.shapes.large,
                     color = KadaiTheme.colors.surfaceWhite,
-                    border = BorderStroke(1.dp, KadaiTheme.colors.steel),
+                    shadowElevation = kadaiCardElevation(isInteractive = false),
+                    border = kadaiCardBorder(),
                     modifier = Modifier
                         .widthIn(max = 460.dp)
                         .fillMaxWidth()
@@ -274,7 +312,12 @@ fun PaymentScreen(
                             imageVector = Icons.Rounded.CheckCircle,
                             contentDescription = null,
                             tint = KadaiTheme.colors.bananaLeaf,
-                            modifier = Modifier.size(64.dp)
+                            modifier = Modifier
+                                .size(68.dp)
+                                .graphicsLayer {
+                                    scaleX = checkScale.value
+                                    scaleY = checkScale.value
+                                }
                         )
                         Text(
                             text = strings.paymentRecorded,
@@ -351,7 +394,11 @@ fun PaymentScreen(
                     Surface(
                         shape = MaterialTheme.shapes.large,
                         color = KadaiTheme.colors.surfaceWhite,
-                        border = BorderStroke(1.dp, if (isEditingBillAmount && !isBillAmountValid) KadaiTheme.colors.chilli else KadaiTheme.colors.steel),
+                        shadowElevation = kadaiCardElevation(isInteractive = false),
+                        border = kadaiCardBorder(
+                            highlightColor = if (isEditingBillAmount && !isBillAmountValid) KadaiTheme.colors.chilli else null,
+                            highlightWidth = 1.dp
+                        ),
                         modifier = Modifier.fillMaxWidth()
                     ) {
                         Column(
@@ -388,8 +435,9 @@ fun PaymentScreen(
                                     }
                                 }
                             }
-                            Text(
-                                text = if (isBillAmountValid) {
+                            RollingNumberText(
+                                numericValue = if (isBillAmountValid) effectiveTotalPaise else -1L,
+                                formattedText = if (isBillAmountValid) {
                                     BusinessDayUtils.formatRupees(effectiveTotalPaise)
                                 } else {
                                     "₹ —"
@@ -984,6 +1032,17 @@ fun PaymentScreen(
                         }
                     }
 
+                    if (unackedCancelledTicket != null) {
+                        ChefCancelledBanner(
+                            ticket = unackedCancelledTicket,
+                            strings = strings,
+                            onAcknowledge = {
+                                viewModel.acknowledgeChefCancellation(unackedCancelledTicket.ticketId)
+                            },
+                            unitPriceLookupPaise = { id -> menuPriceByItemId[id] }
+                        )
+                    }
+
                     if (errorMsg != null) {
                         Surface(color = KadaiTheme.colors.chilliSoft, shape = RoundedCornerShape(10.dp)) {
                             Text(errorMsg.orEmpty(), color = KadaiTheme.colors.chilli, modifier = Modifier.padding(12.dp))
@@ -995,6 +1054,22 @@ fun PaymentScreen(
                     Button(
                         onClick = {
                             if (isSaving || paymentDone || !isBillAmountValid) return@Button
+                            if (!isQuickCheckout) {
+                                val linkedTicket = if (kdsConfig.kdsEnabled) {
+                                    kitchenTickets.firstOrNull { it.orderId == order.id }
+                                } else {
+                                    null
+                                }
+                                if (order.statusEnum != OrderStatus.ORDERED || linkedTicket?.status == TicketStatus.CANCELLED) {
+                                    errorMsg = strings.kdsOrderCancelledByKitchenMsg
+                                    return@Button
+                                }
+                                val guard = viewModel.checkSettlementGuardForOrder(order.id)
+                                if (guard is SettlementGuardResult.BlockedChefCancellation) {
+                                    errorMsg = strings.kdsChefCancelledMsg
+                                    return@Button
+                                }
+                            }
                             val finalBill = effectiveTotalPaise
                             val (resolvedMethod, resolvedCashRupees, resolvedUpiRupees) =
                                 SplitPaymentCalculator.resolveForMethod(
@@ -1013,6 +1088,7 @@ fun PaymentScreen(
                             isSaving = true
                             errorMsg = null
                             val onSettlementSuccess: () -> Unit = {
+                                paymentHaptics.confirm()
                                 val splitReceiptText = if (resolvedMethod == PaymentMethod.SPLIT) {
                                     SplitPaymentCalculator.formatSplitSummary(
                                         upiPaise = splitBreakdown.upiPaise,
@@ -1064,7 +1140,7 @@ fun PaymentScreen(
                                 }
                             }
                         },
-                        enabled = canConfirmPayment,
+                        enabled = canConfirmPayment && unackedCancelledTicket == null,
                         colors = ButtonDefaults.buttonColors(containerColor = KadaiTheme.colors.bananaLeaf),
                         modifier = Modifier
                             .fillMaxWidth()

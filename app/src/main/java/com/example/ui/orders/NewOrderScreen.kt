@@ -6,6 +6,7 @@ import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -103,9 +104,12 @@ import com.example.data.model.OrderType
 import com.example.data.model.RestaurantOrder
 import com.example.data.model.TableSeatAllocation
 import com.example.i18n.UiStrings
+import com.example.kds.KdsStateMachine
 import com.example.ui.MainViewModel
 import com.example.ui.RestaurantSnapshot
 import com.example.ui.components.DietaryMark
+import com.example.ui.components.FloatingActionPillClearance
+import com.example.ui.components.FloatingOrderActionPill
 import com.example.ui.components.InteractiveChairPicker
 import com.example.ui.components.ItemThumbnail
 import com.example.ui.components.KadaiPillSearchBar
@@ -113,9 +117,15 @@ import com.example.ui.components.KadaiSegmentedTabs
 import com.example.ui.components.LinkSeatsBottomSheet
 import com.example.ui.components.LinkedChairActionDialog
 import com.example.ui.components.QuantityStepper
+import com.example.ui.components.RollingNumberText
 import com.example.ui.components.SegmentedTabOption
 import com.example.ui.components.SlidingSegmentedControl
 import com.example.ui.components.TableSeatCard
+import com.example.ui.components.kadaiCardBorder
+import com.example.ui.components.kadaiCardElevation
+import com.example.ui.components.rememberKadaiHaptics
+import com.example.ui.components.tactilePressScale
+import com.example.ui.kds.ShiftStockoutWarningBanner
 import com.example.ui.theme.KadaiTheme
 import com.example.util.BusinessDayUtils
 import com.example.util.TrackGridScrollJankState
@@ -232,6 +242,15 @@ fun NewOrderScreen(
     val allCombos by viewModel.combos.collectAsStateWithLifecycle()
     val currentBizDate by viewModel.currentBusinessDate.collectAsStateWithLifecycle()
     val activeItems = remember(snapshot.items) { snapshot.items.filter { it.active && !it.archived } }
+    val kdsConfig by viewModel.kdsConfig.collectAsStateWithLifecycle()
+    val kitchenTickets by viewModel.kitchenTickets.collectAsStateWithLifecycle()
+    val shiftStockoutNames = remember(kdsConfig.kdsEnabled, kdsConfig.stockoutBannerEnabled, kitchenTickets, currentBizDate) {
+        if (kdsConfig.kdsEnabled && kdsConfig.stockoutBannerEnabled) {
+            KdsStateMachine.extractShiftStockoutItems(kitchenTickets, currentBizDate)
+        } else {
+            emptyList()
+        }
+    }
     val activeCombos = remember(combosEnabled, allCombos) {
         if (combosEnabled) allCombos.filter { it.active } else emptyList()
     }
@@ -1212,6 +1231,13 @@ fun NewOrderScreen(
                                     .fillMaxWidth()
                                     .padding(horizontal = 16.dp, vertical = 6.dp)
                             )
+                            if (shiftStockoutNames.isNotEmpty()) {
+                                ShiftStockoutWarningBanner(
+                                    stockoutItemNames = shiftStockoutNames,
+                                    strings = strings,
+                                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp)
+                                )
+                            }
 
                             val menuListState = rememberLazyListState()
                             TrackScrollJankState("new_order_menu", menuListState)
@@ -1223,7 +1249,12 @@ fun NewOrderScreen(
                             ) {
                                 LazyColumn(
                                     state = menuListState,
-                                    contentPadding = PaddingValues(horizontal = 16.dp, vertical = 10.dp),
+                                    contentPadding = PaddingValues(
+                                        start = 16.dp,
+                                        end = 16.dp,
+                                        top = 10.dp,
+                                        bottom = FloatingActionPillClearance
+                                    ),
                                     verticalArrangement = Arrangement.spacedBy(12.dp),
                                     modifier = Modifier
                                         .widthIn(max = 700.dp)
@@ -1235,93 +1266,94 @@ fun NewOrderScreen(
                                         contentType = { "menu_list_card" }
                                     ) { item ->
                                         val qty = cartQuantities[item.id] ?: 0
-                                        MenuListCard(
-                                            item = item,
-                                            categoryName = categoryNameById[item.categoryId].orEmpty(),
-                                            quantity = qty,
-                                            addLabel = strings.addButtonLabel,
-                                            showDietaryMark = dietaryBadgesEnabled,
-                                            onAdd = {
-                                                cartQuantities[item.id] = (qty + 1).coerceAtMost(99)
-                                            },
-                                            onDecrement = {
-                                                if (qty <= 1) cartQuantities.remove(item.id)
-                                                else cartQuantities[item.id] = qty - 1
-                                            },
-                                            onIncrement = {
-                                                cartQuantities[item.id] = (qty + 1).coerceAtMost(99)
-                                            }
-                                        )
-                                    }
-                                    if (filteredCombos.isNotEmpty()) {
-                                        items(
-                                            items = filteredCombos,
-                                            key = { "combo_${it.id}" },
-                                            contentType = { "combo_list_card" }
-                                        ) { combo ->
-                                            val qty = cartComboQuantities[combo.id] ?: 0
-                                            ComboListCard(
-                                                combo = combo,
-                                                savingsLabel = if (combo.savingsPaise > 0L) {
-                                                    strings.comboSavingsBadge.format(BusinessDayUtils.formatRupees(combo.savingsPaise))
-                                                } else {
-                                                    ""
-                                                },
+                                            val haptics = rememberKadaiHaptics()
+                                            MenuListCard(
+                                                item = item,
+                                                categoryName = categoryNameById[item.categoryId].orEmpty(),
                                                 quantity = qty,
                                                 addLabel = strings.addButtonLabel,
+                                                showDietaryMark = dietaryBadgesEnabled,
+                                                modifier = Modifier.animateItem(),
                                                 onAdd = {
-                                                    cartComboQuantities[combo.id] = (qty + 1).coerceAtMost(99)
+                                                    haptics.tick()
+                                                    cartQuantities[item.id] = (qty + 1).coerceAtMost(99)
                                                 },
                                                 onDecrement = {
-                                                    if (qty <= 1) cartComboQuantities.remove(combo.id)
-                                                    else cartComboQuantities[combo.id] = qty - 1
+                                                    haptics.tick()
+                                                    if (qty <= 1) cartQuantities.remove(item.id)
+                                                    else cartQuantities[item.id] = qty - 1
                                                 },
                                                 onIncrement = {
-                                                    cartComboQuantities[combo.id] = (qty + 1).coerceAtMost(99)
+                                                    haptics.tick()
+                                                    cartQuantities[item.id] = (qty + 1).coerceAtMost(99)
                                                 }
                                             )
                                         }
+                                        if (filteredCombos.isNotEmpty()) {
+                                            items(
+                                                items = filteredCombos,
+                                                key = { "combo_${it.id}" },
+                                                contentType = { "combo_list_card" }
+                                            ) { combo ->
+                                                val qty = cartComboQuantities[combo.id] ?: 0
+                                                val haptics = rememberKadaiHaptics()
+                                                ComboListCard(
+                                                    combo = combo,
+                                                    savingsLabel = if (combo.savingsPaise > 0L) {
+                                                        strings.comboSavingsBadge.format(BusinessDayUtils.formatRupees(combo.savingsPaise))
+                                                    } else {
+                                                        ""
+                                                    },
+                                                    quantity = qty,
+                                                    addLabel = strings.addButtonLabel,
+                                                    modifier = Modifier.animateItem(),
+                                                    onAdd = {
+                                                        haptics.tick()
+                                                        cartComboQuantities[combo.id] = (qty + 1).coerceAtMost(99)
+                                                    },
+                                                    onDecrement = {
+                                                        haptics.tick()
+                                                        if (qty <= 1) cartComboQuantities.remove(combo.id)
+                                                        else cartComboQuantities[combo.id] = qty - 1
+                                                    },
+                                                    onIncrement = {
+                                                        haptics.tick()
+                                                        cartComboQuantities[combo.id] = (qty + 1).coerceAtMost(99)
+                                                    }
+                                                )
+                                            }
+                                        }
                                     }
-                                }
-                            }
 
-                            Box(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .padding(horizontal = 16.dp, vertical = 10.dp),
-                                contentAlignment = Alignment.Center
-                            ) {
-                                Surface(
-                                    shape = RoundedCornerShape(18.dp),
-                                    color = KadaiTheme.colors.bananaLeafHeader,
-                                    shadowElevation = 4.dp,
-                                    modifier = Modifier
-                                        .widthIn(max = 700.dp)
-                                        .fillMaxWidth()
-                                        .testTag("sticky_cart_summary_bar")
-                                ) {
-                                    Row(
-                                        modifier = Modifier
-                                            .fillMaxWidth()
-                                            .padding(horizontal = 14.dp, vertical = 12.dp),
-                                        verticalAlignment = Alignment.CenterVertically,
-                                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                                    FloatingOrderActionPill(
+                                        containerColor = KadaiTheme.colors.bananaLeafHeader.copy(alpha = 0.96f),
+                                        borderColor = Color.White.copy(alpha = 0.14f),
+                                        surfaceModifier = Modifier.testTag("sticky_cart_summary_bar"),
+                                        modifier = Modifier.align(Alignment.BottomCenter)
                                     ) {
-                                        Column(
-                                            modifier = Modifier.weight(1f),
-                                            verticalArrangement = Arrangement.spacedBy(2.dp)
+                                        Row(
+                                            modifier = Modifier
+                                                .fillMaxWidth()
+                                                .padding(start = 20.dp, end = 10.dp, top = 8.dp, bottom = 8.dp),
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            horizontalArrangement = Arrangement.spacedBy(10.dp)
                                         ) {
-                                            Text(
-                                                text = "${strings.itemsCountShort.format(cartItemCount)}  |  ${BusinessDayUtils.formatRupees(cartTotalPaise)}",
-                                                style = MaterialTheme.typography.titleMedium.copy(
-                                                    fontFeatureSettings = "tnum",
-                                                    lineHeight = 20.sp
-                                                ),
-                                                fontWeight = FontWeight.Bold,
-                                                color = Color.White,
-                                                maxLines = 2,
-                                                overflow = TextOverflow.Ellipsis
-                                            )
+                                            Column(
+                                                modifier = Modifier.weight(1f),
+                                                verticalArrangement = Arrangement.spacedBy(1.dp)
+                                            ) {
+                                                RollingNumberText(
+                                                    numericValue = cartTotalPaise + cartItemCount,
+                                                    formattedText = "${strings.itemsCountShort.format(cartItemCount)}  |  ${BusinessDayUtils.formatRupees(cartTotalPaise)}",
+                                                    style = MaterialTheme.typography.titleMedium.copy(
+                                                        fontFeatureSettings = "tnum",
+                                                        lineHeight = 20.sp
+                                                    ),
+                                                    fontWeight = FontWeight.Bold,
+                                                    color = Color.White,
+                                                    maxLines = 1,
+                                                    overflow = TextOverflow.Ellipsis
+                                                )
                                             Text(
                                                 text = when {
                                                     tableManagementEnabled -> strings.tableQueueBarSub
@@ -1329,10 +1361,10 @@ fun NewOrderScreen(
                                                     else -> strings.eatThenPayQueueBarSub
                                                 },
                                                 style = MaterialTheme.typography.bodySmall.copy(
-                                                    lineHeight = 17.sp
+                                                    lineHeight = 16.sp
                                                 ),
-                                                color = Color.White.copy(alpha = 0.88f),
-                                                maxLines = 2,
+                                                color = Color.White.copy(alpha = 0.86f),
+                                                maxLines = 1,
                                                 overflow = TextOverflow.Ellipsis
                                             )
                                         }
@@ -1349,14 +1381,14 @@ fun NewOrderScreen(
                                                 }
                                             },
                                             enabled = cartItemCount > 0 && !isNavigatingToQuickPay,
-                                            shape = RoundedCornerShape(14.dp),
+                                            shape = CircleShape,
                                             colors = ButtonDefaults.buttonColors(
                                                 containerColor = KadaiTheme.colors.turmeric,
                                                 contentColor = KadaiTheme.colors.onTurmeric,
                                                 disabledContainerColor = KadaiTheme.colors.turmeric.copy(alpha = 0.45f),
                                                 disabledContentColor = KadaiTheme.colors.onTurmeric.copy(alpha = 0.55f)
                                             ),
-                                            contentPadding = PaddingValues(horizontal = 14.dp, vertical = 10.dp),
+                                            contentPadding = PaddingValues(horizontal = 18.dp, vertical = 10.dp),
                                             modifier = Modifier
                                                 .heightIn(min = 48.dp)
                                                 .testTag("menu_review_button")
@@ -1449,7 +1481,12 @@ fun NewOrderScreen(
                             ) {
                                 LazyColumn(
                                     state = reviewListState,
-                                    contentPadding = PaddingValues(horizontal = 16.dp, vertical = 12.dp),
+                                    contentPadding = PaddingValues(
+                                        start = 16.dp,
+                                        end = 16.dp,
+                                        top = 12.dp,
+                                        bottom = FloatingActionPillClearance + if (errorMessage != null) 32.dp else 0.dp
+                                    ),
                                     verticalArrangement = Arrangement.spacedBy(12.dp),
                                     modifier = Modifier
                                         .widthIn(max = 700.dp)
@@ -1627,157 +1664,166 @@ fun NewOrderScreen(
                                             } else {
                                                 itemPhotoById[line.itemId].orEmpty()
                                             }
+                                            val haptics = rememberKadaiHaptics()
                                             val targetMap = if (isComboLine) cartComboQuantities else cartQuantities
                                             ReviewOrderItemCard(
                                                 line = line,
                                                 photoBase64 = photo,
                                                 removeDesc = strings.remove,
+                                                modifier = Modifier.animateItem(),
                                                 onDecrement = {
+                                                    haptics.tick()
                                                     val q = line.quantity.toInt()
                                                     if (q <= 1) targetMap.remove(line.itemId)
                                                     else targetMap[line.itemId] = q - 1
                                                 },
                                                 onIncrement = {
+                                                    haptics.tick()
                                                     val q = line.quantity.toInt()
                                                     targetMap[line.itemId] = (q + 1).coerceAtMost(99)
                                                 },
-                                                onRemove = { targetMap.remove(line.itemId) }
+                                                onRemove = {
+                                                    haptics.tick()
+                                                    targetMap.remove(line.itemId)
+                                                }
                                             )
                                         }
                                     }
                                 }
-                            }
 
-                            if (errorMessage != null) {
-                                Box(
+                                Column(
                                     modifier = Modifier
-                                        .fillMaxWidth()
-                                        .padding(horizontal = 16.dp, vertical = 4.dp),
-                                    contentAlignment = Alignment.Center
+                                        .align(Alignment.BottomCenter)
+                                        .fillMaxWidth(),
+                                    horizontalAlignment = Alignment.CenterHorizontally
                                 ) {
-                                    Text(
-                                        text = errorMessage.orEmpty(),
-                                        color = KadaiTheme.colors.chilli,
-                                        style = MaterialTheme.typography.bodyMedium,
-                                        modifier = Modifier.widthIn(max = 700.dp)
-                                    )
-                                }
-                            }
-
-                            Box(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .padding(horizontal = 16.dp, vertical = 10.dp),
-                                contentAlignment = Alignment.Center
-                            ) {
-                                Surface(
-                                    shape = RoundedCornerShape(18.dp),
-                                    color = KadaiTheme.colors.bananaLeafHeader,
-                                    shadowElevation = 4.dp,
-                                    modifier = Modifier
-                                        .widthIn(max = 700.dp)
-                                        .fillMaxWidth()
-                                        .testTag("review_sticky_summary_bar")
-                                ) {
-                                    Row(
-                                        modifier = Modifier
-                                            .fillMaxWidth()
-                                            .padding(horizontal = 14.dp, vertical = 12.dp),
-                                        verticalAlignment = Alignment.CenterVertically,
-                                        horizontalArrangement = Arrangement.spacedBy(10.dp)
-                                    ) {
-                                        Column(
-                                            modifier = Modifier.weight(1f),
-                                            verticalArrangement = Arrangement.spacedBy(2.dp)
+                                    if (errorMessage != null) {
+                                        Surface(
+                                            shape = RoundedCornerShape(14.dp),
+                                            color = KadaiTheme.colors.chilliSoft,
+                                            border = BorderStroke(1.dp, KadaiTheme.colors.chilli.copy(alpha = 0.4f)),
+                                            modifier = Modifier
+                                                .padding(horizontal = 16.dp, vertical = 2.dp)
+                                                .widthIn(max = 700.dp)
                                         ) {
                                             Text(
-                                                text = "${strings.itemsCountShort.format(cartItemCount)}  |  ${BusinessDayUtils.formatRupees(cartTotalPaise)}",
-                                                style = MaterialTheme.typography.titleMedium.copy(
-                                                    fontFeatureSettings = "tnum",
-                                                    lineHeight = 20.sp
-                                                ),
-                                                fontWeight = FontWeight.Bold,
-                                                color = Color.White,
-                                                maxLines = 2,
-                                                overflow = TextOverflow.Ellipsis
-                                            )
-                                            Text(
-                                                text = "${strings.totalLabel} · $orderContextTitle",
-                                                style = MaterialTheme.typography.bodySmall.copy(
-                                                    lineHeight = 17.sp
-                                                ),
-                                                color = Color.White.copy(alpha = 0.88f),
-                                                maxLines = 2,
-                                                overflow = TextOverflow.Ellipsis
+                                                text = errorMessage.orEmpty(),
+                                                color = KadaiTheme.colors.chilli,
+                                                style = MaterialTheme.typography.bodySmall,
+                                                fontWeight = FontWeight.SemiBold,
+                                                modifier = Modifier.padding(horizontal = 14.dp, vertical = 6.dp)
                                             )
                                         }
-                                        Button(
-                                            onClick = {
-                                                if (isSubmitting || cartLines.isEmpty()) return@Button
-                                                isSubmitting = true
-                                                errorMessage = null
-                                                val isDineIn = orderType == OrderType.DINE_IN
-                                                val useTableAllocation = tableManagementEnabled && isDineIn
-                                                viewModel.placeOrder(
-                                                    snapshot = snapshot,
-                                                    orderType = if (isDineIn) OrderType.DINE_IN else OrderType.TAKEAWAY,
-                                                    table = if (useTableAllocation) selectedTable else null,
-                                                    peopleCount = if (useTableAllocation) peopleCount else 0,
-                                                    customerName = customerName,
-                                                    lines = cartLines,
-                                                    mergedAllocations = if (useTableAllocation) linkedAllocations else emptyList(),
-                                                    linkedSeats = if (useTableAllocation) cleanLinkedSeats else emptyList(),
-                                                    onSuccess = {
-                                                        hasCompletedOrDiscarded = true
-                                                        isSubmitting = false
-                                                        onOrderSaved()
-                                                    },
-                                                    onSeatConflict = { pending ->
-                                                        isSubmitting = false
-                                                        conflictOrder = pending
-                                                    },
-                                                    onError = { err ->
-                                                        isSubmitting = false
-                                                        errorMessage = err
-                                                    }
-                                                )
-                                            },
-                                            enabled = cartLines.isNotEmpty() && !isSubmitting,
-                                            shape = RoundedCornerShape(14.dp),
-                                            colors = ButtonDefaults.buttonColors(
-                                                containerColor = KadaiTheme.colors.turmeric,
-                                                contentColor = KadaiTheme.colors.onTurmeric,
-                                                disabledContainerColor = KadaiTheme.colors.turmeric.copy(alpha = 0.45f),
-                                                disabledContentColor = KadaiTheme.colors.onTurmeric.copy(alpha = 0.55f)
-                                            ),
-                                            contentPadding = PaddingValues(horizontal = 14.dp, vertical = 10.dp),
+                                    }
+
+                                    val reviewHaptics = rememberKadaiHaptics()
+                                    FloatingOrderActionPill(
+                                        containerColor = KadaiTheme.colors.bananaLeafHeader.copy(alpha = 0.96f),
+                                        borderColor = Color.White.copy(alpha = 0.14f),
+                                        surfaceModifier = Modifier.testTag("review_sticky_summary_bar")
+                                    ) {
+                                        Row(
                                             modifier = Modifier
-                                                .heightIn(min = 48.dp)
-                                                .testTag("confirm_order_button")
+                                                .fillMaxWidth()
+                                                .padding(start = 20.dp, end = 10.dp, top = 8.dp, bottom = 8.dp),
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            horizontalArrangement = Arrangement.spacedBy(10.dp)
                                         ) {
-                                            if (isSubmitting) {
-                                                CircularProgressIndicator(
-                                                    modifier = Modifier.size(18.dp),
-                                                    strokeWidth = 2.dp,
-                                                    color = KadaiTheme.colors.onTurmeric
+                                            Column(
+                                                modifier = Modifier.weight(1f),
+                                                verticalArrangement = Arrangement.spacedBy(1.dp)
+                                            ) {
+                                                RollingNumberText(
+                                                    numericValue = cartTotalPaise + cartItemCount,
+                                                    formattedText = "${strings.itemsCountShort.format(cartItemCount)}  |  ${BusinessDayUtils.formatRupees(cartTotalPaise)}",
+                                                    style = MaterialTheme.typography.titleMedium.copy(
+                                                        fontFeatureSettings = "tnum",
+                                                        lineHeight = 20.sp
+                                                    ),
+                                                    fontWeight = FontWeight.Bold,
+                                                    color = Color.White,
+                                                    maxLines = 1,
+                                                    overflow = TextOverflow.Ellipsis
                                                 )
-                                                Spacer(Modifier.width(8.dp))
+                                                Text(
+                                                    text = "${strings.totalLabel} · $orderContextTitle",
+                                                    style = MaterialTheme.typography.bodySmall.copy(
+                                                        lineHeight = 16.sp
+                                                    ),
+                                                    color = Color.White.copy(alpha = 0.86f),
+                                                    maxLines = 1,
+                                                    overflow = TextOverflow.Ellipsis
+                                                )
                                             }
-                                            Text(
-                                                text = strings.confirmOrder,
-                                                style = MaterialTheme.typography.labelLarge,
-                                                fontWeight = FontWeight.Bold,
-                                                maxLines = 1,
-                                                softWrap = false,
-                                                overflow = TextOverflow.Ellipsis
-                                            )
-                                            if (!isSubmitting) {
-                                                Spacer(Modifier.width(6.dp))
-                                                Icon(
-                                                    imageVector = Icons.AutoMirrored.Rounded.ArrowForward,
-                                                    contentDescription = null,
-                                                    modifier = Modifier.size(18.dp)
+                                            Button(
+                                                onClick = {
+                                                    if (isSubmitting || cartLines.isEmpty()) return@Button
+                                                    isSubmitting = true
+                                                    errorMessage = null
+                                                    val isDineIn = orderType == OrderType.DINE_IN
+                                                    val useTableAllocation = tableManagementEnabled && isDineIn
+                                                    viewModel.placeOrder(
+                                                        snapshot = snapshot,
+                                                        orderType = if (isDineIn) OrderType.DINE_IN else OrderType.TAKEAWAY,
+                                                        table = if (useTableAllocation) selectedTable else null,
+                                                        peopleCount = if (useTableAllocation) peopleCount else 0,
+                                                        customerName = customerName,
+                                                        lines = cartLines,
+                                                        mergedAllocations = if (useTableAllocation) linkedAllocations else emptyList(),
+                                                        linkedSeats = if (useTableAllocation) cleanLinkedSeats else emptyList(),
+                                                        onSuccess = {
+                                                            reviewHaptics.confirm()
+                                                            hasCompletedOrDiscarded = true
+                                                            isSubmitting = false
+                                                            onOrderSaved()
+                                                        },
+                                                        onSeatConflict = { pending ->
+                                                            isSubmitting = false
+                                                            conflictOrder = pending
+                                                        },
+                                                        onError = { err ->
+                                                            isSubmitting = false
+                                                            errorMessage = err
+                                                        }
+                                                    )
+                                                },
+                                                enabled = cartLines.isNotEmpty() && !isSubmitting,
+                                                shape = CircleShape,
+                                                colors = ButtonDefaults.buttonColors(
+                                                    containerColor = KadaiTheme.colors.turmeric,
+                                                    contentColor = KadaiTheme.colors.onTurmeric,
+                                                    disabledContainerColor = KadaiTheme.colors.turmeric.copy(alpha = 0.45f),
+                                                    disabledContentColor = KadaiTheme.colors.onTurmeric.copy(alpha = 0.55f)
+                                                ),
+                                                contentPadding = PaddingValues(horizontal = 16.dp, vertical = 10.dp),
+                                                modifier = Modifier
+                                                    .heightIn(min = 48.dp)
+                                                    .testTag("confirm_order_button")
+                                            ) {
+                                                if (isSubmitting) {
+                                                    CircularProgressIndicator(
+                                                        modifier = Modifier.size(18.dp),
+                                                        strokeWidth = 2.dp,
+                                                        color = KadaiTheme.colors.onTurmeric
+                                                    )
+                                                    Spacer(Modifier.width(8.dp))
+                                                }
+                                                Text(
+                                                    text = if (kdsConfig.kdsEnabled) strings.kdsSendToKitchenCta else strings.confirmOrder,
+                                                    style = MaterialTheme.typography.labelLarge,
+                                                    fontWeight = FontWeight.Bold,
+                                                    maxLines = 1,
+                                                    softWrap = false,
+                                                    overflow = TextOverflow.Ellipsis
                                                 )
+                                                if (!isSubmitting) {
+                                                    Spacer(Modifier.width(6.dp))
+                                                    Icon(
+                                                        imageVector = Icons.AutoMirrored.Rounded.ArrowForward,
+                                                        contentDescription = null,
+                                                        modifier = Modifier.size(18.dp)
+                                                    )
+                                                }
                                             }
                                         }
                                     }
@@ -1979,7 +2025,8 @@ fun MenuListCard(
     onAdd: () -> Unit,
     onDecrement: () -> Unit,
     onIncrement: () -> Unit,
-    showDietaryMark: Boolean = true
+    showDietaryMark: Boolean = true,
+    modifier: Modifier = Modifier
 ) {
     MenuCatalogRowCard(
         cardId = item.id,
@@ -1993,7 +2040,8 @@ fun MenuListCard(
         isVeg = if (showDietaryMark) item.isVeg else null,
         onAdd = onAdd,
         onDecrement = onDecrement,
-        onIncrement = onIncrement
+        onIncrement = onIncrement,
+        modifier = modifier
     )
 }
 
@@ -2005,7 +2053,8 @@ fun ComboListCard(
     addLabel: String,
     onAdd: () -> Unit,
     onDecrement: () -> Unit,
-    onIncrement: () -> Unit
+    onIncrement: () -> Unit,
+    modifier: Modifier = Modifier
 ) {
     MenuCatalogRowCard(
         cardId = combo.id,
@@ -2019,7 +2068,8 @@ fun ComboListCard(
         isVeg = null,
         onAdd = onAdd,
         onDecrement = onDecrement,
-        onIncrement = onIncrement
+        onIncrement = onIncrement,
+        modifier = modifier
     )
 }
 
@@ -2036,19 +2086,24 @@ private fun MenuCatalogRowCard(
     isVeg: Boolean?,
     onAdd: () -> Unit,
     onDecrement: () -> Unit,
-    onIncrement: () -> Unit
+    onIncrement: () -> Unit,
+    modifier: Modifier = Modifier
 ) {
+    val cardInteraction = remember { MutableInteractionSource() }
     Surface(
+        onClick = if (quantity == 0) onAdd else onIncrement,
+        interactionSource = cardInteraction,
         shape = MaterialTheme.shapes.large,
         color = if (quantity > 0) KadaiTheme.colors.bananaLeafSoft.copy(alpha = 0.55f) else KadaiTheme.colors.surfaceWhite,
-        border = BorderStroke(
-            width = if (quantity > 0) 1.5.dp else 1.dp,
-            color = if (quantity > 0) KadaiTheme.colors.bananaLeaf else KadaiTheme.colors.steel
+        shadowElevation = kadaiCardElevation(isSelected = quantity > 0),
+        border = kadaiCardBorder(
+            highlightColor = if (quantity > 0) KadaiTheme.colors.bananaLeaf else null,
+            highlightWidth = 1.5.dp
         ),
-        modifier = Modifier
+        modifier = modifier
             .fillMaxWidth()
             .heightIn(min = 92.dp)
-            .clickable(onClick = if (quantity == 0) onAdd else onIncrement)
+            .tactilePressScale(cardInteraction, pressedScale = 0.985f)
             .testTag("menu_tile_$cardId")
     ) {
         Row(
@@ -2167,7 +2222,7 @@ private fun MenuCatalogRowCard(
                             IconButton(
                                 onClick = onDecrement,
                                 modifier = Modifier
-                                    .size(44.dp)
+                                    .size(48.dp)
                                     .testTag("tile_${cardId}_dec")
                             ) {
                                 Icon(
@@ -2177,8 +2232,9 @@ private fun MenuCatalogRowCard(
                                     modifier = Modifier.size(18.dp)
                                 )
                             }
-                            Text(
-                                text = quantity.toString(),
+                            RollingNumberText(
+                                numericValue = quantity.toLong(),
+                                formattedText = quantity.toString(),
                                 style = MaterialTheme.typography.titleMedium.copy(fontFeatureSettings = "tnum"),
                                 fontWeight = FontWeight.Bold,
                                 color = KadaiTheme.colors.onBananaLeaf,
@@ -2189,7 +2245,7 @@ private fun MenuCatalogRowCard(
                                 onClick = onIncrement,
                                 enabled = quantity < 99,
                                 modifier = Modifier
-                                    .size(44.dp)
+                                    .size(48.dp)
                                     .testTag("tile_${cardId}_inc")
                             ) {
                                 Icon(
@@ -2214,13 +2270,15 @@ private fun ReviewOrderItemCard(
     removeDesc: String,
     onDecrement: () -> Unit,
     onIncrement: () -> Unit,
-    onRemove: () -> Unit
+    onRemove: () -> Unit,
+    modifier: Modifier = Modifier
 ) {
     Surface(
         shape = MaterialTheme.shapes.large,
         color = KadaiTheme.colors.surfaceWhite,
-        border = BorderStroke(1.dp, KadaiTheme.colors.steel),
-        modifier = Modifier
+        shadowElevation = kadaiCardElevation(isInteractive = false),
+        border = kadaiCardBorder(),
+        modifier = modifier
             .fillMaxWidth()
             .heightIn(min = 92.dp)
             .testTag("review_card_${line.itemId}")

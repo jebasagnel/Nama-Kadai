@@ -61,6 +61,7 @@ import com.example.ui.RestaurantSnapshot
 import com.example.ui.components.AppUpdatesSettingsCard
 import com.example.ui.components.HomeWidgetsSettingsCard
 import com.example.ui.components.KadaiSegmentedTabs
+import com.example.ui.components.LocalFloatingBottomBarInset
 import com.example.ui.components.PasscodeTextField
 import com.example.ui.components.SegmentedTabOption
 import com.example.ui.theme.AppIcons
@@ -110,11 +111,13 @@ internal fun ProfileSecurityAndAppHubPane(
                 viewModel = viewModel,
                 onShowMessage = onShowMessage
             )
-            else -> Column(
+            else -> {
+                val floatingBottomInset = LocalFloatingBottomBarInset.current
+                Column(
                 modifier = Modifier
                     .fillMaxSize()
                     .verticalScroll(rememberScrollState())
-                    .padding(16.dp),
+                    .padding(start = 16.dp, top = 16.dp, end = 16.dp, bottom = 24.dp + floatingBottomInset),
                 verticalArrangement = Arrangement.spacedBy(16.dp)
             ) {
                 val context = LocalContext.current
@@ -196,6 +199,8 @@ internal fun ProfileSecurityAndAppHubPane(
                         Text(strings.privacyPolicyText, style = MaterialTheme.typography.bodyMedium, color = KadaiTheme.colors.filterCoffeeMuted)
                     }
                 }
+                Spacer(Modifier.height(4.dp))
+                }
             }
         }
     }
@@ -270,11 +275,12 @@ internal fun AccountSettingsPane(
     val ownerRequester = remember { BringIntoViewRequester() }
     val restRequester = remember { BringIntoViewRequester() }
 
+    val floatingBottomInset = LocalFloatingBottomBarInset.current
     Column(
         modifier = Modifier
             .fillMaxSize()
             .verticalScroll(rememberScrollState())
-            .padding(16.dp),
+            .padding(start = 16.dp, top = 16.dp, end = 16.dp, bottom = 24.dp + floatingBottomInset),
         verticalArrangement = Arrangement.spacedBy(14.dp)
     ) {
         if (accountEmail.isNotBlank()) {
@@ -427,11 +433,12 @@ internal fun SecuritySettingsPane(
     var confirmPin by remember { mutableStateOf("") }
     var errorMsg by remember { mutableStateOf<String?>(null) }
 
+    val floatingBottomInset = LocalFloatingBottomBarInset.current
     Column(
         modifier = Modifier
             .fillMaxSize()
             .verticalScroll(rememberScrollState())
-            .padding(16.dp),
+            .padding(start = 16.dp, top = 16.dp, end = 16.dp, bottom = 24.dp + floatingBottomInset),
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
         if (biometricAvailable) {
@@ -547,11 +554,12 @@ internal fun AboutSettingsPane(
     strings: UiStrings,
     viewModel: MainViewModel
 ) {
+    val floatingBottomInset = LocalFloatingBottomBarInset.current
     Column(
         modifier = Modifier
             .fillMaxSize()
             .verticalScroll(rememberScrollState())
-            .padding(16.dp),
+            .padding(start = 16.dp, top = 16.dp, end = 16.dp, bottom = 24.dp + floatingBottomInset),
         verticalArrangement = Arrangement.spacedBy(14.dp)
     ) {
         AppUpdatesSettingsCard(viewModel = viewModel, strings = strings)
@@ -590,11 +598,12 @@ internal fun DeleteAccountPane(
     var errorMsg by remember { mutableStateOf<String?>(null) }
     var isDeleting by remember { mutableStateOf(false) }
 
+    val floatingBottomInset = LocalFloatingBottomBarInset.current
     Column(
         modifier = Modifier
             .fillMaxSize()
             .verticalScroll(rememberScrollState())
-            .padding(16.dp),
+            .padding(start = 16.dp, top = 16.dp, end = 16.dp, bottom = 24.dp + floatingBottomInset),
         verticalArrangement = Arrangement.spacedBy(14.dp)
     ) {
         Surface(color = KadaiTheme.colors.chilliSoft, shape = MaterialTheme.shapes.medium, modifier = Modifier.fillMaxWidth()) {

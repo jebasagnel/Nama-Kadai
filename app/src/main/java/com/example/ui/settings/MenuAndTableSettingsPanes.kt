@@ -53,6 +53,7 @@ import com.example.data.model.OrderType
 import com.example.i18n.UiStrings
 import com.example.ui.MainViewModel
 import com.example.ui.RestaurantSnapshot
+import com.example.ui.components.LocalFloatingBottomBarInset
 import com.example.ui.components.QuantityStepper
 import com.example.ui.theme.AppIcons
 import com.example.ui.theme.KadaiTheme
@@ -99,10 +100,11 @@ internal fun TablesSettingsPane(
     val tablesListState = rememberLazyListState()
     TrackScrollJankState("settings_tables_list", tablesListState)
 
+    val floatingBottomInset = LocalFloatingBottomBarInset.current
     LazyColumn(
         state = tablesListState,
         modifier = Modifier.fillMaxSize(),
-        contentPadding = PaddingValues(16.dp),
+        contentPadding = PaddingValues(start = 16.dp, top = 16.dp, end = 16.dp, bottom = 20.dp + floatingBottomInset),
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
         item(key = "tables_toggle_card", contentType = "toggle_card") {

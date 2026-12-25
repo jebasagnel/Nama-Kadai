@@ -267,6 +267,148 @@ service cloud.firestore {
       }
     }
 
+    // =========================================================================
+    // Counter <-> Kitchen Display Mode (KDM)
+    // Shared-Gmail shop scoping: request.auth.uid == shopId
+    // =========================================================================
+    function isValidKitchenTicket(data, shopId) {
+      return data.keys().hasAll([
+               'shopId', 'orderId', 'orderNumberLabel', 'status', 'receiptSeq',
+               'revisionSeq', 'mutationId', 'deviceId', 'itemsJson',
+               'hasUnackedChefCancellation', 'hasUnreadDelta', 'serverTimestamp'
+             ]) &&
+             data.shopId is string && data.shopId == shopId &&
+             data.orderId is string && isValidId(data.orderId) &&
+             data.orderNumberLabel is string && data.orderNumberLabel.size() <= 40 &&
+             (!('tableName' in data) || (data.tableName is string && data.tableName.size() <= 100)) &&
+             (!('orderType' in data) || data.orderType in ['', 'DINE_IN', 'TAKEAWAY']) &&
+             (!('businessDate' in data) || (data.businessDate is string && data.businessDate.size() <= 16)) &&
+             data.status in ['NEW', 'PREPARING', 'READY', 'SERVED', 'CANCELLED'] &&
+             data.receiptSeq is int && data.receiptSeq >= 0 && data.receiptSeq <= 10000000 &&
+             data.revisionSeq is int && data.revisionSeq >= 1 && data.revisionSeq <= 10000000 &&
+             data.mutationId is string && data.mutationId.size() >= 1 && data.mutationId.size() <= 128 &&
+             data.deviceId is string && data.deviceId.size() >= 1 && data.deviceId.size() <= 128 &&
+             data.itemsJson is string && data.itemsJson.size() <= 120000 &&
+             (!('cancelReason' in data) || data.cancelReason in ['', 'OUT_OF_STOCK', 'DUPLICATE', 'CUSTOMER_CHANGE']) &&
+             data.hasUnackedChefCancellation is bool &&
+             data.hasUnreadDelta is bool &&
+             (!('deltaBadgeSummary' in data) || (data.deltaBadgeSummary is string && data.deltaBadgeSummary.size() <= 160)) &&
+             (!('createdAtMillis' in data) || (data.createdAtMillis is int && data.createdAtMillis >= 0)) &&
+             (!('updatedAtMillis' in data) || (data.updatedAtMillis is int && data.updatedAtMillis >= 0)) &&
+             data.serverTimestamp is timestamp && data.serverTimestamp <= request.time;
+    }
+
+    function isValidKitchenDelta(data, shopId, ticketId) {
+      return data.keys().hasAll([
+               'ticketId', 'shopId', 'orderId', 'deltaType', 'revisionSeq',
+               'deviceId', 'acknowledged', 'serverTimestamp'
+             ]) &&
+             data.shopId is string && data.shopId == shopId &&
+             data.ticketId is string && data.ticketId == ticketId &&
+             data.orderId is string && isValidId(data.orderId) &&
+             data.deltaType in [
+               'ADDED', 'QTY_CHANGED', 'NOTE_UPDATED', 'ITEM_CANCELLED',
+               'TICKET_CANCELLED', 'STATUS_CHANGED', 'RECALLED', 'ACKNOWLEDGED'
+             ] &&
+             (!('itemId' in data) || (data.itemId is string && data.itemId.size() <= 128)) &&
+             (!('itemName' in data) || (data.itemName is string && data.itemName.size() <= 60)) &&
+             (!('deltaQty' in data) || (data.deltaQty is int && data.deltaQty >= -999 && data.deltaQty <= 999)) &&
+             (!('note' in data) || (data.note is string && data.note.size() <= 240)) &&
+             (!('reasonCode' in data) || data.reasonCode in ['', 'OUT_OF_STOCK', 'DUPLICATE', 'CUSTOMER_CHANGE']) &&
+             data.revisionSeq is int && data.revisionSeq >= 1 && data.revisionSeq <= 10000000 &&
+             data.deviceId is string && data.deviceId.size() >= 1 && data.deviceId.size() <= 128 &&
+             (!('createdAtMillis' in data) || (data.createdAtMillis is int && data.createdAtMillis >= 0)) &&
+             data.acknowledged is bool &&
+             data.serverTimestamp is timestamp && data.serverTimestamp <= request.time;
+    }
+
+    match /shops/{shopId}/tickets/{ticketId} {
+      allow get: if isOwner(shopId) && isValidId(ticketId);
+      allow list: if isOwner(shopId);
+
+      allow create: if isOwner(shopId) &&
+                       isValidId(ticketId) &&
+                       isValidKitchenTicket(incoming(), shopId);
+
+      allow update: if isOwner(shopId) &&
+                       isValidId(ticketId) &&
+                       incoming().orderId == existing().orderId &&
+                       incoming().shopId == existing().shopId &&
+                       incoming().revisionSeq >= existing().revisionSeq &&
+                       isValidKitchenTicket(incoming(), shopId);
+
+      allow delete: if isOwner(shopId) && isValidId(ticketId);
+
+      match /deltas/{deltaId} {
+        allow get: if isOwner(shopId) && isValidId(ticketId) && isValidId(deltaId);
+        allow list: if isOwner(shopId) && isValidId(ticketId);
+
+        allow create, update: if isOwner(shopId) &&
+                                 isValidId(ticketId) &&
+                                 isValidId(deltaId) &&
+                                 isValidKitchenDelta(incoming(), shopId, ticketId);
+
+        allow delete: if isOwner(shopId) && isValidId(ticketId) && isValidId(deltaId);
+      }
+    }
+
+    function isValidShopKdsPolicy(data, shopId) {
+      return data.keys().hasAll([
+               'shopId', 'kdsEnabled', 'ownerPinGuardEnabled',
+               'lockUnknownDevicesToKitchen', 'updatedAtMillis', 'updatedByDeviceKey',
+               'serverTimestamp'
+             ]) &&
+             data.keys().hasOnly([
+               'shopId', 'kdsEnabled', 'ownerPinGuardEnabled',
+               'lockUnknownDevicesToKitchen', 'updatedAtMillis', 'updatedByDeviceKey',
+               'serverTimestamp'
+             ]) &&
+             data.shopId is string && data.shopId == shopId &&
+             data.kdsEnabled is bool &&
+             data.ownerPinGuardEnabled is bool &&
+             data.lockUnknownDevicesToKitchen is bool &&
+             data.updatedAtMillis is int && data.updatedAtMillis >= 0 &&
+             data.updatedByDeviceKey is string &&
+             data.updatedByDeviceKey.size() >= 1 &&
+             data.updatedByDeviceKey.size() <= 128 &&
+             data.serverTimestamp is timestamp &&
+             data.serverTimestamp <= request.time;
+    }
+
+    function isValidShopDeviceBinding(data, shopId, deviceKey) {
+      return data.keys().hasAll([
+               'deviceKey', 'shopId', 'role', 'trustedCounter',
+               'deviceLabel', 'updatedAtMillis', 'serverTimestamp'
+             ]) &&
+             data.keys().hasOnly([
+               'deviceKey', 'shopId', 'role', 'trustedCounter',
+               'deviceLabel', 'updatedAtMillis', 'serverTimestamp'
+             ]) &&
+             data.shopId is string && data.shopId == shopId &&
+             data.deviceKey is string && data.deviceKey == deviceKey &&
+             data.role in ['COUNTER', 'KITCHEN'] &&
+             data.trustedCounter is bool &&
+             !(data.role == 'KITCHEN' && data.trustedCounter == true) &&
+             data.deviceLabel is string && data.deviceLabel.size() <= 60 &&
+             data.updatedAtMillis is int && data.updatedAtMillis >= 0 &&
+             data.serverTimestamp is timestamp &&
+             data.serverTimestamp <= request.time;
+    }
+
+    match /shops/{shopId}/config/kds {
+      allow get: if isOwner(shopId);
+      allow create, update: if isOwner(shopId) && isValidShopKdsPolicy(incoming(), shopId);
+      allow delete: if isOwner(shopId);
+    }
+
+    match /shops/{shopId}/devices/{deviceKey} {
+      allow get, list: if isOwner(shopId);
+      allow create, update: if isOwner(shopId) &&
+                               isValidId(deviceKey) &&
+                               isValidShopDeviceBinding(incoming(), shopId, deviceKey);
+      allow delete: if isOwner(shopId) && isValidId(deviceKey);
+    }
+
     // Isolated AI Studio Preview Sandbox audit log (write-only, never touches users/* or sales)
     function isValidPreviewAuditRecord(data, expectedSessionId) {
       return data.keys().hasAll(['env', 'previewSessionId', 'actionType', 'clientTimestampMillis', 'timestamp']) &&

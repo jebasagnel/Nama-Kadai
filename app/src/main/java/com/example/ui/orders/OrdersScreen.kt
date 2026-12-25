@@ -49,6 +49,8 @@ import com.example.data.model.OrderStatus
 import com.example.data.model.OrderType
 import com.example.data.model.RestaurantOrder
 import com.example.i18n.UiStrings
+import com.example.kds.KitchenTicket
+import com.example.kds.TicketStatus
 import com.example.ui.MainViewModel
 import com.example.ui.RestaurantSnapshot
 import com.example.ui.components.KadaiPillSearchBar
@@ -56,6 +58,9 @@ import com.example.ui.components.KadaiSegmentedTabs
 import com.example.ui.components.LocalFloatingBottomBarInset
 import com.example.ui.components.OrderSummaryCard
 import com.example.ui.components.SegmentedTabOption
+import com.example.ui.components.kadaiCardBorder
+import com.example.ui.components.kadaiCardElevation
+import com.example.ui.kds.kitchenProgressSummary
 import com.example.ui.theme.AppIcons
 import com.example.ui.theme.KadaiTheme
 import com.example.util.BusinessDayUtils
@@ -77,6 +82,11 @@ fun OrdersScreen(
     val context = LocalContext.current
     val tableManagementEnabled by viewModel.tableManagementEnabled.collectAsStateWithLifecycle()
     val currentBizDate by viewModel.currentBusinessDate.collectAsStateWithLifecycle()
+    val kdsConfig by viewModel.kdsConfig.collectAsStateWithLifecycle()
+    val kitchenTickets by viewModel.kitchenTickets.collectAsStateWithLifecycle()
+    val ticketsByOrderId = remember(kdsConfig.kdsEnabled, kitchenTickets) {
+        if (!kdsConfig.kdsEnabled) emptyMap() else kitchenTickets.associateBy { it.orderId }
+    }
 
     var selectedTab by remember(initialTabCompleted) { mutableIntStateOf(if (initialTabCompleted) 1 else 0) }
     var searchQuery by remember { mutableStateOf("") }
@@ -154,6 +164,7 @@ fun OrdersScreen(
                             },
                             selectedOrderId = selectedOrderId,
                             tableManagementEnabled = tableManagementEnabled,
+                            ticketsByOrderId = ticketsByOrderId,
                             strings = strings,
                             onOrderClick = { onSelectOrder(it) },
                             onQuickSettle = onOpenPayment
@@ -219,6 +230,7 @@ fun OrdersScreen(
                         },
                         selectedOrderId = null,
                         tableManagementEnabled = tableManagementEnabled,
+                        ticketsByOrderId = ticketsByOrderId,
                         strings = strings,
                         onOrderClick = { onSelectOrder(it) },
                         onQuickSettle = onOpenPayment
@@ -242,6 +254,7 @@ private fun OrdersListContent(
     onPickCompletedDate: () -> Unit,
     selectedOrderId: String?,
     tableManagementEnabled: Boolean,
+    ticketsByOrderId: Map<String, KitchenTicket>,
     strings: UiStrings,
     onOrderClick: (String) -> Unit,
     onQuickSettle: (String) -> Unit
@@ -355,7 +368,8 @@ private fun OrdersListContent(
                 Surface(
                     shape = MaterialTheme.shapes.large,
                     color = KadaiTheme.colors.surfaceWhite,
-                    border = BorderStroke(1.dp, KadaiTheme.colors.steel),
+                    shadowElevation = kadaiCardElevation(isInteractive = false),
+                    border = kadaiCardBorder(),
                     modifier = Modifier.fillMaxWidth()
                 ) {
                     Text(
@@ -381,7 +395,7 @@ private fun OrdersListContent(
                     start = 14.dp,
                     top = 4.dp,
                     end = 14.dp,
-                    bottom = 12.dp + floatingBottomInset
+                    bottom = 20.dp + floatingBottomInset
                 ),
                 verticalArrangement = Arrangement.spacedBy(10.dp),
                 modifier = Modifier.fillMaxSize()
@@ -434,19 +448,31 @@ private fun OrdersListContent(
                     } else {
                         ""
                     }
+                    val linkedTicket = if (selectedTab == 0) ticketsByOrderId[order.id] else null
+                    val kdsBadgeAlert = linkedTicket?.hasUnackedChefCancellation == true
+                    val kdsBadgeReady = linkedTicket?.status == TicketStatus.READY
+                    val kdsBadgeText = when {
+                        linkedTicket == null -> ""
+                        kdsBadgeAlert -> strings.kdsChefCancelledTitle
+                        else -> "${strings.kdsRoleKitchen}: ${kitchenProgressSummary(linkedTicket, strings)}"
+                    }
                     OrderSummaryCard(
                         order = order,
                         tableOrderNumber = labelNum,
                         strings = strings,
                         selected = order.id == selectedOrderId,
                         onClick = { onOrderClick(order.id) },
+                        modifier = Modifier.animateItem(),
                         isStalePastCutoff = isStale,
                         staleBadgeText = if (isStale) strings.staleOrderBadge.format(staleDate) else "",
                         settleLabel = strings.settleActionLabel,
                         onQuickSettle = if (isStale) ({ onQuickSettle(order.id) }) else null,
                         tableManagementEnabled = tableManagementEnabled,
                         isCancelled = order.statusEnum == OrderStatus.CANCELLED,
-                        cancelledBadgeText = strings.statusCancelled
+                        cancelledBadgeText = strings.statusCancelled,
+                        kdsBadgeText = kdsBadgeText,
+                        kdsBadgeAlert = kdsBadgeAlert,
+                        kdsBadgeReady = kdsBadgeReady
                     )
                 }
             }

@@ -2,7 +2,7 @@
 
 - **Related FRD:** [`../frd/04-new-order-and-menu.md`](../frd/04-new-order-and-menu.md)
 - **Automated Coverage:** 14 Kotlin `@Test` methods (`QuickCheckoutAndBillingTest.kt` [6], `CombosFeatureTest.kt` [4], `DietaryAndImportTest.kt` [3], `ThemeAndHomeFloorUxTest.kt` [1]) + 5 Manual Smoke Checks
-- **Last Verified Run:** `2026-12-21 07:02 UTC` · Version `v1.3.1 (12)` → `UNRELEASED (AI Studio Preview)` · **`PASS` (14/14)**
+- **Last Verified Run:** `2026-12-22 17:54 UTC` · Version `v1.3.1 (12)` → `v1.4.0 (13)` · **`PASS` (14/14)**
 
 ## Automated Test Cases
 
@@ -21,7 +21,7 @@
 | `TC-NEW-011` | `DietaryType.fromRaw` and `MenuItem` safely default to `VEG` and recognize `NON_VEG` variants | Unit | `DietaryAndImportTest.kt` → `DietaryType fromRaw and MenuItem safely default to VEG while recognizing NON_VEG variants` | `2026-12-19 10:34` | `v1.3.0 (11)` | `v1.3.1 (12)` | `PASS` | Included in `134/134` Gradle run |
 | `TC-NEW-012` | `DietaryJsonCodec` round-trips valid mappings and skips invalid document IDs | Unit | `DietaryAndImportTest.kt` → `DietaryJsonCodec round-trips valid item mappings and skips invalid document ids` | `2026-12-19 10:34` | `v1.3.0 (11)` | `v1.3.1 (12)` | `PASS` | Included in `134/134` Gradle run |
 | `TC-NEW-013` | `ItemEditorFormState` preserves category and `dietaryType` defaults cleanly | Unit | `DietaryAndImportTest.kt` → `ItemEditorFormState preserves category and dietaryType defaults cleanly` | `2026-12-19 10:34` | `v1.3.0 (11)` | `v1.3.1 (12)` | `PASS` | Included in `134/134` Gradle run |
-| `TC-NEW-014` | `resolveDirectTablePreselect` lands on Step 2 seat view for chosen table with 1st free chair, ignores Quick Mode/full tables, and keeps Back reversible | Unit | `ThemeAndHomeFloorUxTest.kt` → `directTablePreselectOpensStep2SeatSelectionForChosenTable` | `2026-12-21 08:30` | `v1.3.1 (12)` | `UNRELEASED (AI Studio Preview)` | `PASS` | Included in `141/141` Gradle run |
+| `TC-NEW-014` | `resolveDirectTablePreselect` lands on Step 2 seat view for chosen table with 1st free chair, ignores Quick Mode/full tables, and keeps Back reversible | Unit | `ThemeAndHomeFloorUxTest.kt` → `directTablePreselectOpensStep2SeatSelectionForChosenTable` | `2026-12-22 17:54` | `v1.3.1 (12)` | `v1.4.0 (13)` | `PASS` | Included in `147/147` Gradle run |
 
 ## Manual Device Smoke Checks
 
@@ -31,4 +31,4 @@
 | `TC-NEW-M02` | `+ ADD` ↔ `− qty +` pill swap causes zero card height/width jitter | Manual | — | `2026-12-20 12:15` | `v1.3.0 (11)` | `v1.3.1 (12)` | `MANUAL-REQUIRED` | Verify on physical device |
 | `TC-NEW-M03` | Tamil & Hindi long dish names wrap cleanly inside `ReviewOrderItemCard` & sticky bar | Manual | — | `2026-12-20 12:15` | `v1.3.0 (11)` | `v1.3.1 (12)` | `MANUAL-REQUIRED` | Verify EN/TA/HI |
 | `TC-NEW-M04` | Turning `Veg / Non-Veg Badges` OFF hides dots on Menu without deleting saved tags | Manual | — | `2026-12-20 12:15` | `v1.3.0 (11)` | `v1.3.1 (12)` | `MANUAL-REQUIRED` | Verify toggle round-trip |
-| `TC-NEW-M05` | Entering via Home floor tile opens Step 2 scrolled to chosen table with `step2_selected_table_header`, dynamic available chairs, seat stepper & `Link seats from other tables`, before proceeding to Menu on `Continue` | Manual | `TC-NEW-014` | `2026-12-21 08:30` | `v1.3.1 (12)` | `UNRELEASED (AI Studio Preview)` | `MANUAL-REQUIRED` | Verify in AI Studio preview |
+| `TC-NEW-M05` | Entering via Home floor tile opens Step 2 scrolled to chosen table with `step2_selected_table_header`, dynamic available chairs, seat stepper & `Link seats from other tables`, before proceeding to Menu on `Continue` | Manual | `TC-NEW-014` | `2026-12-22 17:54` | `v1.3.1 (12)` | `v1.4.0 (13)` | `MANUAL-REQUIRED` | Verify on physical device |

@@ -39,26 +39,30 @@ fun buildAppTypography(fontFamily: FontFamily): Typography {
             fontFamily = fontFamily,
             fontWeight = FontWeight.Bold,
             fontSize = 40.sp,
-            lineHeight = 48.sp,
+            lineHeight = 46.sp,
+            letterSpacing = (-0.8).sp,
             fontFeatureSettings = "tnum"
         ),
         headlineMedium = TextStyle(
             fontFamily = fontFamily,
             fontWeight = FontWeight.Bold,
             fontSize = 28.sp,
-            lineHeight = 36.sp
+            lineHeight = 34.sp,
+            letterSpacing = (-0.4).sp,
+            fontFeatureSettings = "tnum"
         ),
         titleLarge = TextStyle(
             fontFamily = fontFamily,
-            fontWeight = FontWeight.SemiBold,
+            fontWeight = FontWeight.Bold,
             fontSize = 20.sp,
-            lineHeight = 28.sp
+            lineHeight = 26.sp,
+            letterSpacing = (-0.2).sp
         ),
         titleMedium = TextStyle(
             fontFamily = fontFamily,
             fontWeight = FontWeight.SemiBold,
             fontSize = 16.sp,
-            lineHeight = 24.sp
+            lineHeight = 23.sp
         ),
         bodyLarge = TextStyle(
             fontFamily = fontFamily,

@@ -333,6 +333,21 @@ interface OrderDraftDao {
     suspend fun deleteDraft(uid: String)
 }
 
+object OrderSyncState {
+    const val SYNCED = "SYNCED"
+    const val PENDING_RETRY = "PENDING_RETRY"
+    const val NEEDS_ATTENTION = "NEEDS_ATTENTION"
+    const val NON_TRANSIENT_ERROR = "NON_TRANSIENT_ERROR"
+}
+
+object OrderSyncErrorCode {
+    const val NONE = ""
+    const val UNAUTHENTICATED = "UNAUTHENTICATED"
+    const val PERMISSION_DENIED = "PERMISSION_DENIED"
+    const val TRANSIENT = "TRANSIENT"
+    const val NON_TRANSIENT = "NON_TRANSIENT"
+}
+
 @Entity(tableName = "orders")
 data class OrderRecordEntity(
     @PrimaryKey val orderId: String,
@@ -359,8 +374,20 @@ data class OrderRecordEntity(
     val paymentRequestId: String = "",
     val paidAtMillis: Long = 0L,
     val createdAtMillis: Long = 0L,
-    val syncPending: Boolean = false
+    val syncPending: Boolean = false,
+    val syncState: String = "",
+    val syncErrorReason: String = "",
+    val syncErrorCode: String = "",
+    val syncAttempts: Int = 0,
+    val lastSyncAttemptMillis: Long = 0L
 ) {
+    val resolvedSyncState: String
+        get() = when {
+            !syncPending -> OrderSyncState.SYNCED
+            syncState.isNotBlank() -> syncState
+            else -> OrderSyncState.PENDING_RETRY
+        }
+
     fun toRestaurantOrder(): com.example.data.model.RestaurantOrder {
         val paidTs = millisToTimestamp(paidAtMillis.takeIf { it > 0L } ?: updatedAtMillis)
         val createdTs = millisToTimestamp(createdAtMillis.takeIf { it > 0L } ?: paidAtMillis.takeIf { it > 0L } ?: updatedAtMillis)
@@ -439,7 +466,8 @@ data class OrderRecordEntity(
                 paymentRequestId = order.paymentRequestId,
                 paidAtMillis = paidMs,
                 createdAtMillis = createdMs,
-                syncPending = syncPending
+                syncPending = syncPending,
+                syncState = if (syncPending) OrderSyncState.PENDING_RETRY else OrderSyncState.SYNCED
             )
         }
     }
@@ -462,8 +490,45 @@ interface OrderRecordDao {
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun upsertAll(entities: List<OrderRecordEntity>)
 
-    @Query("UPDATE orders SET syncPending = 0 WHERE orderId = :orderId")
+    @Query(
+        "UPDATE orders SET syncPending = 0, syncState = 'SYNCED', " +
+            "syncErrorReason = '', syncErrorCode = '' WHERE orderId = :orderId"
+    )
     suspend fun markSynced(orderId: String)
+
+    @Query(
+        "UPDATE orders SET syncPending = 1, syncState = :syncState, " +
+            "syncErrorCode = :errorCode, syncErrorReason = :errorReason, " +
+            "syncAttempts = syncAttempts + 1, lastSyncAttemptMillis = :attemptedAtMillis " +
+            "WHERE orderId = :orderId"
+    )
+    suspend fun markSyncFailure(
+        orderId: String,
+        syncState: String,
+        errorCode: String,
+        errorReason: String,
+        attemptedAtMillis: Long
+    )
+
+    @Query(
+        "UPDATE orders SET syncState = :syncState, " +
+            "syncErrorCode = :errorCode, syncErrorReason = :errorReason, " +
+            "lastSyncAttemptMillis = :attemptedAtMillis " +
+            "WHERE uid = :uid AND syncPending = 1"
+    )
+    suspend fun markUserPendingOrdersFailure(
+        uid: String,
+        syncState: String,
+        errorCode: String,
+        errorReason: String,
+        attemptedAtMillis: Long
+    )
+
+    @Query(
+        "SELECT * FROM orders WHERE uid = :uid AND syncPending = 1 " +
+            "ORDER BY paidAtMillis ASC, updatedAtMillis ASC"
+    )
+    fun observePendingSyncOrders(uid: String): Flow<List<OrderRecordEntity>>
 
     @Query(
         "SELECT * FROM orders WHERE uid = :uid AND syncPending = 1 " +
@@ -496,13 +561,19 @@ interface OrderRecordDao {
 }
 
 @Database(
-    entities = [OrderDraftEntity::class, OrderRecordEntity::class],
-    version = 3,
+    entities = [
+        OrderDraftEntity::class,
+        OrderRecordEntity::class,
+        KitchenTicketEntity::class,
+        KitchenDeltaEntity::class
+    ],
+    version = 5,
     exportSchema = false
 )
 abstract class KadaiLocalDatabase : RoomDatabase() {
     abstract fun orderDraftDao(): OrderDraftDao
     abstract fun orderRecordDao(): OrderRecordDao
+    abstract fun kitchenTicketDao(): KitchenTicketDao
 
     companion object {
         const val DATABASE_NAME = "kadai_local.db"
@@ -557,7 +628,101 @@ abstract class KadaiLocalDatabase : RoomDatabase() {
             }
         }
 
-        val MIGRATIONS: Array<Migration> = arrayOf(MIGRATION_1_2, MIGRATION_2_3)
+        val MIGRATION_3_4 = object : Migration(3, 4) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE `orders` ADD COLUMN `syncState` TEXT NOT NULL DEFAULT ''")
+                db.execSQL("ALTER TABLE `orders` ADD COLUMN `syncErrorReason` TEXT NOT NULL DEFAULT ''")
+                db.execSQL("ALTER TABLE `orders` ADD COLUMN `syncErrorCode` TEXT NOT NULL DEFAULT ''")
+                db.execSQL("ALTER TABLE `orders` ADD COLUMN `syncAttempts` INTEGER NOT NULL DEFAULT 0")
+                db.execSQL("ALTER TABLE `orders` ADD COLUMN `lastSyncAttemptMillis` INTEGER NOT NULL DEFAULT 0")
+                db.execSQL("UPDATE `orders` SET `syncState` = 'PENDING_RETRY' WHERE `syncPending` = 1")
+                db.execSQL("UPDATE `orders` SET `syncState` = 'SYNCED' WHERE `syncPending` = 0")
+            }
+        }
+
+        val MIGRATION_4_5 = object : Migration(4, 5) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL(
+                    """
+                    CREATE TABLE IF NOT EXISTS `kitchen_tickets` (
+                        `ticketId` TEXT NOT NULL,
+                        `shopId` TEXT NOT NULL,
+                        `orderId` TEXT NOT NULL,
+                        `orderNumberLabel` TEXT NOT NULL,
+                        `tableName` TEXT NOT NULL DEFAULT '',
+                        `orderType` TEXT NOT NULL DEFAULT 'DINE_IN',
+                        `businessDate` TEXT NOT NULL DEFAULT '',
+                        `status` TEXT NOT NULL DEFAULT 'NEW',
+                        `receiptSeq` INTEGER NOT NULL DEFAULT 0,
+                        `revisionSeq` INTEGER NOT NULL DEFAULT 1,
+                        `mutationId` TEXT NOT NULL DEFAULT '',
+                        `deviceId` TEXT NOT NULL DEFAULT '',
+                        `itemsJson` TEXT NOT NULL DEFAULT '[]',
+                        `cancelReason` TEXT NOT NULL DEFAULT '',
+                        `hasUnackedChefCancellation` INTEGER NOT NULL DEFAULT 0,
+                        `hasUnreadDelta` INTEGER NOT NULL DEFAULT 0,
+                        `deltaBadgeSummary` TEXT NOT NULL DEFAULT '',
+                        `createdAtMillis` INTEGER NOT NULL DEFAULT 0,
+                        `serverTimestampMillis` INTEGER NOT NULL DEFAULT 0,
+                        `updatedAtMillis` INTEGER NOT NULL DEFAULT 0,
+                        `syncPending` INTEGER NOT NULL DEFAULT 0,
+                        `syncState` TEXT NOT NULL DEFAULT 'SYNCED',
+                        `syncErrorCode` TEXT NOT NULL DEFAULT '',
+                        `syncErrorReason` TEXT NOT NULL DEFAULT '',
+                        `syncAttempts` INTEGER NOT NULL DEFAULT 0,
+                        `lastSyncAttemptMillis` INTEGER NOT NULL DEFAULT 0,
+                        PRIMARY KEY(`ticketId`)
+                    )
+                    """.trimIndent()
+                )
+                db.execSQL(
+                    "CREATE INDEX IF NOT EXISTS `index_kitchen_tickets_shopId_businessDate_status` " +
+                        "ON `kitchen_tickets` (`shopId`, `businessDate`, `status`)"
+                )
+                db.execSQL(
+                    "CREATE INDEX IF NOT EXISTS `index_kitchen_tickets_orderId` " +
+                        "ON `kitchen_tickets` (`orderId`)"
+                )
+                db.execSQL(
+                    """
+                    CREATE TABLE IF NOT EXISTS `kitchen_deltas` (
+                        `deltaId` TEXT NOT NULL,
+                        `ticketId` TEXT NOT NULL,
+                        `shopId` TEXT NOT NULL,
+                        `orderId` TEXT NOT NULL,
+                        `deltaType` TEXT NOT NULL,
+                        `itemId` TEXT NOT NULL DEFAULT '',
+                        `itemName` TEXT NOT NULL DEFAULT '',
+                        `deltaQty` INTEGER NOT NULL DEFAULT 0,
+                        `note` TEXT NOT NULL DEFAULT '',
+                        `reasonCode` TEXT NOT NULL DEFAULT '',
+                        `revisionSeq` INTEGER NOT NULL DEFAULT 1,
+                        `deviceId` TEXT NOT NULL DEFAULT '',
+                        `createdAtMillis` INTEGER NOT NULL DEFAULT 0,
+                        `serverTimestampMillis` INTEGER NOT NULL DEFAULT 0,
+                        `acknowledged` INTEGER NOT NULL DEFAULT 0,
+                        `syncPending` INTEGER NOT NULL DEFAULT 0,
+                        `syncState` TEXT NOT NULL DEFAULT 'SYNCED',
+                        `syncErrorCode` TEXT NOT NULL DEFAULT '',
+                        `syncErrorReason` TEXT NOT NULL DEFAULT '',
+                        `syncAttempts` INTEGER NOT NULL DEFAULT 0,
+                        `lastSyncAttemptMillis` INTEGER NOT NULL DEFAULT 0,
+                        PRIMARY KEY(`deltaId`)
+                    )
+                    """.trimIndent()
+                )
+                db.execSQL(
+                    "CREATE INDEX IF NOT EXISTS `index_kitchen_deltas_ticketId_revisionSeq` " +
+                        "ON `kitchen_deltas` (`ticketId`, `revisionSeq`)"
+                )
+                db.execSQL(
+                    "CREATE INDEX IF NOT EXISTS `index_kitchen_deltas_shopId_syncPending` " +
+                        "ON `kitchen_deltas` (`shopId`, `syncPending`)"
+                )
+            }
+        }
+
+        val MIGRATIONS: Array<Migration> = arrayOf(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5)
 
         @Volatile
         private var instance: KadaiLocalDatabase? = null

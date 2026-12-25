@@ -6,20 +6,40 @@ Chronological audit trail linking every KadaiOrder release to the exact date/tim
 
 ---
 
-## `UNRELEASED` — AI Studio Preview / Demo Batch (on `v1.3.1`, `versionCode = 12`)
+## `v1.4.1` (`versionCode = 14`)
 
 | Field | Value |
 | --- | --- |
-| **Date / Time** | `2026-12-22 09:50 PST` (`2026-12-22 17:50 UTC`) |
-| **Current Version (Before Change)** | `v1.3.1` (`versionCode = 12`) |
-| **Version After Change** | **`UNRELEASED (AI Studio Preview)`** — `versionCode = 12` / `versionName = "1.3.1"` intentionally kept unchanged |
-| **Release Status** | **DEMO / PREVIEW ONLY** — Not published to GitHub (`scripts/publish_release.py` not executed; zero release APK built or pushed) |
-| **Unit & Robolectric Tests** | **`PASS`** — `./gradlew :app:testDebugUnitTest --console=plain` → **22 suites, 147 tests, 0 failed, 0 skipped** (includes real Robolectric Compose UI tests in `SlidingPillAndScreenSmokeTest` covering `SalesScreen`, `FloatingPillBottomBar`, `SlidingSegmentedControl` at `1.3x` font scale, `HomeScreen`, `OrdersScreen`, and `showDatePicker`) |
-| **Compilation Check** | **`PASS`** — `compile_applet` succeeded cleanly with KSP `2.3.6` |
-| **Key Changes Verified** | **Fixed Sales tab crash** (nested `horizontalScroll` inside `sales_secondary_filter_row` → added `enableHorizontalScroll = false` to `SlidingSegmentedControl`), **Defensive Compose crash guards** (`localPositionOf` `runCatching`/finite/non-negative bounds in `SlidingSegmentedControl` & `FloatingPillBottomBar`, `pillWidth.coerceAtLeast(0.dp)`, `SideEffect` conditional `retainAll`, `showDatePicker` finishing/non-Activity guard, eliminated `!!` races in `NewOrderScreen`, `AppShell`, `PaymentScreen`, `StoreConfigAndBackupPanes`, `CommonComponents`), **Unified `SlidingSegmentedControl` / `SlidingTabIndicator`**, **Neutral Obsidian Dark Theme**, **KSP `2.3.6` fix**, Home Live Floor + Direct Table-to-Seat Selection Step 2 shortcut |
+| **Date / Time** | `2026-12-25 12:45 UTC` |
+| **Current Version (Before Release)** | `v1.4.0` (`versionCode = 13`) |
+| **Version After Release** | **`v1.4.1`** (`versionCode = 14`) |
+| **Release Status** | **QA-VERIFIED / FIRESTORE RULES DEPLOYED / READY FOR GITHUB SYNC** (`packageRelease` requires external `my-upload-key.jks`) |
+| **APK & Config Integrity** | Debug APK built cleanly (`24,232,946` bytes); Release `BuildConfig.java` verified: `DEBUG = false`, `PREVIEW_SANDBOX_AUTH = false`, `VERSION_CODE = 14`, `VERSION_NAME = "1.4.1"`, `RELEASE_READ_TOKEN = ""`, `RELEASE_PUBLISH_TOKEN` absent; `NO_FORBIDDEN_AUTH_CALLS` (`signInAnonymously`/`signInWithEmailAndPassword` zero hits) |
+| **Unit & Robolectric Tests** | **`PASS`** — `./gradlew :app:testDebugUnitTest --console=plain` → **25 suites, 173 tests, 0 failed, 0 errors, 0 skipped** (includes 13 KDS tests in `KdsModeAndSyncTest.kt`, 2 Room v4 migration tests in `RoomMigration3To4Test.kt`, and 9 reinstall-security unit/Compose UI tests in `KitchenReinstallSecurityTest.kt`) |
+| **Compilation & Lint Check** | **`PASS`** — `compile_applet`, `./gradlew :app:assembleDebug`, `:app:minifyReleaseWithR8`, and `:app:lintVitalRelease` all passed cleanly |
+| **Firestore Rules Deploy** | **`PASS`** — `rpc_action(fax.DeployRules)` deployed `/shops/{shopId}/config/kds` and `/shops/{shopId}/devices/{deviceKey}` rules to `gen-lang-client-0037765315` |
+| **Key Changes Verified** | Kitchen Display Mode (`KdsCoordinator`, 1-tap Kitchen workflow, chef-status pill, unique synthesized Kitchen chime, partial stockout bill deduction, floating Take Order pills, Room v4 `MIGRATION_3_4`) + **Fail-Closed Shared-Gmail Kitchen-Device Reinstall Security** (`KitchenDeviceSecurityPolicy`, salted `kdev_<32-hex>` binding, server policy verification before unlock, `OfflineSecurityVerificationGate`, biometric & forgot-PIN lockout, deep-link/widget/draft-restore/Payment/Rail route guards, [`../../walkthrough.md`](../../walkthrough.md)) |
+| **Affected Test Case Files** | [`01-auth-and-unlock.md`](01-auth-and-unlock.md), [`08-settings-menu-and-tables.md`](08-settings-menu-and-tables.md), [`10-security-firestore-rules-and-navigation.md`](10-security-firestore-rules-and-navigation.md) |
+| **Not Run in Cloud Container** | `firestore.test.js` (`EMULATOR-REQUIRED` — 12 tests; `fetch failed` without local Firestore Emulator); physical multi-phone Google Sign-In reinstall & release APK signing (`MANUAL-REQUIRED` — `TC-AUTH-M05`, `TC-SEC-M04`) |
+
+---
+
+## `v1.4.0` (`versionCode = 13`)
+
+| Field | Value |
+| --- | --- |
+| **Date / Time** | Initial publish `2026-12-22 18:04 UTC` · Clean token-free asset rebuilt, tested & replaced `2026-12-22 21:36 PST (2026-12-23 05:36 UTC)` |
+| **Current Version (Before Release)** | `v1.3.1` (`versionCode = 12`) |
+| **Version After Release** | **`v1.4.0`** (`versionCode = 13`) |
+| **Release Status** | **LIVE** on `jebasagnel/kadaiorder-releases` (GitHub Release ID `493297662`, clean asset replaced) |
+| **APK Integrity** | `5,525,454` bytes · SHA-256 `b2a00e4cbef35186ded95cea67fcbf783cd3428a2963e07b14305a44ee745d79` · Cert SHA-256 `9942a64a...a3d3464` · Public unauthenticated download `PK\x03\x04`, SHA-256 match & **`LIVE_TOKEN_HITS = []`** verified |
+| **Unit & Robolectric Tests** | **`PASS`** — `./gradlew :app:testDebugUnitTest --console=plain` → **22 suites, 147 tests, 0 failed, 0 errors, 0 skipped** (re-run after `RELEASE_READ_TOKEN = ""` hardening) |
+| **Compilation Check** | **`PASS`** — `:app:assembleRelease` succeeded cleanly with KSP `2.3.6` |
+| **Release `BuildConfig` Check** | **`PASS`** — `DEBUG = false`, `PREVIEW_SANDBOX_AUTH = false`, `VERSION_CODE = 13`, `VERSION_NAME = "1.4.0"`, `RELEASE_PUBLISH_TOKEN` absent, `RELEASE_READ_TOKEN = ""` (excluded via `secrets.ignoreList`), fail-closed ZIP/DEX token scanner added to `scripts/publish_release.py` |
+| **Key Changes Verified** | **Fixed Sales tab crash** (`enableHorizontalScroll = false` in `sales_secondary_filter_row`), **Defensive Compose crash guards**, **Unified `SlidingSegmentedControl` / `SlidingTabIndicator`**, **Neutral Obsidian Dark Theme**, **KSP `2.3.6` fix**, Home Live Floor + Direct Table-to-Seat Selection Step 2 shortcut, **Excluded `RELEASE_READ_TOKEN` from public APK** |
 | **Affected Test Case Files** | [`03-home-dashboard.md`](03-home-dashboard.md), [`04-new-order-and-menu.md`](04-new-order-and-menu.md), [`07-sales-analytics.md`](07-sales-analytics.md), [`08-settings-menu-and-tables.md`](08-settings-menu-and-tables.md) |
-| **Not Run in Cloud Container** | `firestore.test.js` (`EMULATOR-REQUIRED` — 10 tests); AI Studio visual UI / dark-mode contrast / `1.3x` font-scale visual inspection (`MANUAL-REQUIRED` — `TC-HOME-M03`, `TC-HOME-M06..M08`, `TC-NEW-M05`, `TC-SET-M06`, `TC-SET-M07`) |
-| **Notes** | Zero changes to Room schema v3, checkout/split math, UPI QR, `PendingOrderSyncWorker`, navigation routes, `AuthGateway`, or release guards. |
+| **Not Run in Cloud Container** | `firestore.test.js` (`EMULATOR-REQUIRED` — 10 tests); physical device dark-mode contrast / `1.3x` font-scale / sliding visual inspection (`MANUAL-REQUIRED` — `TC-HOME-M03`, `TC-HOME-M06..M08`, `TC-NEW-M05`, `TC-SET-M06`, `TC-SET-M07`) |
+| **Notes** | Initial `v1.4.0` APK (`4bc5a1ae...`) was replaced because `.env` reused the write/admin token in `RELEASE_READ_TOKEN`; **rotate that token in GitHub** and separate/clear `RELEASE_READ_TOKEN` in AI Studio Secrets. Zero changes to Room schema v3, checkout/split math, UPI QR, `PendingOrderSyncWorker`, navigation routes, `AuthGateway`, `signingConfigs`, or release guards. |
 
 ---
 
@@ -29,8 +49,8 @@ Chronological audit trail linking every KadaiOrder release to the exact date/tim
 | --- | --- |
 | **Date / Time** | Build & tests verified `2026-12-19 02:34 PST (10:34 UTC)` · APK published & live verified `2026-12-20 04:13 PST (12:13 UTC)` |
 | **Current Version (Before Release)** | `v1.3.0` (`versionCode = 11`) |
-| **Version After Release** | **`v1.3.1`** (`versionCode = 12`) |
-| **Release Status** | **LIVE** on `jebasagnel/kadaiorder-releases` (GitHub Release ID `489991009`) |
+| **Version After Release** | **`v1.3.1`** (`versionCode = 12`) — *superseded by `v1.4.0`* |
+| **Release Status** | Published on `jebasagnel/kadaiorder-releases` (GitHub Release ID `489991009`), superseded by `v1.4.0` |
 | **APK Integrity** | `5,492,686` bytes · SHA-256 `9333bc94c98c4bb468cf1b79a8c6cc2c257b2c591306cdf156b0a6666e35ff98` · Cert SHA-256 `9942a64a...a3d3464` |
 | **Unit & Robolectric Tests** | **`PASS`** — `./gradlew :app:testDebugUnitTest` → **20 suites, 134 tests, 0 failed, 0 skipped** |
 | **Android Lint & Compilation** | **`PASS`** — `lint_applet` (0 errors) & `compile_applet` succeeded |

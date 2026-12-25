@@ -15,6 +15,8 @@ import com.example.data.local.KadaiLocalDatabase
 import com.example.data.local.LocalOrderMergePolicy
 import com.example.data.local.OrderRecordDao
 import com.example.data.local.OrderRecordEntity
+import com.example.data.local.OrderSyncErrorCode
+import com.example.data.local.OrderSyncState
 import com.example.data.model.DiningTable
 import com.example.data.model.OrderLine
 import com.example.data.model.OrderStatus
@@ -63,9 +65,57 @@ class PendingOrderReplayAndWorkerTest {
 
         override suspend fun markSynced(orderId: String) {
             val existing = store[orderId] ?: return
-            store[orderId] = existing.copy(syncPending = false)
+            store[orderId] = existing.copy(
+                syncPending = false,
+                syncState = OrderSyncState.SYNCED,
+                syncErrorReason = "",
+                syncErrorCode = ""
+            )
             publish()
         }
+
+        override suspend fun markSyncFailure(
+            orderId: String,
+            syncState: String,
+            errorCode: String,
+            errorReason: String,
+            attemptedAtMillis: Long
+        ) {
+            val existing = store[orderId] ?: return
+            store[orderId] = existing.copy(
+                syncPending = true,
+                syncState = syncState,
+                syncErrorCode = errorCode,
+                syncErrorReason = errorReason,
+                syncAttempts = existing.syncAttempts + 1,
+                lastSyncAttemptMillis = attemptedAtMillis
+            )
+            publish()
+        }
+
+        override suspend fun markUserPendingOrdersFailure(
+            uid: String,
+            syncState: String,
+            errorCode: String,
+            errorReason: String,
+            attemptedAtMillis: Long
+        ) {
+            store.entries.filter { it.value.uid == uid && it.value.syncPending }.forEach { (key, value) ->
+                store[key] = value.copy(
+                    syncState = syncState,
+                    syncErrorCode = errorCode,
+                    syncErrorReason = errorReason,
+                    lastSyncAttemptMillis = attemptedAtMillis
+                )
+            }
+            publish()
+        }
+
+        override fun observePendingSyncOrders(uid: String): Flow<List<OrderRecordEntity>> =
+            stream.map { list ->
+                list.filter { it.uid == uid && it.syncPending }
+                    .sortedWith(compareBy<OrderRecordEntity> { it.paidAtMillis }.thenBy { it.updatedAtMillis })
+            }
 
         override suspend fun getPendingSyncOrders(uid: String, limit: Int): List<OrderRecordEntity> {
             return store.values
@@ -224,7 +274,12 @@ class PendingOrderReplayAndWorkerTest {
         assertEquals(0, offlineRes.syncedCount)
         assertEquals(2, offlineRes.remainingPendingCount)
         assertTrue(syncedIds.isEmpty())
-        assertTrue(dao.getById(ord1.id)!!.syncPending)
+        val failedOrd1 = dao.getById(ord1.id)!!
+        assertTrue(failedOrd1.syncPending)
+        assertEquals(OrderSyncState.PENDING_RETRY, failedOrd1.syncState)
+        assertEquals(OrderSyncErrorCode.TRANSIENT, failedOrd1.syncErrorCode)
+        assertEquals(1, failedOrd1.syncAttempts)
+        assertTrue(failedOrd1.syncErrorReason.contains("UNAVAILABLE"))
         assertTrue(dao.getById(ord2.id)!!.syncPending)
 
         // Pass 2: connectivity restored -> both uid_1 orders replay and clear syncPending = 0
@@ -290,6 +345,8 @@ class PendingOrderReplayAndWorkerTest {
             assertFalse(dao.getById(ord1.id)!!.syncPending)
             val preservedOrd2 = dao.getById(ord2.id)!!
             assertTrue(preservedOrd2.syncPending)
+            assertEquals(OrderSyncState.NEEDS_ATTENTION, preservedOrd2.syncState)
+            assertEquals(OrderSyncErrorCode.PERMISSION_DENIED, preservedOrd2.syncErrorCode)
             assertEquals(ord2.totalPaise, preservedOrd2.totalPaise)
 
             // Scenario B: still unauthorized after refresh -> stays syncPending = 1 with local data intact
@@ -397,17 +454,29 @@ class PendingOrderReplayAndWorkerTest {
                 }
             )
 
-            // Unauthenticated or PermissionDenied -> deferred cleanly via SUCCESS
+            // Unauthenticated, PermissionDenied, or syncedCount == 0 with pending > 0 MUST return NEEDS_ATTENTION (never SUCCESS)
             assertEquals(
-                WorkerSyncOutcome.SUCCESS,
+                WorkerSyncOutcome.NEEDS_ATTENTION,
                 PendingOrderSyncExecution.runBoundedReplay {
-                    ReplaySyncResult(unauthenticated = true)
+                    ReplaySyncResult(unauthenticated = true, remainingPendingCount = 1)
                 }
             )
             assertEquals(
-                WorkerSyncOutcome.SUCCESS,
+                WorkerSyncOutcome.NEEDS_ATTENTION,
                 PendingOrderSyncExecution.runBoundedReplay {
                     ReplaySyncResult(attemptedCount = 1, permissionDenied = true, remainingPendingCount = 1)
+                }
+            )
+            assertEquals(
+                WorkerSyncOutcome.NEEDS_ATTENTION,
+                PendingOrderSyncExecution.runBoundedReplay {
+                    ReplaySyncResult(attemptedCount = 1, syncedCount = 0, nonTransientFailureCount = 1, remainingPendingCount = 1)
+                }
+            )
+            assertEquals(
+                WorkerSyncOutcome.NEEDS_ATTENTION,
+                PendingOrderSyncExecution.runBoundedReplay {
+                    ReplaySyncResult(attemptedCount = 0, syncedCount = 0, remainingPendingCount = 2)
                 }
             )
 
@@ -448,8 +517,69 @@ class PendingOrderReplayAndWorkerTest {
 
         // Verify no Room schema version or app version/ID regressions
         assertFalse(KadaiLocalDatabase.DESTRUCTIVE_MIGRATION_ENABLED)
-        assertEquals(12, BuildConfig.VERSION_CODE)
-        assertEquals("1.3.1", BuildConfig.VERSION_NAME)
+        assertEquals(14, BuildConfig.VERSION_CODE)
+        assertEquals("1.4.1", BuildConfig.VERSION_NAME)
         assertEquals("com.aistudio.kadaiorder.rkmpxq", BuildConfig.APPLICATION_ID)
     }
+
+    @Test
+    fun `unauthenticated replay persists NEEDS_ATTENTION on expectedUid rows and single-order retry targets only chosen order`() =
+        runBlocking {
+            val ord1 = sampleSettledOrder(id = "ord_retry_a")
+            val ord2 = sampleSettledOrder(id = "ord_retry_b")
+            dao.upsertAll(
+                listOf(
+                    OrderRecordEntity.fromDomain("uid_1", ord1, syncPending = true),
+                    OrderRecordEntity.fromDomain("uid_1", ord2, syncPending = true)
+                )
+            )
+
+            val signedOutGateway = object : PendingOrderRemoteGateway {
+                override fun currentUserId(): String? = null
+                override suspend fun refreshAuthSession(forceTokenRefresh: Boolean): Result<Unit> =
+                    Result.failure(IllegalStateException("Signed out"))
+                override suspend fun upsertCompletedOrderIdempotently(
+                    uid: String,
+                    order: RestaurantOrder
+                ): PendingOrderUpsertOutcome = error("Must not write while unauthenticated")
+            }
+
+            val unauthRes = OrderReplaySyncEngine.replayPendingOrders(
+                dao = dao,
+                gateway = signedOutGateway,
+                expectedUid = "uid_1"
+            )
+            assertTrue(unauthRes.unauthenticated)
+            assertEquals(2, unauthRes.remainingPendingCount)
+            assertEquals(OrderSyncState.NEEDS_ATTENTION, dao.getById(ord1.id)!!.syncState)
+            assertEquals(OrderSyncErrorCode.UNAUTHENTICATED, dao.getById(ord1.id)!!.syncErrorCode)
+            assertEquals(OrderSyncState.NEEDS_ATTENTION, dao.getById(ord2.id)!!.syncState)
+
+            // Re-authenticated single-order retry syncs ONLY ord1 while leaving ord2 untouched
+            val syncedIds = mutableListOf<String>()
+            val onlineGateway = object : PendingOrderRemoteGateway {
+                override fun currentUserId(): String = "uid_1"
+                override suspend fun refreshAuthSession(forceTokenRefresh: Boolean): Result<Unit> = Result.success(Unit)
+                override suspend fun upsertCompletedOrderIdempotently(
+                    uid: String,
+                    order: RestaurantOrder
+                ): PendingOrderUpsertOutcome {
+                    syncedIds.add(order.id)
+                    return PendingOrderUpsertOutcome.Synced
+                }
+            }
+
+            val singleRes = OrderReplaySyncEngine.replayPendingOrders(
+                dao = dao,
+                gateway = onlineGateway,
+                targetOrderId = ord1.id,
+                expectedUid = "uid_1"
+            )
+            assertEquals(listOf(ord1.id), syncedIds)
+            assertEquals(1, singleRes.syncedCount)
+            assertEquals(1, singleRes.remainingPendingCount)
+            assertFalse(dao.getById(ord1.id)!!.syncPending)
+            assertEquals(OrderSyncState.SYNCED, dao.getById(ord1.id)!!.syncState)
+            assertTrue(dao.getById(ord2.id)!!.syncPending)
+        }
 }

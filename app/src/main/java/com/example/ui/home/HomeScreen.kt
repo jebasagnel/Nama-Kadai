@@ -5,6 +5,7 @@ import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -69,6 +70,10 @@ import com.example.ui.RestaurantSnapshot
 import com.example.ui.components.LocalFloatingBottomBarInset
 import com.example.ui.components.OrderSummaryCard
 import com.example.ui.components.SectionHeaderWithAction
+import com.example.ui.components.kadaiCardBorder
+import com.example.ui.components.kadaiCardElevation
+import com.example.ui.components.rememberKadaiHaptics
+import com.example.ui.components.tactilePressScale
 import com.example.ui.theme.AppIcons
 import com.example.ui.theme.KadaiTheme
 import com.example.util.BusinessDayUtils
@@ -199,7 +204,7 @@ fun HomeScreen(
                     start = 16.dp,
                     top = 16.dp,
                     end = 16.dp,
-                    bottom = 16.dp + floatingBottomInset
+                    bottom = 20.dp + floatingBottomInset
                 ),
                 verticalArrangement = Arrangement.spacedBy(14.dp)
             ) {
@@ -473,8 +478,11 @@ fun HomeScreen(
                         Surface(
                             shape = MaterialTheme.shapes.large,
                             color = KadaiTheme.colors.surfaceWhite,
-                            border = BorderStroke(1.dp, KadaiTheme.colors.steel),
-                            modifier = Modifier.fillMaxWidth()
+                            shadowElevation = kadaiCardElevation(isInteractive = false),
+                            border = kadaiCardBorder(),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .animateItem()
                         ) {
                             Column(
                                 modifier = Modifier.padding(24.dp),
@@ -547,6 +555,7 @@ fun HomeScreen(
                             tableOrderNumber = tableOrderNumber,
                             strings = strings,
                             onClick = { onOpenOrderDetail(order.id) },
+                            modifier = Modifier.animateItem(),
                             isStalePastCutoff = isStale,
                             staleBadgeText = if (isStale) strings.staleOrderBadge.format(staleDate) else "",
                             settleLabel = strings.settleActionLabel,
@@ -651,12 +660,26 @@ private fun LiveFloorTableTile(
             strings.ofTotalSeats.format(freeSeats, total)
     }
 
+    val haptics = rememberKadaiHaptics()
+    val tileInteraction = remember { MutableInteractionSource() }
+    val highlightColor = when {
+        isFull -> KadaiTheme.colors.turmeric
+        !isAllFree -> KadaiTheme.colors.bananaLeaf.copy(alpha = 0.55f)
+        else -> null
+    }
+
     Surface(
+        onClick = {
+            haptics.tick()
+            onClick()
+        },
+        interactionSource = tileInteraction,
         shape = MaterialTheme.shapes.large,
         color = cardBg,
-        border = BorderStroke(1.dp, borderColor),
+        shadowElevation = kadaiCardElevation(isSelected = !isAllFree),
+        border = kadaiCardBorder(highlightColor = highlightColor, highlightWidth = 1.dp),
         modifier = modifier
-            .clickable(onClick = onClick)
+            .tactilePressScale(tileInteraction)
             .testTag("home_floor_table_${table.id}")
     ) {
         Column(
@@ -759,12 +782,21 @@ private fun KpiCard(
     modifier: Modifier = Modifier,
     testTag: String
 ) {
+    val haptics = rememberKadaiHaptics()
+    val cardInteraction = remember { MutableInteractionSource() }
+
     Surface(
+        onClick = {
+            haptics.tick()
+            onClick()
+        },
+        interactionSource = cardInteraction,
         shape = MaterialTheme.shapes.large,
         color = KadaiTheme.colors.surfaceWhite,
-        border = BorderStroke(1.dp, KadaiTheme.colors.steel),
+        shadowElevation = kadaiCardElevation(),
+        border = kadaiCardBorder(),
         modifier = modifier
-            .clickable(onClick = onClick)
+            .tactilePressScale(cardInteraction)
             .testTag(testTag)
     ) {
         Column(

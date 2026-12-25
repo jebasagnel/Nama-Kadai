@@ -260,8 +260,85 @@ interface UiStrings {
     val cloudBackupActiveMsg: String
     val syncedStatusLabel: String
     val pendingSyncStatusLabel: String
+    val pendingSyncQueueTitle: String
+    val pendingSyncQueueEmpty: String
+    val pendingSyncRetryAll: String
+    val pendingSyncRetryItem: String
+    val pendingSyncAuthBanner: String
+    val pendingSyncSignInAgain: String
+    val syncStatusNeedsAttention: String
+    val syncStatusPendingRetry: String
+    val syncAttemptsLabel: String
+    val syncQueueOpenDesc: String
     val verifySyncButton: String
     val syncVerifiedMsg: String
+    val settingsKds: String
+    val settingsKdsDesc: String
+    val kdsEnableTitle: String
+    val kdsEnableSubtitle: String
+    val kdsDeviceRoleTitle: String
+    val kdsRoleCounter: String
+    val kdsRoleKitchen: String
+    val kdsRoleSubtitle: String
+    val kdsOwnerPinGuardTitle: String
+    val kdsOwnerPinGuardSubtitle: String
+    val kdsOwnerPinNotSetHint: String
+    val kdsChimeTitle: String
+    val kdsChimeSubtitle: String
+    val kdsStockoutBannerTitle: String
+    val kdsStockoutBannerSubtitle: String
+    val kdsStockoutMutateMenuTitle: String
+    val kdsStockoutMutateMenuSubtitle: String
+    val kdsSendToKitchenCta: String
+    val kdsOpenKitchenDesc: String
+    val kdsActiveTab: String
+    val kdsHistoryTab: String
+    val kdsEmptyActive: String
+    val kdsEmptyHistory: String
+    val kdsStatusNew: String
+    val kdsStatusPreparing: String
+    val kdsStatusReady: String
+    val kdsStatusServed: String
+    val kdsStatusCancelled: String
+    val kdsItemQueued: String
+    val kdsItemCooking: String
+    val kdsItemDone: String
+    val kdsItemOutOfStock: String
+    val kdsActionStartPrep: String
+    val kdsActionMarkReady: String
+    val kdsActionMarkServed: String
+    val kdsActionRecall: String
+    val kdsActionUndo: String
+    val kdsActionCancelTicket: String
+    val kdsActionAcknowledge: String
+    val kdsActionSwitchToCounter: String
+    val kdsDeltaUpdatedBadge: String
+    val kdsNeedsAckBadge: String
+    val kdsReasonOutOfStock: String
+    val kdsReasonDuplicate: String
+    val kdsReasonCustomerChange: String
+    val kdsCancelDialogTitle: String
+    val kdsCancelItemDialogTitle: String
+    val kdsChefCancelledTitle: String
+    val kdsChefCancelledMsg: String
+    val kdsShiftStockoutBannerPrefix: String
+    val kdsPinPromptTitle: String
+    val kdsPinPromptSubtitle: String
+    val kdsPinPromptConfirm: String
+    val kdsPinWrongError: String
+    val kdsTicketShortLabel: String
+    val kdsMuteChimeDesc: String
+    val kdsUnmuteChimeDesc: String
+    val kdsMarkItemCancelDesc: String
+    val kdsRemovedByKitchenTitle: String
+    val kdsOrderCancelledByKitchenMsg: String
+    val kdsPinRecoveryOwnerOnlyNote: String
+    val kdsReinstallProtectionActiveTitle: String
+    val kdsReinstallProtectionActiveSubtitle: String
+    val kdsReinstallProtectionNeedsPinSubtitle: String
+    val securityVerifyOfflineTitle: String
+    val securityVerifyOfflineBody: String
+    val retryVerificationButton: String
     val backupStatsSummary: String
     val customRangeLabel: String
     val fromDateLabel: String
@@ -869,8 +946,85 @@ private object EnglishStrings : UiStrings {
     override val cloudBackupActiveMsg = "Your menu, tables, and all historical orders are automatically backed up to your Google account in the cloud. Signing in on any phone or after reinstalling restores everything."
     override val syncedStatusLabel = "Cloud backup up to date"
     override val pendingSyncStatusLabel = "Waiting for internet to finish syncing"
+    override val pendingSyncQueueTitle = "Pending sync queue"
+    override val pendingSyncQueueEmpty = "All settled bills are backed up to the cloud."
+    override val pendingSyncRetryAll = "Retry all"
+    override val pendingSyncRetryItem = "Retry"
+    override val pendingSyncAuthBanner = "Your session needs verification before pending bills can upload."
+    override val pendingSyncSignInAgain = "Sign in again"
+    override val syncStatusNeedsAttention = "Needs attention"
+    override val syncStatusPendingRetry = "Pending retry"
+    override val syncAttemptsLabel = "Attempts: %1\$d"
+    override val syncQueueOpenDesc = "Open pending sync queue"
     override val verifySyncButton = "Verify cloud sync"
     override val syncVerifiedMsg = "All data verified and synced with cloud"
+    override val settingsKds = "Kitchen Display"
+    override val settingsKdsDesc = "Counter ↔ Kitchen tickets & stockouts"
+    override val kdsEnableTitle = "Enable Kitchen Display"
+    override val kdsEnableSubtitle = "Off by default for retail/Quick-Pay shops. Quick-Pay never sends kitchen tickets."
+    override val kdsDeviceRoleTitle = "Device role"
+    override val kdsRoleCounter = "Counter"
+    override val kdsRoleKitchen = "Kitchen"
+    override val kdsRoleSubtitle = "Counter takes orders & settles bills. Kitchen shows the prep queue only."
+    override val kdsOwnerPinGuardTitle = "Owner PIN guardrail"
+    override val kdsOwnerPinGuardSubtitle = "Require 4-digit PIN for Reports, Menu Master, Settings, and exiting Kitchen Mode."
+    override val kdsOwnerPinNotSetHint = "Set a 4-digit passcode in Security first to activate the PIN guardrail."
+    override val kdsChimeTitle = "New ticket chime"
+    override val kdsChimeSubtitle = "Play a short alert sound when new tickets or updates arrive."
+    override val kdsStockoutBannerTitle = "Out-of-stock warning banner"
+    override val kdsStockoutBannerSubtitle = "Show a warning on Counter menus today when the kitchen marks an item out of stock."
+    override val kdsStockoutMutateMenuTitle = "Auto-pause out-of-stock items"
+    override val kdsStockoutMutateMenuSubtitle = "Off by default so marking an item out of stock in the kitchen doesn't hide it from your menu."
+    override val kdsSendToKitchenCta = "Send to Kitchen"
+    override val kdsOpenKitchenDesc = "Open Kitchen Queue"
+    override val kdsActiveTab = "Active"
+    override val kdsHistoryTab = "History"
+    override val kdsEmptyActive = "No active tickets for this shift."
+    override val kdsEmptyHistory = "No completed or cancelled tickets yet."
+    override val kdsStatusNew = "New"
+    override val kdsStatusPreparing = "Preparing"
+    override val kdsStatusReady = "Ready"
+    override val kdsStatusServed = "Served"
+    override val kdsStatusCancelled = "Cancelled"
+    override val kdsItemQueued = "Queued"
+    override val kdsItemCooking = "Cooking"
+    override val kdsItemDone = "Done"
+    override val kdsItemOutOfStock = "Out of stock"
+    override val kdsActionStartPrep = "Start prep"
+    override val kdsActionMarkReady = "Ready"
+    override val kdsActionMarkServed = "Served"
+    override val kdsActionRecall = "Recall"
+    override val kdsActionUndo = "Undo"
+    override val kdsActionCancelTicket = "Cancel ticket"
+    override val kdsActionAcknowledge = "Acknowledge"
+    override val kdsActionSwitchToCounter = "Counter"
+    override val kdsDeltaUpdatedBadge = "Updated"
+    override val kdsNeedsAckBadge = "Needs ack"
+    override val kdsReasonOutOfStock = "Out of stock"
+    override val kdsReasonDuplicate = "Duplicate"
+    override val kdsReasonCustomerChange = "Customer change"
+    override val kdsCancelDialogTitle = "Cancel kitchen ticket"
+    override val kdsCancelItemDialogTitle = "Cancel or mark out of stock"
+    override val kdsChefCancelledTitle = "Chef cancelled item(s)"
+    override val kdsChefCancelledMsg = "Acknowledge chef cancellations before settling this bill so totals stay accurate."
+    override val kdsShiftStockoutBannerPrefix = "Out of stock today: %1\$s"
+    override val kdsPinPromptTitle = "Owner PIN required"
+    override val kdsPinPromptSubtitle = "Enter your 4-digit passcode to continue."
+    override val kdsPinPromptConfirm = "Unlock"
+    override val kdsPinWrongError = "Incorrect PIN. Try again."
+    override val kdsTicketShortLabel = "Ticket %1\$s"
+    override val kdsMuteChimeDesc = "Mute kitchen chime"
+    override val kdsUnmuteChimeDesc = "Unmute kitchen chime"
+    override val kdsMarkItemCancelDesc = "Cancel or mark item out of stock"
+    override val kdsRemovedByKitchenTitle = "Removed from bill by kitchen"
+    override val kdsOrderCancelledByKitchenMsg = "Order cancelled by kitchen"
+    override val kdsPinRecoveryOwnerOnlyNote = "Owner 4-digit passcode required. Biometric unlock and Gmail reset are disabled on locked Kitchen handsets."
+    override val kdsReinstallProtectionActiveTitle = "Cloud Reinstall Lock Active"
+    override val kdsReinstallProtectionActiveSubtitle = "Kitchen phones keep their Kitchen-only lock even after uninstalling or reinstalling with the same Gmail."
+    override val kdsReinstallProtectionNeedsPinSubtitle = "Set an Owner passcode in Security and enable Owner PIN guardrail to lock reinstalled phones to Kitchen."
+    override val securityVerifyOfflineTitle = "Internet needed to verify shop lock"
+    override val securityVerifyOfflineBody = "Connect to the internet once after signing in so KadaiOrder can verify whether this handset is Counter or Kitchen locked."
+    override val retryVerificationButton = "Try verification again"
     override val backupStatsSummary = "%1\$d categories · %2\$d menu items · %3\$d tables · %4\$d orders"
     override val customRangeLabel = "Custom range"
     override val fromDateLabel = "From"
@@ -1470,8 +1624,85 @@ private object TanglishStrings : UiStrings {
     override val cloudBackupActiveMsg = "உங்கள் மெனு, டேபிள் மற்றும் அனைத்து ஆர்டர் விவரங்களும் கூகுள் அக்கவுண்ட் கிளவுட்டில் பாதுகாப்பாக சேமிக்கப்படுகின்றன. ஆப்பை நீக்கி மீண்டும் இன்ஸ்டால் செய்தாலும் தரவு திரும்ப வரும்."
     override val syncedStatusLabel = "கிளவுட் பேக்கப் அப்டேட் ஆகியுள்ளது"
     override val pendingSyncStatusLabel = "இன்டர்நெட் வந்ததும் சிங்க் ஆகும்"
+    override val pendingSyncQueueTitle = "சிங்க் ஆகாத பில்கள்"
+    override val pendingSyncQueueEmpty = "எல்லா பில்களும் கிளவுட்டில் பாதுகாப்பாக சேமிக்கப்பட்டுள்ளன."
+    override val pendingSyncRetryAll = "எல்லாம் முயற்சி செய்"
+    override val pendingSyncRetryItem = "மீண்டும்"
+    override val pendingSyncAuthBanner = "பில்களை பதிவேற்ற மீண்டும் சைன்-இன் செய்யவும்."
+    override val pendingSyncSignInAgain = "மீண்டும் சைன்-இன்"
+    override val syncStatusNeedsAttention = "கவனம் தேவை"
+    override val syncStatusPendingRetry = "காத்திருக்கிறது"
+    override val syncAttemptsLabel = "முயற்சிகள்: %1\$d"
+    override val syncQueueOpenDesc = "சிங்க் பட்டியலைத் திற"
     override val verifySyncButton = "கிளவுட் சிங்க் சரிபார்"
     override val syncVerifiedMsg = "அனைத்து தரவும் கிளவுட்டில் சேமிக்கப்பட்டது"
+    override val settingsKds = "கிச்சன் டிஸ்ப்ளே"
+    override val settingsKdsDesc = "கவுண்டர் ↔ கிச்சன் டிக்கெட் மற்றும் ஸ்டாக்அவுட்"
+    override val kdsEnableTitle = "கிச்சன் டிஸ்ப்ளே ஆன் செய்"
+    override val kdsEnableSubtitle = "ரீடெய்ல்/Quick-Pay கடைகளுக்கு ஆஃப் இருக்கும். Quick-Pay டிக்கெட் அனுப்பாது."
+    override val kdsDeviceRoleTitle = "இந்த போன் பங்கு"
+    override val kdsRoleCounter = "கவுண்டர்"
+    override val kdsRoleKitchen = "கிச்சன்"
+    override val kdsRoleSubtitle = "கவுண்டர் ஆர்டர் & பில் எடுக்கும். கிச்சன் சமையல் வரிசை மட்டும் காட்டும்."
+    override val kdsOwnerPinGuardTitle = "ஓனர் PIN பாதுகாப்பு"
+    override val kdsOwnerPinGuardSubtitle = "சேல்ஸ், மெனு மாஸ்டர், செட்டிங்ஸ் மற்றும் கிச்சன் மோட் வெளியேற PIN கேட்கும்."
+    override val kdsOwnerPinNotSetHint = "முதலில் Security பிரிவில் 4-இலக்க பாஸ்கோட் அமைக்கவும்."
+    override val kdsChimeTitle = "புதிய டிக்கெட் சத்தம்"
+    override val kdsChimeSubtitle = "புதிய ஆர்டர் அல்லது மாற்றம் வரும்போது சிறிய சத்தம் ஒலிக்கும்."
+    override val kdsStockoutBannerTitle = "ஸ்டாக் இல்லை எச்சரிக்கை"
+    override val kdsStockoutBannerSubtitle = "கிச்சனில் ஸ்டாக் இல்லை என குறித்த ஐட்டங்களை இன்று கவுண்டர் மெனுவில் எச்சரிக்கையாகக் காட்டும்."
+    override val kdsStockoutMutateMenuTitle = "ஸ்டாக் இல்லாத ஐட்டத்தை மெனுவில் நிறுத்து"
+    override val kdsStockoutMutateMenuSubtitle = "இயல்பாக ஆஃப் இருக்கும்; ரீடெய்ல் மெனு தானாக மாறாது."
+    override val kdsSendToKitchenCta = "கிச்சனுக்கு அனுப்பு"
+    override val kdsOpenKitchenDesc = "கிச்சன் வரிசையைத் திற"
+    override val kdsActiveTab = "நடப்பு"
+    override val kdsHistoryTab = "முடிந்தவை"
+    override val kdsEmptyActive = "இந்த ஷிப்டில் நடப்பு டிக்கெட்கள் இல்லை."
+    override val kdsEmptyHistory = "முடிந்த அல்லது ரத்தான டிக்கெட்கள் இல்லை."
+    override val kdsStatusNew = "புதியது"
+    override val kdsStatusPreparing = "தயாராகிறது"
+    override val kdsStatusReady = "ரெடி"
+    override val kdsStatusServed = "வழங்கப்பட்டது"
+    override val kdsStatusCancelled = "ரத்து"
+    override val kdsItemQueued = "வரிசையில்"
+    override val kdsItemCooking = "சமைக்கிறது"
+    override val kdsItemDone = "முடிந்தது"
+    override val kdsItemOutOfStock = "ஸ்டாக் இல்லை"
+    override val kdsActionStartPrep = "தொடங்கு"
+    override val kdsActionMarkReady = "ரெடி"
+    override val kdsActionMarkServed = "வழங்கு"
+    override val kdsActionRecall = "திரும்ப எடு"
+    override val kdsActionUndo = "மாற்று"
+    override val kdsActionCancelTicket = "டிக்கெட் ரத்து"
+    override val kdsActionAcknowledge = "உறுதி செய்"
+    override val kdsActionSwitchToCounter = "கவுண்டர்"
+    override val kdsDeltaUpdatedBadge = "மாற்றம்"
+    override val kdsNeedsAckBadge = "கவனம்"
+    override val kdsReasonOutOfStock = "ஸ்டாக் இல்லை"
+    override val kdsReasonDuplicate = "இரட்டை ஆர்டர்"
+    override val kdsReasonCustomerChange = "கஸ்டமர் மாற்றம்"
+    override val kdsCancelDialogTitle = "கிச்சன் டிக்கெட் ரத்து"
+    override val kdsCancelItemDialogTitle = "ஐட்டம் ரத்து / ஸ்டாக் இல்லை"
+    override val kdsChefCancelledTitle = "ஷெஃப் ரத்து செய்த ஐட்டம்"
+    override val kdsChefCancelledMsg = "பில் முடிக்கும் முன் ஷெஃப் ரத்து செய்ததை உறுதி செய்யவும்."
+    override val kdsShiftStockoutBannerPrefix = "இன்று ஸ்டாக் இல்லை: %1\$s"
+    override val kdsPinPromptTitle = "ஓனர் PIN தேவை"
+    override val kdsPinPromptSubtitle = "தொடர 4-இலக்க பாஸ்கோட் உள்ளிடவும்."
+    override val kdsPinPromptConfirm = "திற"
+    override val kdsPinWrongError = "தவறான PIN. மீண்டும் முயற்சிக்கவும்."
+    override val kdsTicketShortLabel = "டிக்கெட் %1\$s"
+    override val kdsMuteChimeDesc = "சத்தத்தை நிறுத்து"
+    override val kdsUnmuteChimeDesc = "சத்தத்தை ஆன் செய்"
+    override val kdsMarkItemCancelDesc = "ஐட்டத்தை ரத்து செய் அல்லது ஸ்டாக் இல்லை என குறி"
+    override val kdsRemovedByKitchenTitle = "கிச்சனில் பில்லில் இருந்து நீக்கப்பட்டது"
+    override val kdsOrderCancelledByKitchenMsg = "கிச்சனில் ஆர்டர் ரத்து செய்யப்பட்டது"
+    override val kdsPinRecoveryOwnerOnlyNote = "ஓனர் 4-இலக்க பாஸ்கோட் தேவை. கிச்சன் போனில் ஃபிங்கர்பிரிண்ட் மற்றும் Gmail ரீசெட் நிறுத்தப்பட்டுள்ளது."
+    override val kdsReinstallProtectionActiveTitle = "ரீ-இன்ஸ்டால் பாதுகாப்பு ஆன்"
+    override val kdsReinstallProtectionActiveSubtitle = "அதே Gmail-ல் ஆப்பை நீக்கி மீண்டும் இன்ஸ்டால் செய்தாலும் கிச்சன் போன்கள் கிச்சன் லாக்கிலேயே இருக்கும்."
+    override val kdsReinstallProtectionNeedsPinSubtitle = "ரீ-இன்ஸ்டால் செய்யப்பட்ட போன்களை கிச்சனில் லாக் செய்ய Security-ல் பாஸ்கோட் மற்றும் ஓனர் PIN கார்ட் ஆன் செய்யவும்."
+    override val securityVerifyOfflineTitle = "கடை பாதுகாப்பை சரிபார்க்க இன்டர்நெட் தேவை"
+    override val securityVerifyOfflineBody = "இந்த போன் கவுண்டரா அல்லது கிச்சன் லாக்கா என்பதை சரிபார்க்க சைன்-இன் செய்த பின் ஒருமுறை இன்டர்நெட்டுடன் இணைக்கவும்."
+    override val retryVerificationButton = "மீண்டும் சரிபார்"
     override val backupStatsSummary = "%1\$d கேட்டகரி · %2\$d ஐட்டம் · %3\$d டேபிள் · %4\$d ஆர்டர்"
     override val customRangeLabel = "தேதி வரம்பு"
     override val fromDateLabel = "முதல்"
@@ -2071,8 +2302,85 @@ private object HinglishStrings : UiStrings {
     override val cloudBackupActiveMsg = "आपका मेनू, टेबल और पुराने सभी ऑर्डर्स आपके गूगल अकाउंट के क्लाउड में सुरक्षित रहते हैं। ऐप अनइंस्टॉल करके दोबारा डालने पर सब डेटा वापस आ जाएगा।"
     override val syncedStatusLabel = "क्लाउड बैकअप अपडेट है"
     override val pendingSyncStatusLabel = "इंटरनेट मिलने पर सिंक होगा"
+    override val pendingSyncQueueTitle = "पेंडिंग सिंक कतार"
+    override val pendingSyncQueueEmpty = "सभी बिल क्लाउड में सुरक्षित सिंक हैं।"
+    override val pendingSyncRetryAll = "सभी दोबारा भेजें"
+    override val pendingSyncRetryItem = "दोबारा"
+    override val pendingSyncAuthBanner = "पेंडिंग बिल अपलोड करने के लिए दोबारा साइन-इन करें।"
+    override val pendingSyncSignInAgain = "दोबारा साइन-इन"
+    override val syncStatusNeedsAttention = "ध्यान दें"
+    override val syncStatusPendingRetry = "कतार में"
+    override val syncAttemptsLabel = "कोशिशें: %1\$d"
+    override val syncQueueOpenDesc = "पेंडिंग सिंक कतार खोलें"
     override val verifySyncButton = "क्लाउड सिंक जांचें"
     override val syncVerifiedMsg = "सारा डेटा क्लाउड में सुरक्षित सिंक हो गया है"
+    override val settingsKds = "किचन डिस्प्ले"
+    override val settingsKdsDesc = "काउंटर ↔ किचन टिकट और स्टॉकआउट"
+    override val kdsEnableTitle = "किचन डिस्प्ले चालू करें"
+    override val kdsEnableSubtitle = "रिटेल/Quick-Pay दुकानों के लिए डिफ़ॉल्ट बंद। Quick-Pay टिकट नहीं भेजेगा।"
+    override val kdsDeviceRoleTitle = "डिवाइस रोल"
+    override val kdsRoleCounter = "काउंटर"
+    override val kdsRoleKitchen = "किचन"
+    override val kdsRoleSubtitle = "काउंटर ऑर्डर और बिल लेता है। किचन केवल तैयारी कतार दिखाता है।"
+    override val kdsOwnerPinGuardTitle = "ओनर PIN सुरक्षा"
+    override val kdsOwnerPinGuardSubtitle = "रिपोर्ट, मेनू मास्टर, सेटिंग्स और किचन मोड से बाहर जाने के लिए PIN जरूरी।"
+    override val kdsOwnerPinNotSetHint = "PIN गार्ड चालू करने के लिए पहले Security में 4-अंकों का पासकोड सेट करें।"
+    override val kdsChimeTitle = "नए टिकट की घंटी"
+    override val kdsChimeSubtitle = "नए टिकट या बदलाव आने पर हल्की ध्वनि बजाएं।"
+    override val kdsStockoutBannerTitle = "स्टॉक खत्म चेतावनी बैनर"
+    override val kdsStockoutBannerSubtitle = "किचन में कोई आइटम खत्म मार्क होने पर आज काउंटर मेनू पर चेतावनी दिखाएं।"
+    override val kdsStockoutMutateMenuTitle = "स्टॉक खत्म होने पर मेनू में बंद करें"
+    override val kdsStockoutMutateMenuSubtitle = "डिफ़ॉल्ट बंद ताकि किचन में खत्म करने से रिटेल मेनू अपने आप न बदले।"
+    override val kdsSendToKitchenCta = "किचन में भेजें"
+    override val kdsOpenKitchenDesc = "किचन कतार खोलें"
+    override val kdsActiveTab = "चालू"
+    override val kdsHistoryTab = "इतिहास"
+    override val kdsEmptyActive = "इस शिफ्ट में कोई चालू टिकट नहीं है।"
+    override val kdsEmptyHistory = "कोई पूरा या रद्द टिकट नहीं है।"
+    override val kdsStatusNew = "नया"
+    override val kdsStatusPreparing = "बन रहा है"
+    override val kdsStatusReady = "तैयार"
+    override val kdsStatusServed = "सर्व किया"
+    override val kdsStatusCancelled = "रद्द"
+    override val kdsItemQueued = "कतार में"
+    override val kdsItemCooking = "पक रहा है"
+    override val kdsItemDone = "तैयार"
+    override val kdsItemOutOfStock = "स्टॉक खत्म"
+    override val kdsActionStartPrep = "शुरू करें"
+    override val kdsActionMarkReady = "तैयार"
+    override val kdsActionMarkServed = "सर्व करें"
+    override val kdsActionRecall = "वापस लें"
+    override val kdsActionUndo = "बदलें"
+    override val kdsActionCancelTicket = "टिकट रद्द करें"
+    override val kdsActionAcknowledge = "स्वीकार करें"
+    override val kdsActionSwitchToCounter = "काउंटर"
+    override val kdsDeltaUpdatedBadge = "अपडेट"
+    override val kdsNeedsAckBadge = "ध्यान दें"
+    override val kdsReasonOutOfStock = "स्टॉक खत्म"
+    override val kdsReasonDuplicate = "डुप्लीकेट"
+    override val kdsReasonCustomerChange = "ग्राहक बदलाव"
+    override val kdsCancelDialogTitle = "किचन टिकट रद्द करें"
+    override val kdsCancelItemDialogTitle = "आइटम रद्द / स्टॉक खत्म"
+    override val kdsChefCancelledTitle = "शेफ द्वारा रद्द आइटम"
+    override val kdsChefCancelledMsg = "बिल पूरा करने से पहले शेफ द्वारा रद्द आइटम स्वीकार करें।"
+    override val kdsShiftStockoutBannerPrefix = "आज स्टॉक खत्म: %1\$s"
+    override val kdsPinPromptTitle = "ओनर PIN आवश्यक"
+    override val kdsPinPromptSubtitle = "आगे बढ़ने के लिए 4-अंकों का पासकोड दर्ज करें।"
+    override val kdsPinPromptConfirm = "खोलें"
+    override val kdsPinWrongError = "गलत PIN। फिर कोशिश करें।"
+    override val kdsTicketShortLabel = "टिकट %1\$s"
+    override val kdsMuteChimeDesc = "घंटी बंद करें"
+    override val kdsUnmuteChimeDesc = "घंटी चालू करें"
+    override val kdsMarkItemCancelDesc = "आइटम रद्द या स्टॉक खत्म मार्क करें"
+    override val kdsRemovedByKitchenTitle = "किचन द्वारा बिल से हटाया गया"
+    override val kdsOrderCancelledByKitchenMsg = "किचन द्वारा ऑर्डर रद्द किया गया"
+    override val kdsPinRecoveryOwnerOnlyNote = "ओनर 4-अंकों का पासकोड जरूरी है। किचन फोन पर फिंगरप्रिंट और Gmail रीसेट बंद है।"
+    override val kdsReinstallProtectionActiveTitle = "री-इंस्टॉल सुरक्षा चालू"
+    override val kdsReinstallProtectionActiveSubtitle = "एक ही Gmail से ऐप अनइंस्टॉल करके दोबारा इंस्टॉल करने पर भी किचन फोन किचन लॉक में ही रहेंगे।"
+    override val kdsReinstallProtectionNeedsPinSubtitle = "री-इंस्टॉल फोन को किचन में लॉक रखने के लिए Security में पासकोड और ओनर PIN गार्ड चालू करें।"
+    override val securityVerifyOfflineTitle = "दुकान लॉक जांचने के लिए इंटरनेट जरूरी"
+    override val securityVerifyOfflineBody = "साइन-इन के बाद यह फोन काउंटर है या किचन लॉक, यह जांचने के लिए एक बार इंटरनेट से कनेक्ट करें।"
+    override val retryVerificationButton = "फिर से जांचें"
     override val backupStatsSummary = "%1\$d कैटेगरी · %2\$d आइटम · %3\$d टेबल · %4\$d ऑर्डर"
     override val customRangeLabel = "कस्टम रेंज"
     override val fromDateLabel = "कब से"

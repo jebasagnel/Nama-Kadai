@@ -103,11 +103,15 @@ class OrderDraftAndUpdateContinuityTest {
     @Test
     fun `draft repository persists across instance restarts and disables destructive migration`() = runBlocking {
         assertFalse(KadaiLocalDatabase.DESTRUCTIVE_MIGRATION_ENABLED)
-        assertEquals(2, KadaiLocalDatabase.MIGRATIONS.size)
+        assertEquals(4, KadaiLocalDatabase.MIGRATIONS.size)
         assertEquals(1, KadaiLocalDatabase.MIGRATIONS[0].startVersion)
         assertEquals(2, KadaiLocalDatabase.MIGRATIONS[0].endVersion)
         assertEquals(2, KadaiLocalDatabase.MIGRATIONS[1].startVersion)
         assertEquals(3, KadaiLocalDatabase.MIGRATIONS[1].endVersion)
+        assertEquals(3, KadaiLocalDatabase.MIGRATIONS[2].startVersion)
+        assertEquals(4, KadaiLocalDatabase.MIGRATIONS[2].endVersion)
+        assertEquals(4, KadaiLocalDatabase.MIGRATIONS[3].startVersion)
+        assertEquals(5, KadaiLocalDatabase.MIGRATIONS[3].endVersion)
 
         val sharedDiskBacking = LinkedHashMap<String, OrderDraftEntity>()
         val repoSession1 = RoomOrderDraftRepository(FakeInMemoryOrderDraftDao(sharedDiskBacking))
@@ -236,7 +240,7 @@ class OrderDraftAndUpdateContinuityTest {
     @Test
     fun `applicationId and existing version metadata remain preserved`() {
         assertEquals("com.aistudio.kadaiorder.rkmpxq", BuildConfig.APPLICATION_ID)
-        assertEquals(12, BuildConfig.VERSION_CODE)
-        assertEquals("1.3.1", BuildConfig.VERSION_NAME)
+        assertEquals(14, BuildConfig.VERSION_CODE)
+        assertEquals("1.4.1", BuildConfig.VERSION_NAME)
     }
 }

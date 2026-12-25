@@ -102,6 +102,43 @@
         "totalPaise", "paymentMethod", "amountReceivedPaise", "paymentRequestId",
         "collected", "createdAt", "updatedAt"
       ]
+    },
+    "ShopKdsPolicy": {
+      "title": "ShopKdsPolicy",
+      "description": "Cloud KDS policy and unknown/reinstalled device lock configuration for a shop.",
+      "type": "object",
+      "properties": {
+        "shopId": { "type": "string" },
+        "kdsEnabled": { "type": "boolean" },
+        "ownerPinGuardEnabled": { "type": "boolean" },
+        "lockUnknownDevicesToKitchen": { "type": "boolean" },
+        "updatedAtMillis": { "type": "integer" },
+        "updatedByDeviceKey": { "type": "string" },
+        "serverTimestamp": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "shopId", "kdsEnabled", "ownerPinGuardEnabled",
+        "lockUnknownDevicesToKitchen", "updatedAtMillis",
+        "updatedByDeviceKey", "serverTimestamp"
+      ]
+    },
+    "ShopDeviceBinding": {
+      "title": "ShopDeviceBinding",
+      "description": "Per-device Kitchen/Counter role binding keyed by salted SHA-256 device hash.",
+      "type": "object",
+      "properties": {
+        "deviceKey": { "type": "string" },
+        "shopId": { "type": "string" },
+        "role": { "type": "string", "enum": ["COUNTER", "KITCHEN"] },
+        "trustedCounter": { "type": "boolean" },
+        "deviceLabel": { "type": "string" },
+        "updatedAtMillis": { "type": "integer" },
+        "serverTimestamp": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "deviceKey", "shopId", "role", "trustedCounter",
+        "deviceLabel", "updatedAtMillis", "serverTimestamp"
+      ]
     }
   },
   "firestore": {
@@ -124,6 +161,14 @@
     "/users/{userId}/orders/{orderId}": {
       "schema": "RestaurantOrder",
       "description": "Dine-in and takeaway orders."
+    },
+    "/shops/{shopId}/config/kds": {
+      "schema": "ShopKdsPolicy",
+      "description": "Cloud-persisted KDS enablement and unknown-device Kitchen lock policy."
+    },
+    "/shops/{shopId}/devices/{deviceKey}": {
+      "schema": "ShopDeviceBinding",
+      "description": "Per-handset device role binding surviving reinstall under shared Gmail."
     }
   }
 }

@@ -526,5 +526,151 @@ test("Preview audits accept isolated ai_studio_preview writes only and block rea
   await assertFails(unauthDb.collection("users").doc(ALICE_UID).set(validProfile(ALICE_UID, now)));
 });
 
+test("KDS tickets and deltas enforce shopId ownership, valid state transitions, and serverTimestamp", async () => {
+  const aliceDb = testEnv.authenticatedContext(ALICE_UID).firestore();
+  const bobDb = testEnv.authenticatedContext(BOB_UID).firestore();
+  const now = new Date(Date.now() - 1000);
+
+  const validTicket = {
+    shopId: ALICE_UID,
+    orderId: "ord_104",
+    orderNumberLabel: "#104",
+    tableName: "Table 2",
+    orderType: "DINE_IN",
+    businessDate: "2026-12-23",
+    status: "NEW",
+    receiptSeq: 1,
+    revisionSeq: 1,
+    mutationId: "mut_104_1",
+    deviceId: "dev_counter_1",
+    itemsJson: '[{"lineKey":"dosa","itemId":"dosa","itemName":"Plain Dosa","quantity":1,"status":"QUEUED"}]',
+    cancelReason: "",
+    hasUnackedChefCancellation: false,
+    hasUnreadDelta: false,
+    deltaBadgeSummary: "",
+    createdAtMillis: Date.now() - 1000,
+    updatedAtMillis: Date.now() - 1000,
+    serverTimestamp: now,
+  };
+
+  const ticketRef = aliceDb.collection("shops").doc(ALICE_UID).collection("tickets").doc("kt_ord_104");
+  await assertSucceeds(ticketRef.set(validTicket));
+
+  // Cross-shop access must be denied
+  await assertFails(
+    bobDb.collection("shops").doc(ALICE_UID).collection("tickets").doc("kt_ord_104").get()
+  );
+  await assertFails(
+    bobDb.collection("shops").doc(ALICE_UID).collection("tickets").doc("kt_ord_104").set({
+      ...validTicket,
+      revisionSeq: 2,
+      mutationId: "mut_hijack",
+    })
+  );
+
+  // Delta append with matching shopId/ticketId succeeds; mismatched shopId fails
+  const deltaPayload = {
+    ticketId: "kt_ord_104",
+    shopId: ALICE_UID,
+    orderId: "ord_104",
+    deltaType: "ADDED",
+    itemId: "dosa",
+    itemName: "Plain Dosa",
+    deltaQty: 1,
+    note: "Extra crisp",
+    reasonCode: "",
+    revisionSeq: 2,
+    deviceId: "dev_counter_1",
+    createdAtMillis: Date.now() - 1000,
+    acknowledged: false,
+    serverTimestamp: now,
+  };
+  await assertSucceeds(ticketRef.collection("deltas").doc("mut_104_2").set(deltaPayload));
+  await assertFails(
+    ticketRef.collection("deltas").doc("mut_bad").set({ ...deltaPayload, shopId: BOB_UID })
+  );
+
+  // Invalid ticket status and backward revision regression must be denied
+  await assertFails(ticketRef.set({ ...validTicket, status: "BOGUS", revisionSeq: 2 }));
+  await assertSucceeds(ticketRef.set({ ...validTicket, status: "PREPARING", revisionSeq: 2, mutationId: "mut_104_2" }));
+  await assertFails(ticketRef.set({ ...validTicket, status: "NEW", revisionSeq: 1, mutationId: "mut_stale" }));
+});
+
+test("ShopKdsPolicy and ShopDeviceBinding enforce owner isolation, KITCHEN/trustedCounter invariant, and serverTimestamp", async () => {
+  const aliceDb = testEnv.authenticatedContext(ALICE_UID).firestore();
+  const bobDb = testEnv.authenticatedContext(BOB_UID).firestore();
+  const now = new Date(Date.now() - 1000);
+  const deviceKey = "kdev_0123456789abcdef0123456789abcdef";
+
+  const policyRef = aliceDb.collection("shops").doc(ALICE_UID).collection("config").doc("kds");
+  await assertSucceeds(
+    policyRef.set({
+      shopId: ALICE_UID,
+      kdsEnabled: true,
+      ownerPinGuardEnabled: true,
+      lockUnknownDevicesToKitchen: true,
+      updatedAtMillis: Date.now() - 1000,
+      updatedByDeviceKey: deviceKey,
+      serverTimestamp: now,
+    })
+  );
+
+  // Cross-shop read/write on KDS policy must fail
+  await assertFails(bobDb.collection("shops").doc(ALICE_UID).collection("config").doc("kds").get());
+  await assertFails(
+    bobDb.collection("shops").doc(ALICE_UID).collection("config").doc("kds").set({
+      shopId: ALICE_UID,
+      kdsEnabled: false,
+      ownerPinGuardEnabled: false,
+      lockUnknownDevicesToKitchen: false,
+      updatedAtMillis: Date.now() - 1000,
+      updatedByDeviceKey: deviceKey,
+      serverTimestamp: now,
+    })
+  );
+
+  const deviceRef = aliceDb.collection("shops").doc(ALICE_UID).collection("devices").doc(deviceKey);
+  // KITCHEN role with trustedCounter == true is strictly denied
+  await assertFails(
+    deviceRef.set({
+      deviceKey,
+      shopId: ALICE_UID,
+      role: "KITCHEN",
+      trustedCounter: true,
+      deviceLabel: "Cook Phone",
+      updatedAtMillis: Date.now() - 1000,
+      serverTimestamp: now,
+    })
+  );
+
+  // Valid KITCHEN binding succeeds
+  await assertSucceeds(
+    deviceRef.set({
+      deviceKey,
+      shopId: ALICE_UID,
+      role: "KITCHEN",
+      trustedCounter: false,
+      deviceLabel: "Cook Phone",
+      updatedAtMillis: Date.now() - 1000,
+      serverTimestamp: now,
+    })
+  );
+
+  // Valid COUNTER trustedCounter binding succeeds
+  await assertSucceeds(
+    deviceRef.set({
+      deviceKey,
+      shopId: ALICE_UID,
+      role: "COUNTER",
+      trustedCounter: true,
+      deviceLabel: "Owner Phone",
+      updatedAtMillis: Date.now() - 1000,
+      serverTimestamp: now,
+    })
+  );
+});
+
+
+
 
 

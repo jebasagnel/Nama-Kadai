@@ -361,9 +361,9 @@ class KadaiWidgetSnapshotMapperTest {
         // Verify Room query bound and database/version invariants
         assertTrue(KadaiWidgetDataReader.MAX_WIDGET_QUERY_LIMIT in 100..1000)
         assertFalse(KadaiLocalDatabase.DESTRUCTIVE_MIGRATION_ENABLED)
-        assertEquals(2, KadaiLocalDatabase.MIGRATIONS.size)
+        assertEquals(4, KadaiLocalDatabase.MIGRATIONS.size)
         assertEquals("com.aistudio.kadaiorder.rkmpxq", BuildConfig.APPLICATION_ID)
-        assertEquals(12, BuildConfig.VERSION_CODE)
-        assertEquals("1.3.1", BuildConfig.VERSION_NAME)
+        assertEquals(14, BuildConfig.VERSION_CODE)
+        assertEquals("1.4.1", BuildConfig.VERSION_NAME)
     }
 }

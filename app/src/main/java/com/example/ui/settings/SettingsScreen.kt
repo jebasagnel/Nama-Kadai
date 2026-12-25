@@ -77,6 +77,7 @@ enum class SettingsSection {
     MENU_MANAGE_COMBOS,
     TABLES,
     PAYMENTS,
+    KDS,
     LANGUAGE,
     BUSINESS_DAY,
     BACKUP,
@@ -147,6 +148,8 @@ fun SettingsScreen(
     }
 
     if (!isUnlocked) {
+        val allowBiometricOnDevice by viewModel.allowBiometricOnThisDevice.collectAsStateWithLifecycle()
+        val allowForgotPinOnDevice by viewModel.allowForgotPinOnThisDevice.collectAsStateWithLifecycle()
         Surface(
             modifier = Modifier.fillMaxSize(),
             color = MaterialTheme.colorScheme.background
@@ -165,7 +168,9 @@ fun SettingsScreen(
                         }
                     }
                 },
-                onUnlockSuccess = { viewModel.unlockSettings() }
+                onUnlockSuccess = { viewModel.unlockSettings() },
+                allowBiometricUnlock = allowBiometricOnDevice,
+                allowForgotPinReset = allowForgotPinOnDevice
             )
         }
         return
@@ -184,7 +189,6 @@ fun SettingsScreen(
         }
     }
 
-    val floatingBottomInset = LocalFloatingBottomBarInset.current
     Surface(
         modifier = Modifier.fillMaxSize(),
         color = MaterialTheme.colorScheme.background
@@ -199,7 +203,6 @@ fun SettingsScreen(
                 modifier = Modifier
                     .widthIn(max = 680.dp)
                     .fillMaxSize()
-                    .padding(bottom = if (section != SettingsSection.LIST) floatingBottomInset else 0.dp)
             ) {
                 if (section != SettingsSection.LIST && section != SettingsSection.MENU_MANAGE_COMBOS) {
                     Surface(color = KadaiTheme.colors.surfaceWhite, border = BorderStroke(1.dp, KadaiTheme.colors.steel)) {
@@ -236,12 +239,15 @@ fun SettingsScreen(
                             is AppUpdateUiState.ReadyToInstall -> s.release.latestVersionName
                             else -> null
                         }
+                        val kdsConfig by viewModel.kdsConfig.collectAsStateWithLifecycle()
                         SettingsMenuList(
                             snapshot = snapshot,
                             viewModel = viewModel,
                             hasPendingWrites = hasPendingWrites,
                             tableManagementEnabled = tableManagementEnabled,
                             quickPayNowEnabled = quickPayNowEnabled,
+                            kdsEnabled = kdsConfig.kdsEnabled,
+                            kdsRoleKitchen = kdsConfig.deviceRole == com.example.kds.DeviceRole.KITCHEN,
                             availableUpdateVersion = availableUpdateVersion,
                             strings = strings,
                             onShowMessage = onShowMessage,
@@ -303,6 +309,9 @@ fun SettingsScreen(
                     SettingsSection.BUSINESS_DAY -> {
                         BillingAndBusinessDaySettingsPane(snapshot, strings, viewModel, onShowMessage)
                     }
+                    SettingsSection.KDS -> {
+                        KdsSettingsPane(snapshot, strings, viewModel, onShowMessage)
+                    }
                     SettingsSection.LANGUAGE -> {
                         LanguageSettingsPane(snapshot, strings, viewModel)
                     }
@@ -333,6 +342,7 @@ private fun sectionTitle(section: SettingsSection, strings: UiStrings): String =
     SettingsSection.TABLES -> strings.settingsTablesOrderFlowTitle
     SettingsSection.PAYMENTS,
     SettingsSection.BUSINESS_DAY -> strings.settingsBillingBizDayTitle
+    SettingsSection.KDS -> strings.settingsKds
     SettingsSection.LANGUAGE -> strings.settingsLanguage
     SettingsSection.BACKUP -> strings.settingsDataBackupSyncTitle
     SettingsSection.ABOUT -> strings.settingsAbout
@@ -346,6 +356,8 @@ private fun SettingsMenuList(
     hasPendingWrites: Boolean,
     tableManagementEnabled: Boolean,
     quickPayNowEnabled: Boolean,
+    kdsEnabled: Boolean,
+    kdsRoleKitchen: Boolean,
     availableUpdateVersion: String?,
     strings: UiStrings,
     onShowMessage: (String) -> Unit,
@@ -382,6 +394,8 @@ private fun SettingsMenuList(
         hasPendingWrites,
         tableManagementEnabled,
         quickPayNowEnabled,
+        kdsEnabled,
+        kdsRoleKitchen,
         availableUpdateVersion,
         strings,
         activeItemsCount,
@@ -422,6 +436,19 @@ private fun SettingsMenuList(
                 icon = AppIcons.QrCode2,
                 iconBg = colors.bananaLeafSoft,
                 iconTint = colors.bananaLeaf,
+                isStoreGroup = true
+            ),
+            SettingsRowModel(
+                section = SettingsSection.KDS,
+                title = strings.settingsKds,
+                subtitle = if (kdsEnabled) {
+                    "${strings.settingsKdsDesc} • ${if (kdsRoleKitchen) strings.kdsRoleKitchen else strings.kdsRoleCounter}"
+                } else {
+                    strings.settingsKdsDesc
+                },
+                icon = AppIcons.Restaurant,
+                iconBg = colors.turmericSoft,
+                iconTint = colors.filterCoffee,
                 isStoreGroup = true
             ),
             SettingsRowModel(

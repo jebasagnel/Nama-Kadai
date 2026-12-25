@@ -104,7 +104,9 @@ data class ReturningAuthAccount(
     val uid: String,
     val email: String,
     val settingsPinHash: String,
-    val biometricEnabled: Boolean
+    val biometricEnabled: Boolean,
+    val allowBiometricUnlock: Boolean = true,
+    val allowForgotPinReset: Boolean = true
 )
 
 internal fun isMatchingGoogleEmail(signedInEmail: String?, verifiedEmail: String?): Boolean {
@@ -337,7 +339,11 @@ fun AuthScreen(
     val strings = remember(selectedLanguage) { AppStrings.get(selectedLanguage) }
 
     val isReturningUser = returningAccount != null
-    val biometricAvailable = remember(context) { BiometricHelper.isBiometricAvailable(context) }
+    val allowBiometricUnlock = returningAccount?.allowBiometricUnlock != false
+    val allowForgotPinReset = returningAccount?.allowForgotPinReset != false
+    val biometricAvailable = remember(context, allowBiometricUnlock) {
+        allowBiometricUnlock && BiometricHelper.isBiometricAvailable(context)
+    }
     val hasAppPassword = returningAccount?.settingsPinHash?.isNotBlank() == true
     val preferFingerprint = returningAccount?.biometricEnabled == true && biometricAvailable
 
@@ -807,7 +813,7 @@ fun AuthScreen(
                                                 )
                                             }
                                         }
-                                    } else {
+                                    } else if (allowForgotPinReset) {
                                         Button(
                                             onClick = {
                                                 errorMessage = null
@@ -861,62 +867,69 @@ fun AuthScreen(
                                                 )
                                             }
                                         }
+                                    } else {
+                                        AuthOwnerRecoveryNotice(message = strings.kdsPinRecoveryOwnerOnlyNote)
                                     }
                                 }
 
-                                Spacer(modifier = Modifier.height(6.dp))
-                                TextButton(
-                                    onClick = {
-                                        errorMessage = null
-                                        isVerifyingForgotPassword = true
-                                        verifySignedInGoogleAccount(
-                                            context = context,
-                                            credentialManager = credentialManager,
-                                            expectedEmail = returningAccount.email,
-                                            wrongAccountMessage = String.format(
-                                                strings.wrongGoogleAccountError,
-                                                returningAccount.email
-                                            ),
-                                            noInternetMessage = "Internet connection required to verify with Google.",
-                                            scope = scope,
-                                            onVerified = {
-                                                isVerifyingForgotPassword = false
-                                                onReturningUnlocked(hasAppPassword)
-                                            },
-                                            onError = { msg ->
-                                                isVerifyingForgotPassword = false
-                                                errorMessage = msg
-                                            },
-                                            onCancelled = {
-                                                isVerifyingForgotPassword = false
-                                            }
-                                        )
-                                    },
-                                    enabled = returningActionsEnabled,
-                                    modifier = Modifier
-                                        .heightIn(min = 48.dp)
-                                        .testTag("auth_forgot_password_button")
-                                ) {
-                                    if (isVerifyingForgotPassword) {
-                                        CircularProgressIndicator(
-                                            modifier = Modifier.size(18.dp),
-                                            color = KadaiTheme.colors.bananaLeaf,
-                                            strokeWidth = 2.dp
-                                        )
-                                        Spacer(modifier = Modifier.width(8.dp))
-                                        Text(
-                                            text = strings.verifyingIdentity,
-                                            color = KadaiTheme.colors.bananaLeaf,
-                                            style = MaterialTheme.typography.bodyMedium
-                                        )
-                                    } else {
-                                        Text(
-                                            text = strings.forgotPasswordLink,
-                                            color = KadaiTheme.colors.bananaLeaf,
-                                            style = MaterialTheme.typography.bodyMedium,
-                                            fontWeight = FontWeight.SemiBold
-                                        )
+                                if (allowForgotPinReset) {
+                                    Spacer(modifier = Modifier.height(6.dp))
+                                    TextButton(
+                                        onClick = {
+                                            errorMessage = null
+                                            isVerifyingForgotPassword = true
+                                            verifySignedInGoogleAccount(
+                                                context = context,
+                                                credentialManager = credentialManager,
+                                                expectedEmail = returningAccount.email,
+                                                wrongAccountMessage = String.format(
+                                                    strings.wrongGoogleAccountError,
+                                                    returningAccount.email
+                                                ),
+                                                noInternetMessage = "Internet connection required to verify with Google.",
+                                                scope = scope,
+                                                onVerified = {
+                                                    isVerifyingForgotPassword = false
+                                                    onReturningUnlocked(hasAppPassword)
+                                                },
+                                                onError = { msg ->
+                                                    isVerifyingForgotPassword = false
+                                                    errorMessage = msg
+                                                },
+                                                onCancelled = {
+                                                    isVerifyingForgotPassword = false
+                                                }
+                                            )
+                                        },
+                                        enabled = returningActionsEnabled,
+                                        modifier = Modifier
+                                            .heightIn(min = 48.dp)
+                                            .testTag("auth_forgot_password_button")
+                                    ) {
+                                        if (isVerifyingForgotPassword) {
+                                            CircularProgressIndicator(
+                                                modifier = Modifier.size(18.dp),
+                                                color = KadaiTheme.colors.bananaLeaf,
+                                                strokeWidth = 2.dp
+                                            )
+                                            Spacer(modifier = Modifier.width(8.dp))
+                                            Text(
+                                                text = strings.verifyingIdentity,
+                                                color = KadaiTheme.colors.bananaLeaf,
+                                                style = MaterialTheme.typography.bodyMedium
+                                            )
+                                        } else {
+                                            Text(
+                                                text = strings.forgotPasswordLink,
+                                                color = KadaiTheme.colors.bananaLeaf,
+                                                style = MaterialTheme.typography.bodyMedium,
+                                                fontWeight = FontWeight.SemiBold
+                                            )
+                                        }
                                     }
+                                } else if (hasAppPassword) {
+                                    Spacer(modifier = Modifier.height(10.dp))
+                                    AuthOwnerRecoveryNotice(message = strings.kdsPinRecoveryOwnerOnlyNote)
                                 }
 
                                 TextButton(
@@ -979,6 +992,25 @@ private fun AuthErrorBanner(message: String) {
             text = message,
             color = KadaiTheme.colors.chilli,
             style = MaterialTheme.typography.bodyMedium,
+            modifier = Modifier.padding(12.dp)
+        )
+    }
+}
+
+@Composable
+private fun AuthOwnerRecoveryNotice(message: String) {
+    Surface(
+        color = KadaiTheme.colors.turmericSoft,
+        shape = RoundedCornerShape(12.dp),
+        modifier = Modifier
+            .fillMaxWidth()
+            .testTag("auth_owner_recovery_only_notice")
+    ) {
+        Text(
+            text = message,
+            color = KadaiTheme.colors.filterCoffee,
+            style = MaterialTheme.typography.bodySmall,
+            textAlign = TextAlign.Center,
             modifier = Modifier.padding(12.dp)
         )
     }

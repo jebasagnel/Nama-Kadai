@@ -1,8 +1,8 @@
 # Test Cases — 07: Sales Analytics, Business Day Rollover & Exports
 
 - **Related FRD:** [`../frd/07-sales-analytics.md`](../frd/07-sales-analytics.md)
-- **Automated Coverage:** 11 Kotlin `@Test` methods (`MenuAndDateReliabilityTest.kt` [3], `ExampleUnitTest.kt` [3], `V12OperationalFeaturesTest.kt` [1], `PaymentAndModesRegressionTest.kt` [1], `QuickCheckoutAndBillingTest.kt` [1], `HolisticAuditAndRegressionTest.kt` [1], `QaRegressionSuiteTest.kt` [1]) + 3 Manual Smoke Checks
-- **Last Verified Run:** `2026-12-19 10:34 UTC` · Version `v1.3.0 (11)` → `v1.3.1 (12)` · **`PASS` (11/11)**
+- **Automated Coverage:** 12 Kotlin `@Test` methods (`MenuAndDateReliabilityTest.kt` [3], `ExampleUnitTest.kt` [3], `V12OperationalFeaturesTest.kt` [1], `PaymentAndModesRegressionTest.kt` [1], `QuickCheckoutAndBillingTest.kt` [1], `HolisticAuditAndRegressionTest.kt` [1], `QaRegressionSuiteTest.kt` [1], `SlidingPillAndScreenSmokeTest.kt` [1]) + 3 Manual Smoke Checks
+- **Last Verified Run:** `2026-12-22 17:54 UTC` · Version `v1.3.1 (12)` → `v1.4.0 (13)` · **`PASS` (12/12)**
 
 ## Automated Test Cases
 
@@ -18,7 +18,8 @@
 | `TC-SALES-008` | Midnight and 2 AM cutoff bucket late-night quick orders and exclude cancelled orders | Unit | `HolisticAuditAndRegressionTest.kt` → `ROLLOVER-ANALYTICS midnight and 2AM cutoff bucket late-night quick orders and exclude cancelled orders` | `2026-12-19 10:34` | `v1.3.0 (11)` | `v1.3.1 (12)` | `PASS` | Included in `134/134` Gradle run |
 | `TC-SALES-009` | Quick-mode completed today KPIs exclude cancelled/active orders & honor edited totals | Unit | `QuickCheckoutAndBillingTest.kt` → `QUICK-MODE completed today KPIs exclude cancelled and active orders while honoring edited bill totals` | `2026-12-19 10:34` | `v1.3.0 (11)` | `v1.3.1 (12)` | `PASS` | Included in `134/134` Gradle run |
 | `TC-SALES-010` | Quick-sales item quantity & direct billing summary match completed orders only | Unit | `PaymentAndModesRegressionTest.kt` → `QUICK-SALES item quantity and direct billing summary match completed orders and ignore cancelled or active` | `2026-12-19 10:34` | `v1.3.0 (11)` | `v1.3.1 (12)` | `PASS` | Included in `134/134` Gradle run |
-| `TC-SALES-011` | Sales report filters, WhatsApp summary & CSV formula neutralization work together | Unit | `V12OperationalFeaturesTest.kt` → `salesReportFiltersSummaryAndCsvFormulaNeutralizationWorkTogether` | `2026-12-19 10:34` | `v1.3.0 (11)` | `v1.3.1 (12)` | `PASS` | RFC-4180 + formula-safe CSV |
+| `TC-SALES-011` | Sales report filters, WhatsApp summary & CSV formula neutralization work together | Unit | `V12OperationalFeaturesTest.kt` → `salesReportFiltersSummaryAndCsvFormulaNeutralizationWorkTogether` | `2026-12-22 17:54` | `v1.3.1 (12)` | `v1.4.0 (13)` | `PASS` | RFC-4180 + formula-safe CSV |
+| `TC-SALES-012` | `SalesScreen` renders in Light & Obsidian Dark modes and switches every period, order-type & payment sliding pill with zero nested-scroll crash | Robolectric | `SlidingPillAndScreenSmokeTest.kt` → `salesScreenRendersAndHandlesAllSlidingPillsWithoutCrashInLightAndDark` | `2026-12-22 17:54` | `v1.3.1 (12)` | `v1.4.0 (13)` | `PASS` | Regression guard for `enableHorizontalScroll = false` fix (`147/147` run) |
 
 ## Manual Device Smoke Checks
 

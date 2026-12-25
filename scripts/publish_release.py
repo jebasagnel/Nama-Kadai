@@ -16,6 +16,7 @@ import os
 import sys
 import urllib.error
 import urllib.request
+import zipfile
 
 
 def load_env(path: str = ".env") -> dict[str, str]:
@@ -45,6 +46,21 @@ def sha256_file(path: str) -> str:
         for chunk in iter(lambda: f.read(65536), b""):
             h.update(chunk)
     return h.hexdigest()
+
+
+def find_leaked_token_entries(apk_path: str, secret_values: list[str]) -> list[str]:
+    """Scan APK contents for any accidental secret token bytes (returns entry names only)."""
+    encoded = [s.encode("utf-8") for s in secret_values if s and len(s) >= 12]
+    if not encoded:
+        return []
+    hits: list[str] = []
+    with zipfile.ZipFile(apk_path, "r") as zf:
+        for name in zf.namelist():
+            if name.endswith((".dex", ".xml", ".json", ".properties", ".txt")) or name == "AndroidManifest.xml":
+                data = zf.read(name)
+                if any(tok in data for tok in encoded):
+                    hits.append(name)
+    return hits
 
 
 def api_request(
@@ -103,6 +119,21 @@ def main() -> int:
     release_notes = str(manifest.get("releaseNotes") or "").strip()
     if version_code <= 0 or not version_name:
         print("ERROR: Invalid manifest versionCode/versionName", file=sys.stderr)
+        return 1
+
+    if read_token and read_token == pub_token:
+        print(
+            "WARNING: RELEASE_READ_TOKEN matches RELEASE_PUBLISH_TOKEN in .env. "
+            "Use a blank or read-only token for RELEASE_READ_TOKEN and rotate the exposed token in GitHub.",
+            file=sys.stderr,
+        )
+
+    leaked_entries = find_leaked_token_entries(args.apk, [pub_token])
+    if leaked_entries:
+        print(
+            f"ERROR: Refusing to publish APK — RELEASE_PUBLISH_TOKEN bytes detected inside {leaked_entries}",
+            file=sys.stderr,
+        )
         return 1
 
     apk_sha = sha256_file(args.apk)

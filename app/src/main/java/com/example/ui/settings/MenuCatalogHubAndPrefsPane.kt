@@ -45,6 +45,7 @@ import com.example.i18n.UiStrings
 import com.example.ui.MainViewModel
 import com.example.ui.RestaurantSnapshot
 import com.example.ui.components.DietaryMark
+import com.example.ui.components.LocalFloatingBottomBarInset
 import com.example.ui.theme.AppIcons
 import com.example.ui.theme.KadaiTheme
 import com.example.util.TrackScrollJankState
@@ -63,10 +64,11 @@ internal fun MenuCatalogHubPane(
     val listState = rememberLazyListState()
     TrackScrollJankState("menu_catalog_hub_list", listState)
 
+    val floatingBottomInset = LocalFloatingBottomBarInset.current
     LazyColumn(
         state = listState,
         modifier = Modifier.fillMaxSize(),
-        contentPadding = PaddingValues(16.dp),
+        contentPadding = PaddingValues(start = 16.dp, top = 16.dp, end = 16.dp, bottom = 20.dp + floatingBottomInset),
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
         item(key = "hub_items_categories", contentType = "hub_nav_card") {
@@ -211,10 +213,11 @@ internal fun CatalogPreferencesDataPane(
     val listState = rememberLazyListState()
     TrackScrollJankState("catalog_preferences_data_list", listState)
 
+    val floatingBottomInset = LocalFloatingBottomBarInset.current
     LazyColumn(
         state = listState,
         modifier = Modifier.fillMaxSize(),
-        contentPadding = PaddingValues(16.dp),
+        contentPadding = PaddingValues(start = 16.dp, top = 16.dp, end = 16.dp, bottom = 20.dp + floatingBottomInset),
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
         item(key = "catalog_toggles_header", contentType = "section_header") {

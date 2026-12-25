@@ -1,9 +1,9 @@
 # Test Cases — 10: Security, Input Sanitization, Firestore Rules & Navigation
 
-- **Related Security Doc:** [`../security/security-review.md`](../security/security-review.md) · **Rules File:** `firestore.rules`
-- **Automated Coverage:** 10 Kotlin `@Test` methods (`SecurityAndAddItemsTest.kt` [4], `HolisticAuditAndRegressionTest.kt` [3], `AuthAndSessionTest.kt` [1], `AuthGatewayIsolationTest.kt` [1], `QaRegressionSuiteTest.kt` [1]) + **10 Firestore Emulator Rules Tests (`firestore.test.js`)** + 3 Manual Checks
-- **Last Verified Run (Kotlin):** `2026-12-19 10:34 UTC` · Version `v1.3.0 (11)` → `v1.3.1 (12)` · **`PASS` (10/10)**
-- **Firestore Emulator Suite:** **`EMULATOR-REQUIRED` (10 tests — run locally with Firebase Emulator)**
+- **Related Security Doc:** [`../security/security-review.md`](../security/security-review.md) · **Rules File:** `firestore.rules` (deployed `2026-12-25`)
+- **Automated Coverage:** 12 Kotlin `@Test` methods (`SecurityAndAddItemsTest.kt` [4], `HolisticAuditAndRegressionTest.kt` [3], `KitchenReinstallSecurityTest.kt` [2], `AuthAndSessionTest.kt` [1], `AuthGatewayIsolationTest.kt` [1], `QaRegressionSuiteTest.kt` [1]) + **12 Firestore Emulator Rules Tests (`firestore.test.js`)** + 4 Manual Checks
+- **Last Verified Run (Kotlin):** `2026-12-25 12:45 UTC` · Version `v1.4.0 (13)` → `v1.4.1 (14)` · **`PASS` (12/12)**
+- **Firestore Emulator Suite:** **`EMULATOR-REQUIRED` (12 tests — `node --test firestore.test.js` returns `fetch failed` without local Firebase Emulator running)**
 
 ## Automated Kotlin Unit Tests
 
@@ -19,6 +19,8 @@
 | `TC-NAV-001` | Quick checkout `Done` and `Back` never pop `ROUTE_SHELL` startDestination | Unit | `HolisticAuditAndRegressionTest.kt` → `NAV-GUARD quick checkout Done and Back never pop ROUTE_SHELL startDestination` | `2026-12-19 10:34` | `v1.3.0 (11)` | `v1.3.1 (12)` | `PASS` | Included in `134/134` Gradle run |
 | `TC-NAV-002` | Bottom tab slide directionality consistent across Home, Orders, Sales, Settings | Unit | `HolisticAuditAndRegressionTest.kt` → `NAV-TABS bottom tab slide directionality is consistent across Home Orders Sales Settings` | `2026-12-19 10:34` | `v1.3.0 (11)` | `v1.3.1 (12)` | `PASS` | Included in `134/134` Gradle run |
 | `TC-NAV-003` | `TopTab` order and directional slide calculation match left-to-right navigation | Unit | `AuthAndSessionTest.kt` → `NAV-TABS TopTab order and directional slide calculation match left-to-right navigation` | `2026-12-19 10:34` | `v1.3.0 (11)` | `v1.3.1 (12)` | `PASS` | Included in `134/134` Gradle run |
+| `TC-SEC-008` | `CapabilityGate` keeps PIN optional when `ownerPinGuardEnabled = false` and enforces when enabled | Unit | `KitchenReinstallSecurityTest.kt` → `CapabilityGate contract keeps PIN optional when ownerPinGuardEnabled is false` | `2026-12-25 12:45` | `v1.4.0 (13)` | `v1.4.1 (14)` | `PASS` | Preserves existing KDS contract |
+| `TC-SEC-009` | `SharedPrefsKdsPrefs` persists and clears per-UID counter trust keys reliably | Unit | `KitchenReinstallSecurityTest.kt` → `SharedPrefsKdsPrefs tracks and clears per-uid counter trust` | `2026-12-25 12:45` | `v1.4.0 (13)` | `v1.4.1 (14)` | `PASS` | Included in `173/173` Gradle run |
 
 ## Firestore Security Rules Emulator Tests (`firestore.test.js`)
 
@@ -34,11 +36,14 @@
 | `TC-RULE-008` | Orders support pre-payment `totalPaise` adjustment while `ORDERED` & reject invalid bounds | Firestore Rules | `firestore.test.js` → `Orders support pre-payment totalPaise adjustment while ORDERED and reject invalid bounds` | `2026-12-20 12:15` | `v1.3.0 (11)` | `v1.3.1 (12)` | `EMULATOR-REQUIRED` | Run via Firebase Emulator |
 | `TC-RULE-009` | Orders support `SPLIT` payment settlement (`cashAmount`/`upiAmount`) & reject negative values | Firestore Rules | `firestore.test.js` → `Orders support SPLIT payment settlement with cashAmount and upiAmount and reject negative split amounts` | `2026-12-20 12:15` | `v1.3.0 (11)` | `v1.3.1 (12)` | `EMULATOR-REQUIRED` | Run via Firebase Emulator |
 | `TC-RULE-010` | Preview audits accept isolated `ai_studio_preview` writes only; block reads/deletes/prod tampering | Firestore Rules | `firestore.test.js` → `Preview audits accept isolated ai_studio_preview writes only and block reads/deletes/prod-tampering` | `2026-12-20 12:15` | `v1.3.0 (11)` | `v1.3.1 (12)` | `EMULATOR-REQUIRED` | Run via Firebase Emulator |
+| `TC-RULE-011` | KDS tickets and deltas enforce `shopId` ownership, valid transitions & `serverTimestamp` | Firestore Rules | `firestore.test.js` → `KDS tickets and deltas enforce shopId ownership, valid state transitions, and serverTimestamp` | `2026-12-25 12:45` | `v1.4.0 (13)` | `v1.4.1 (14)` | `EMULATOR-REQUIRED` | Run via Firebase Emulator |
+| `TC-RULE-012` | `ShopKdsPolicy` & `ShopDeviceBinding` enforce owner isolation and reject `KITCHEN` with `trustedCounter == true` | Firestore Rules | `firestore.test.js` → `ShopKdsPolicy and ShopDeviceBinding enforce owner isolation, KITCHEN/trustedCounter invariant, and serverTimestamp` | `2026-12-25 12:45` | `v1.4.0 (13)` | `v1.4.1 (14)` | `EMULATOR-REQUIRED` | Deployed live via `DeployRules`; run locally via Firebase Emulator |
 
 ## Manual Security & Release Verification Checks
 
 | TC ID | Scenario / Expected Result | Type | Automated Ref | Date / Time (UTC) | Current Ver | Ver After Release | Status | Notes / Evidence |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| `TC-SEC-M01` | Release APK `BuildConfig` contains `DEBUG = false`, `PREVIEW_SANDBOX_AUTH = false`, zero `RELEASE_PUBLISH_TOKEN` | Manual / Script | `BuildConfig.java` inspect | `2026-12-20 12:15` | `v1.3.0 (11)` | `v1.3.1 (12)` | `PASS` | Verified on shipped `v1.3.1` APK |
-| `TC-SEC-M02` | All `.env` tokens, Firebase config & signing keystore checked valid with no secrets leaked | Manual / Script | Key audit | `2026-12-20 12:15` | `v1.3.0 (11)` | `v1.3.1 (12)` | `PASS` | Tokens valid until `2027-03-15`, keystore until `2054-04-19` |
-| `TC-SEC-M03` | Live unauthenticated `GET /releases/latest` serves `v1.3.1` with valid `PK\x03\x04` and exact SHA-256 | Manual / Script | Python verify | `2026-12-20 12:13` | `v1.3.0 (11)` | `v1.3.1 (12)` | `PASS` | ID `489991009`, `5,492,686` bytes, SHA-256 matched |
+| `TC-SEC-M01` | Release `BuildConfig` contains `DEBUG = false`, `PREVIEW_SANDBOX_AUTH = false`, `VERSION_CODE = 14`, zero `RELEASE_PUBLISH_TOKEN` | Manual / Script | `BuildConfig.java` inspect | `2026-12-25 12:45` | `v1.4.0 (13)` | `v1.4.1 (14)` | `PASS` | Verified generated `release/com/example/BuildConfig.java` |
+| `TC-SEC-M02` | Secrets hygiene & forbidden auth scan (`signInAnonymously`/`signInWithEmailAndPassword` zero hits) | Manual / Script | `grep` + key audit | `2026-12-25 12:45` | `v1.4.0 (13)` | `v1.4.1 (14)` | `PASS` | Output: `NO_FORBIDDEN_AUTH_CALLS` |
+| `TC-SEC-M03` | Live unauthenticated `GET /releases/latest` serves `v1.4.0` clean APK (until `v1.4.1` signed upload) | Manual / Script | Python verify | `2026-12-23 05:36` | `v1.3.1 (12)` | `v1.4.0 (13)` | `PASS` | ID `493297662`, `5,525,454` bytes, SHA-256 matched |
+| `TC-SEC-M04` | Sign `v1.4.1` release APK with external `my-upload-key.jks` (`KEYSTORE_PATH`) and publish to GitHub | Manual | `:app:packageRelease` | `2026-12-25 12:45` | `v1.4.0 (13)` | `v1.4.1 (14)` | `MANUAL-REQUIRED` | `minifyReleaseWithR8` & `lintVitalRelease` pass; keystore outside container |
