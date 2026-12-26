@@ -1,9 +1,15 @@
 package com.example.ui.kds
 
 import android.content.Context
+import android.media.AudioAttributes
 import android.media.AudioManager
-import android.media.RingtoneManager
+import android.media.MediaPlayer
 import android.os.SystemClock
+import com.example.R
+import com.example.data.preferences.AppThemeController
+import com.example.data.preferences.AppThemeMode
+import java.util.concurrent.atomic.AtomicLong
+import java.util.concurrent.atomic.AtomicReference
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
@@ -52,11 +58,14 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.material3.minimumInteractiveComponentSize
+import androidx.compose.foundation.layout.sizeIn
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -91,6 +100,7 @@ import com.example.ui.components.kadaiCardBorder
 import com.example.ui.components.kadaiCardElevation
 import com.example.ui.components.rememberKadaiHaptics
 import com.example.ui.components.tactilePressScale
+import com.example.ui.components.triggerKitchenOrderVibration
 import com.example.ui.theme.AppIcons
 import com.example.ui.theme.KadaiTheme
 import com.example.util.BusinessDayUtils
@@ -107,7 +117,8 @@ fun KitchenQueueScreen(
     isDedicatedKitchenMode: Boolean,
     syncPillContent: @Composable () -> Unit,
     onExitToCounter: () -> Unit,
-    onShowMessage: (String) -> Unit
+    onShowMessage: (String) -> Unit,
+    snackbarHostState: SnackbarHostState? = null
 ) {
     val context = LocalContext.current
     val allTickets by viewModel.kitchenTickets.collectAsStateWithLifecycle()
@@ -145,16 +156,23 @@ fun KitchenQueueScreen(
     }
     var lastAlertSignature by remember { mutableStateOf<Pair<Int, Long>?>(null) }
     var lastChimeElapsedMs by remember { mutableStateOf(0L) }
-    LaunchedEffect(alertSignature, kdsConfig.kitchenChimeEnabled) {
+    // In dedicated Kitchen mode, AppShell owns foreground chime/vibration via viewModel.kitchenIncomingAlerts
+    // to prevent double-ringing. Counter peek mode keeps local lightweight chime + vibration feedback.
+    LaunchedEffect(alertSignature, kdsConfig.kitchenChimeEnabled, kdsConfig.kitchenHapticsEnabled, isDedicatedKitchenMode) {
         val prev = lastAlertSignature
         lastAlertSignature = alertSignature
-        if (prev != null && kdsConfig.kitchenChimeEnabled) {
+        if (!isDedicatedKitchenMode && prev != null) {
             val hasNewTicket = alertSignature.first > prev.first
             val hasDeltaBump = alertSignature.second > prev.second && activeTickets.any { it.hasUnreadDelta }
             val nowElapsed = SystemClock.elapsedRealtime()
             if ((hasNewTicket || hasDeltaBump) && nowElapsed - lastChimeElapsedMs >= 800L) {
                 lastChimeElapsedMs = nowElapsed
-                playKitchenChimeSafely(context.applicationContext)
+                if (kdsConfig.kitchenHapticsEnabled) {
+                    triggerKitchenOrderVibration(context.applicationContext)
+                }
+                if (kdsConfig.kitchenChimeEnabled) {
+                    playKitchenChimeSafely(context.applicationContext)
+                }
             }
         }
     }
@@ -166,6 +184,11 @@ fun KitchenQueueScreen(
     Scaffold(
         containerColor = colors.kolamWhite,
         contentWindowInsets = WindowInsets.systemBars,
+        snackbarHost = {
+            if (snackbarHostState != null) {
+                SnackbarHost(hostState = snackbarHostState)
+            }
+        },
         modifier = Modifier.nestedScroll(topBarScrollBehavior.nestedScrollConnection),
         topBar = {
             TopAppBar(
@@ -177,51 +200,69 @@ fun KitchenQueueScreen(
                     actionIconContentColor = colors.filterCoffee
                 ),
                 title = {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
-                    ) {
+                    Column(verticalArrangement = Arrangement.spacedBy(1.dp)) {
                         Text(
                             text = shopTitle,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
+                            style = MaterialTheme.typography.titleMedium,
                             fontWeight = FontWeight.Bold,
                             color = colors.filterCoffee
                         )
-                        Surface(
-                            shape = CircleShape,
-                            color = colors.bananaLeafSoft,
-                            border = BorderStroke(1.dp, colors.bananaLeaf.copy(alpha = 0.4f))
-                        ) {
-                            Text(
-                                text = strings.kdsRoleKitchen.uppercase(),
-                                style = MaterialTheme.typography.labelSmall,
-                                fontWeight = FontWeight.ExtraBold,
-                                letterSpacing = 0.6.sp,
-                                color = colors.bananaLeaf,
-                                modifier = Modifier.padding(horizontal = 9.dp, vertical = 3.dp)
-                            )
-                        }
+                        Text(
+                            text = strings.kdsRoleKitchen.uppercase(),
+                            maxLines = 1,
+                            softWrap = false,
+                            style = MaterialTheme.typography.labelSmall,
+                            fontWeight = FontWeight.ExtraBold,
+                            letterSpacing = 0.8.sp,
+                            color = colors.bananaLeaf
+                        )
                     }
                 },
                 actions = {
                     syncPillContent()
                     IconButton(
-                        onClick = { viewModel.setKitchenChimeEnabled(!kdsConfig.kitchenChimeEnabled) },
-                        modifier = Modifier.testTag("kds_chime_toggle_button")
+                        onClick = {
+                            val nextMode = if (colors.isDark) AppThemeMode.LIGHT else AppThemeMode.DARK
+                            AppThemeController.setThemeMode(context, nextMode)
+                        },
+                        modifier = Modifier
+                            .sizeIn(minWidth = 48.dp, minHeight = 48.dp)
+                            .testTag("kds_theme_toggle_button")
                     ) {
                         Icon(
-                            imageVector = AppIcons.Notifications,
-                            contentDescription = if (kdsConfig.kitchenChimeEnabled) {
-                                strings.kdsMuteChimeDesc
+                            imageVector = if (colors.isDark) AppIcons.LightMode else AppIcons.DarkMode,
+                            contentDescription = if (colors.isDark) {
+                                strings.themeModeLight
                             } else {
-                                strings.kdsUnmuteChimeDesc
+                                strings.themeModeDark
                             },
-                            tint = if (kdsConfig.kitchenChimeEnabled) colors.bananaLeaf else colors.filterCoffeeMuted.copy(alpha = 0.6f)
+                            tint = if (colors.isDark) colors.turmeric else colors.filterCoffeeMuted
+                        )
+                    }
+                    IconButton(
+                        onClick = {
+                            val next = !kdsConfig.kitchenHapticsEnabled
+                            viewModel.setKitchenHapticsEnabled(next)
+                            if (next) triggerKitchenOrderVibration(context.applicationContext)
+                        },
+                        modifier = Modifier
+                            .sizeIn(minWidth = 48.dp, minHeight = 48.dp)
+                            .testTag("kds_haptics_toggle_button")
+                    ) {
+                        Icon(
+                            imageVector = AppIcons.Vibration,
+                            contentDescription = if (kdsConfig.kitchenHapticsEnabled) {
+                                strings.kdsHapticsOnBadge
+                            } else {
+                                strings.kdsHapticsOffBadge
+                            },
+                            tint = if (kdsConfig.kitchenHapticsEnabled) colors.bananaLeaf else colors.filterCoffeeMuted.copy(alpha = 0.6f)
                         )
                     }
                     val switchInteraction = remember { MutableInteractionSource() }
-                    val switchHaptics = rememberKadaiHaptics()
+                    val switchHaptics = rememberKadaiHaptics(enabled = kdsConfig.kitchenHapticsEnabled)
                     Surface(
                         shape = CircleShape,
                         color = colors.surfaceMuted,
@@ -246,7 +287,10 @@ fun KitchenQueueScreen(
                             style = MaterialTheme.typography.labelMedium,
                             fontWeight = FontWeight.SemiBold,
                             color = colors.filterCoffee,
-                            modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp)
+                            maxLines = 1,
+                            softWrap = false,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp)
                         )
                     }
                 }
@@ -270,12 +314,19 @@ fun KitchenQueueScreen(
                     activeLabel = "${strings.kdsActiveTab} (${activeTickets.size})",
                     historyLabel = "${strings.kdsHistoryTab} (${historyTickets.size})",
                     selectedIndex = selectedTab,
+                    hapticsEnabled = kdsConfig.kitchenHapticsEnabled,
                     onSelect = { tab ->
                         selectedTab = tab
                         if (tab == 1) activeStatusFilter = null
                     }
                 )
             }
+
+            KitchenAlertControlsBar(
+                isDedicatedKitchenMode = isDedicatedKitchenMode,
+                strings = strings,
+                modifier = Modifier.padding(bottom = 4.dp)
+            )
 
             // Compact live status filter strip on Active board
             if (selectedTab == 0 && activeTickets.isNotEmpty()) {
@@ -295,6 +346,7 @@ fun KitchenQueueScreen(
                         softBg = colors.surfaceMuted,
                         borderColor = colors.steel,
                         selected = activeStatusFilter == null,
+                        hapticsEnabled = kdsConfig.kitchenHapticsEnabled,
                         testTag = "kds_filter_all",
                         onClick = { activeStatusFilter = null }
                     )
@@ -306,6 +358,7 @@ fun KitchenQueueScreen(
                         softBg = colors.surfaceMuted,
                         borderColor = colors.filterCoffee.copy(alpha = 0.55f),
                         selected = activeStatusFilter == TicketStatus.NEW,
+                        hapticsEnabled = kdsConfig.kitchenHapticsEnabled,
                         testTag = "kds_filter_new",
                         onClick = {
                             activeStatusFilter = if (activeStatusFilter == TicketStatus.NEW) null else TicketStatus.NEW
@@ -319,6 +372,7 @@ fun KitchenQueueScreen(
                         softBg = colors.turmericSoft,
                         borderColor = colors.turmeric.copy(alpha = 0.7f),
                         selected = activeStatusFilter == TicketStatus.PREPARING,
+                        hapticsEnabled = kdsConfig.kitchenHapticsEnabled,
                         testTag = "kds_filter_preparing",
                         onClick = {
                             activeStatusFilter = if (activeStatusFilter == TicketStatus.PREPARING) null else TicketStatus.PREPARING
@@ -332,6 +386,7 @@ fun KitchenQueueScreen(
                         softBg = colors.bananaLeafSoft,
                         borderColor = colors.bananaLeaf.copy(alpha = 0.65f),
                         selected = activeStatusFilter == TicketStatus.READY,
+                        hapticsEnabled = kdsConfig.kitchenHapticsEnabled,
                         testTag = "kds_filter_ready",
                         onClick = {
                             activeStatusFilter = if (activeStatusFilter == TicketStatus.READY) null else TicketStatus.READY
@@ -384,8 +439,12 @@ fun KitchenQueueScreen(
                                 color = colors.filterCoffee
                             )
                             if (selectedTab == 0 && activeStatusFilter != null) {
+                                val emptyHaptics = rememberKadaiHaptics(enabled = kdsConfig.kitchenHapticsEnabled)
                                 OutlinedButton(
-                                    onClick = { activeStatusFilter = null },
+                                    onClick = {
+                                        emptyHaptics.tick()
+                                        activeStatusFilter = null
+                                    },
                                     shape = CircleShape,
                                     border = BorderStroke(1.dp, colors.bananaLeaf.copy(alpha = 0.55f)),
                                     colors = ButtonDefaults.outlinedButtonColors(contentColor = colors.bananaLeaf),
@@ -398,7 +457,7 @@ fun KitchenQueueScreen(
                     }
                 }
             } else {
-                val kdsHaptics = rememberKadaiHaptics()
+                val kdsHaptics = rememberKadaiHaptics(enabled = kdsConfig.kitchenHapticsEnabled)
                 val cardRenderer: @Composable (KitchenTicket, Modifier) -> Unit = { ticket, itemModifier ->
                     KitchenTicketCard(
                         ticket = ticket,
@@ -492,6 +551,7 @@ fun KitchenQueueScreen(
             title = strings.kdsCancelDialogTitle,
             itemLabel = ticket.orderNumberLabel,
             strings = strings,
+            hapticsEnabled = kdsConfig.kitchenHapticsEnabled,
             onConfirm = { reason ->
                 cancelTicketTarget = null
                 viewModel.cancelKitchenTicket(ticket.ticketId, reason) { res ->
@@ -507,6 +567,7 @@ fun KitchenQueueScreen(
             title = strings.kdsCancelItemDialogTitle,
             itemLabel = "${item.quantity}x ${item.itemName}",
             strings = strings,
+            hapticsEnabled = kdsConfig.kitchenHapticsEnabled,
             onConfirm = { reason ->
                 cancelItemTarget = null
                 viewModel.markKitchenItemOutOfStock(
@@ -528,6 +589,7 @@ private fun KitchenSegmentedTabs(
     activeLabel: String,
     historyLabel: String,
     selectedIndex: Int,
+    hapticsEnabled: Boolean,
     onSelect: (Int) -> Unit
 ) {
     SlidingSegmentedControl(
@@ -539,6 +601,7 @@ private fun KitchenSegmentedTabs(
         onSelect = onSelect,
         segmentTextStyle = MaterialTheme.typography.labelLarge.copy(fontFeatureSettings = "tnum"),
         labelPrefix = "kdsTab",
+        hapticsEnabled = hapticsEnabled,
         modifier = Modifier.fillMaxWidth()
     )
 }
@@ -552,12 +615,13 @@ private fun KitchenStatusFilterPill(
     softBg: Color,
     borderColor: Color,
     selected: Boolean,
+    hapticsEnabled: Boolean,
     testTag: String,
     onClick: () -> Unit
 ) {
     val colors = KadaiTheme.colors
     val pillInteraction = remember { MutableInteractionSource() }
-    val haptics = rememberKadaiHaptics()
+    val haptics = rememberKadaiHaptics(enabled = hapticsEnabled)
     Surface(
         shape = CircleShape,
         color = if (selected) softBg else colors.surfaceWhite,
@@ -1110,8 +1174,13 @@ private fun KitchenTicketItemRow(
                             verticalAlignment = Alignment.CenterVertically
                         ) {
                             if (item.deltaPendingQty > 0) {
+                                val badgeText = if (item.quantity > item.deltaPendingQty) {
+                                    strings.kdsItemAddOnNew.format(item.deltaPendingQty)
+                                } else {
+                                    "+${item.deltaPendingQty}"
+                                }
                                 Text(
-                                    text = "+${item.deltaPendingQty}",
+                                    text = badgeText,
                                     style = MaterialTheme.typography.labelSmall.copy(fontFeatureSettings = "tnum"),
                                     fontWeight = FontWeight.ExtraBold,
                                     color = turmericInk
@@ -1205,15 +1274,59 @@ private fun KitchenTicketItemRow(
     }
 }
 
-private suspend fun playKitchenChimeSafely(appContext: Context) {
+private const val KITCHEN_CHIME_DEBOUNCE_MS = 1200L
+private const val KITCHEN_CHIME_SOFT_VOLUME = 0.85f
+private val lastKitchenChimePlayedMs = AtomicLong(0L)
+private val activeKitchenChimePlayer = AtomicReference<MediaPlayer?>(null)
+
+internal suspend fun playKitchenChimeSafely(appContext: Context) {
     withContext(Dispatchers.IO) {
         runCatching {
             val audioManager = appContext.getSystemService(AudioManager::class.java) ?: return@runCatching
             if (audioManager.ringerMode != AudioManager.RINGER_MODE_NORMAL) return@runCatching
             if (audioManager.getStreamVolume(AudioManager.STREAM_NOTIFICATION) <= 0) return@runCatching
-            val uri = RingtoneManager.getDefaultUri(RingtoneManager.TYPE_NOTIFICATION) ?: return@runCatching
-            val ringtone = RingtoneManager.getRingtone(appContext, uri) ?: return@runCatching
-            ringtone.play()
+            val now = SystemClock.elapsedRealtime()
+            val prev = lastKitchenChimePlayedMs.get()
+            if (prev > 0L && now - prev < KITCHEN_CHIME_DEBOUNCE_MS) return@runCatching
+            if (!lastKitchenChimePlayedMs.compareAndSet(prev, now)) return@runCatching
+
+            activeKitchenChimePlayer.getAndSet(null)?.let { old ->
+                runCatching {
+                    if (old.isPlaying) old.stop()
+                    old.release()
+                }
+            }
+
+            val afd = appContext.resources.openRawResourceFd(R.raw.kitchen_soft_chime) ?: return@runCatching
+            val player = MediaPlayer()
+            try {
+                afd.use { descriptor ->
+                    player.setAudioAttributes(
+                        AudioAttributes.Builder()
+                            .setUsage(AudioAttributes.USAGE_NOTIFICATION_EVENT)
+                            .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
+                            .build()
+                    )
+                    player.setDataSource(descriptor.fileDescriptor, descriptor.startOffset, descriptor.length)
+                    player.setVolume(KITCHEN_CHIME_SOFT_VOLUME, KITCHEN_CHIME_SOFT_VOLUME)
+                    player.setOnCompletionListener { mp ->
+                        activeKitchenChimePlayer.compareAndSet(mp, null)
+                        runCatching { mp.release() }
+                    }
+                    player.setOnErrorListener { mp, _, _ ->
+                        activeKitchenChimePlayer.compareAndSet(mp, null)
+                        runCatching { mp.release() }
+                        true
+                    }
+                    player.prepare()
+                    activeKitchenChimePlayer.set(player)
+                    player.start()
+                }
+            } catch (t: Throwable) {
+                activeKitchenChimePlayer.compareAndSet(player, null)
+                runCatching { player.release() }
+                throw t
+            }
         }
     }
 }

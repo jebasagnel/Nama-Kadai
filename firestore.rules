@@ -360,13 +360,14 @@ service cloud.firestore {
              ]) &&
              data.keys().hasOnly([
                'shopId', 'kdsEnabled', 'ownerPinGuardEnabled',
-               'lockUnknownDevicesToKitchen', 'updatedAtMillis', 'updatedByDeviceKey',
-               'serverTimestamp'
+               'lockUnknownDevicesToKitchen', 'kitchenChimeEnabled',
+               'updatedAtMillis', 'updatedByDeviceKey', 'serverTimestamp'
              ]) &&
              data.shopId is string && data.shopId == shopId &&
              data.kdsEnabled is bool &&
              data.ownerPinGuardEnabled is bool &&
              data.lockUnknownDevicesToKitchen is bool &&
+             (!('kitchenChimeEnabled' in data) || data.kitchenChimeEnabled is bool) &&
              data.updatedAtMillis is int && data.updatedAtMillis >= 0 &&
              data.updatedByDeviceKey is string &&
              data.updatedByDeviceKey.size() >= 1 &&

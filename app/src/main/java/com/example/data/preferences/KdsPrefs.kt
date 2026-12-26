@@ -12,6 +12,7 @@ data class KdsConfig(
     val deviceRole: DeviceRole = DeviceRole.COUNTER,
     val ownerPinGuardEnabled: Boolean = false,
     val kitchenChimeEnabled: Boolean = true,
+    val kitchenHapticsEnabled: Boolean = false,
     val stockoutBannerEnabled: Boolean = true,
     val stockoutMutatesMenuActive: Boolean = false,
     val deviceId: String = ""
@@ -23,6 +24,7 @@ interface KdsPrefs {
     fun setDeviceRole(uid: String, role: DeviceRole)
     fun setOwnerPinGuardEnabled(uid: String, enabled: Boolean)
     fun setKitchenChimeEnabled(uid: String, enabled: Boolean)
+    fun setKitchenHapticsEnabled(uid: String, enabled: Boolean) {}
     fun setStockoutBannerEnabled(uid: String, enabled: Boolean)
     fun setStockoutMutatesMenuActive(uid: String, enabled: Boolean)
     fun getOrCreateDeviceId(): String
@@ -51,6 +53,7 @@ class SharedPrefsKdsPrefs(
             deviceRole = DeviceRole.fromRaw(prefs.getString(keyRole(uid), DeviceRole.COUNTER.name)),
             ownerPinGuardEnabled = prefs.getBoolean(keyOwnerPinGuard(uid), false),
             kitchenChimeEnabled = prefs.getBoolean(keyChime(uid), true),
+            kitchenHapticsEnabled = prefs.getBoolean(keyHaptics(uid), false),
             stockoutBannerEnabled = prefs.getBoolean(keyStockoutBanner(uid), true),
             stockoutMutatesMenuActive = prefs.getBoolean(keyStockoutMutatesMenu(uid), false),
             deviceId = deviceId
@@ -75,6 +78,11 @@ class SharedPrefsKdsPrefs(
     override fun setKitchenChimeEnabled(uid: String, enabled: Boolean) {
         if (uid.isBlank()) return
         prefs.edit().putBoolean(keyChime(uid), enabled).apply()
+    }
+
+    override fun setKitchenHapticsEnabled(uid: String, enabled: Boolean) {
+        if (uid.isBlank()) return
+        prefs.edit().putBoolean(keyHaptics(uid), enabled).apply()
     }
 
     override fun setStockoutBannerEnabled(uid: String, enabled: Boolean) {
@@ -136,6 +144,7 @@ class SharedPrefsKdsPrefs(
     private fun keyRole(uid: String) = "kds_role_$uid"
     private fun keyOwnerPinGuard(uid: String) = "kds_owner_pin_guard_$uid"
     private fun keyChime(uid: String) = "kds_chime_enabled_$uid"
+    private fun keyHaptics(uid: String) = "kds_haptics_enabled_$uid"
     private fun keyStockoutBanner(uid: String) = "kds_stockout_banner_$uid"
     private fun keyStockoutMutatesMenu(uid: String) = "kds_stockout_mutates_menu_$uid"
     private fun keyTrustedCounterHash(uid: String) = "kds_trusted_counter_hash_$uid"

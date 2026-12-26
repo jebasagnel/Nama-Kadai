@@ -615,6 +615,32 @@ test("ShopKdsPolicy and ShopDeviceBinding enforce owner isolation, KITCHEN/trust
     })
   );
 
+  // Optional boolean kitchenChimeEnabled succeeds; non-boolean fails
+  await assertSucceeds(
+    policyRef.set({
+      shopId: ALICE_UID,
+      kdsEnabled: true,
+      ownerPinGuardEnabled: true,
+      lockUnknownDevicesToKitchen: true,
+      kitchenChimeEnabled: false,
+      updatedAtMillis: Date.now() - 1000,
+      updatedByDeviceKey: deviceKey,
+      serverTimestamp: now,
+    })
+  );
+  await assertFails(
+    policyRef.set({
+      shopId: ALICE_UID,
+      kdsEnabled: true,
+      ownerPinGuardEnabled: true,
+      lockUnknownDevicesToKitchen: true,
+      kitchenChimeEnabled: "off",
+      updatedAtMillis: Date.now() - 1000,
+      updatedByDeviceKey: deviceKey,
+      serverTimestamp: now,
+    })
+  );
+
   // Cross-shop read/write on KDS policy must fail
   await assertFails(bobDb.collection("shops").doc(ALICE_UID).collection("config").doc("kds").get());
   await assertFails(

@@ -138,7 +138,8 @@ fun SlidingSegmentedControl(
     segmentTextStyle: TextStyle? = null,
     scrollablePadding: PaddingValues = PaddingValues(0.dp),
     indicatorTestTag: String? = null,
-    labelPrefix: String = "seg"
+    labelPrefix: String = "seg",
+    hapticsEnabled: Boolean = true
 ) {
     if (options.isEmpty()) return
 
@@ -171,7 +172,7 @@ fun SlidingSegmentedControl(
     }
 
     val activeSlotPx = if (safeSelectedIndex >= 0) slotBoundsPx[safeSelectedIndex] else null
-    val haptics = rememberKadaiHaptics()
+    val haptics = rememberKadaiHaptics(enabled = hapticsEnabled)
 
     val trackContent: @Composable () -> Unit = {
         Surface(

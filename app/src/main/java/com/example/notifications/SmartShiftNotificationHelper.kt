@@ -10,6 +10,8 @@ import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.graphics.BitmapFactory
+import android.media.AudioAttributes
+import android.net.Uri
 import android.os.Build
 import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
@@ -23,8 +25,15 @@ object SmartShiftNotificationHelper {
     const val CHANNEL_SHIFT_PULSE = "kadai_shift_pulse_channel"
     const val CHANNEL_UNSETTLED_GUARD = "kadai_unsettled_guard_channel"
     const val CHANNEL_APP_UPDATES = "kadai_app_updates_channel"
+    private const val LEGACY_CHANNEL_KITCHEN_ORDERS = "kadai_kitchen_orders_channel"
+    const val CHANNEL_KITCHEN_ORDERS = "kadai_kitchen_orders_soft_channel"
+    const val CHANNEL_KITCHEN_ORDERS_SILENT = "kadai_kitchen_orders_silent_channel"
     const val EXTRA_DEEP_LINK_TAB = "kadai_notif_tab"
+    const val DEEP_LINK_KITCHEN = "KITCHEN"
     private const val NOTIFICATION_ID_UPDATE_REMINDER = 4301
+
+    internal fun kitchenSoftChimeUri(context: Context): Uri =
+        Uri.parse("android.resource://${context.packageName}/${R.raw.kitchen_soft_chime}")
 
     fun hasNotificationPermission(context: Context): Boolean {
         val systemEnabled = NotificationManagerCompat.from(context).areNotificationsEnabled()
@@ -77,9 +86,127 @@ object SmartShiftNotificationHelper {
             enableVibration(true)
         }
 
+        val softChimeAttributes = AudioAttributes.Builder()
+            .setUsage(AudioAttributes.USAGE_NOTIFICATION)
+            .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
+            .build()
+        val gentleVibration = longArrayOf(0L, 90L, 65L, 120L)
+
+        // Replace legacy default-sound channel so existing installs immediately get the soft chime.
+        runCatching { manager.deleteNotificationChannel(LEGACY_CHANNEL_KITCHEN_ORDERS) }
+
+        val kitchenOrdersChannel = NotificationChannel(
+            CHANNEL_KITCHEN_ORDERS,
+            "Kitchen Orders & Add-ons",
+            NotificationManager.IMPORTANCE_HIGH
+        ).apply {
+            description = "Gentle alerts when new orders or mid-meal add-ons arrive in the kitchen."
+            lockscreenVisibility = Notification.VISIBILITY_PUBLIC
+            setShowBadge(true)
+            setSound(kitchenSoftChimeUri(context), softChimeAttributes)
+            enableVibration(true)
+            vibrationPattern = gentleVibration
+        }
+
+        val kitchenSilentChannel = NotificationChannel(
+            CHANNEL_KITCHEN_ORDERS_SILENT,
+            "Kitchen Orders (Silent)",
+            NotificationManager.IMPORTANCE_HIGH
+        ).apply {
+            description = "Visual kitchen alerts without notification sound when muted by Owner."
+            lockscreenVisibility = Notification.VISIBILITY_PUBLIC
+            setShowBadge(true)
+            setSound(null, null)
+            enableVibration(true)
+            vibrationPattern = gentleVibration
+        }
+
         manager.createNotificationChannel(shiftChannel)
         manager.createNotificationChannel(guardChannel)
         manager.createNotificationChannel(updatesChannel)
+        manager.createNotificationChannel(kitchenOrdersChannel)
+        manager.createNotificationChannel(kitchenSilentChannel)
+    }
+
+    fun showKitchenOrderNotification(
+        context: Context,
+        notificationId: Int,
+        title: String,
+        body: String,
+        playSound: Boolean,
+        enableVibration: Boolean
+    ) {
+        if (!hasNotificationPermission(context)) return
+        ensureChannels(context)
+
+        val tapIntent = Intent(context, MainActivity::class.java).apply {
+            flags = Intent.FLAG_ACTIVITY_NEW_TASK or
+                Intent.FLAG_ACTIVITY_CLEAR_TOP or
+                Intent.FLAG_ACTIVITY_SINGLE_TOP
+            putExtra(EXTRA_DEEP_LINK_TAB, DEEP_LINK_KITCHEN)
+        }
+        val tapPendingIntent = PendingIntent.getActivity(
+            context,
+            notificationId,
+            tapIntent,
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        )
+
+        val largeIcon = runCatching {
+            BitmapFactory.decodeResource(context.resources, R.drawable.img_app_logo)
+        }.getOrNull()
+
+        val channelId = if (playSound) CHANNEL_KITCHEN_ORDERS else CHANNEL_KITCHEN_ORDERS_SILENT
+        val builder = NotificationCompat.Builder(context, channelId)
+            .setSmallIcon(R.drawable.ic_stat_kadai)
+            .setColor(0xFF1B5E3A.toInt())
+            .setContentTitle(title)
+            .setContentText(body)
+            .setStyle(
+                NotificationCompat.BigTextStyle()
+                    .setBigContentTitle(title)
+                    .bigText(body)
+            )
+            .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
+            .setPriority(NotificationCompat.PRIORITY_HIGH)
+            .setCategory(NotificationCompat.CATEGORY_MESSAGE)
+            .setSilent(!playSound && !enableVibration)
+            .setOnlyAlertOnce(false)
+            .setAutoCancel(true)
+            .setContentIntent(tapPendingIntent)
+            .apply {
+                if (largeIcon != null) setLargeIcon(largeIcon)
+                val gentleVibration = longArrayOf(0L, 90L, 65L, 120L)
+                if (playSound && enableVibration) {
+                    setSound(kitchenSoftChimeUri(context))
+                    setVibrate(gentleVibration)
+                    setDefaults(NotificationCompat.DEFAULT_LIGHTS)
+                } else if (playSound) {
+                    setSound(kitchenSoftChimeUri(context))
+                    setVibrate(longArrayOf(0L))
+                    setDefaults(NotificationCompat.DEFAULT_LIGHTS)
+                } else if (enableVibration) {
+                    setSound(null)
+                    setVibrate(gentleVibration)
+                } else {
+                    setSound(null)
+                    setVibrate(longArrayOf(0L))
+                }
+            }
+
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+            ContextCompat.checkSelfPermission(
+                context,
+                Manifest.permission.POST_NOTIFICATIONS
+            ) != PackageManager.PERMISSION_GRANTED
+        ) {
+            return
+        }
+        try {
+            NotificationManagerCompat.from(context).notify(notificationId, builder.build())
+        } catch (_: SecurityException) {
+            // Permission revoked concurrently
+        }
     }
 
     fun showAppUpdateReminderNotification(

@@ -16,8 +16,8 @@ android {
     applicationId = "com.aistudio.kadaiorder.rkmpxq"
     minSdk = 24
     targetSdk = 36
-    versionCode = 14
-    versionName = "1.4.1"
+    versionCode = 15
+    versionName = "1.4.2"
     buildConfigField("String", "RELEASE_READ_TOKEN", "\"\"")
 
     testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"

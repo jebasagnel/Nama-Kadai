@@ -1,6 +1,6 @@
 # KadaiOrder — Business Requirements Document (BRD)
 
-> **Product:** `KadaiOrder` (`com.aistudio.kadaiorder.rkmpxq`) · **Current QA-Verified Version:** `v1.4.1` (`versionCode = 14`, rules deployed) · **Last Updated:** `2026-12-25` · **Docs Hub:** [`../README.md`](../README.md)
+> **Product:** `KadaiOrder` (`com.aistudio.kadaiorder.rkmpxq`) · **Current Live Version:** `v1.4.1` (`versionCode = 14`, GitHub Release ID `497356121`, rules deployed) · **Last Updated:** `2026-12-25` · **Docs Hub:** [`../README.md`](../README.md)
 
 ---
 
@@ -11,7 +11,7 @@
 | **Document ID** | `KADAI-BRD-001` |
 | **Product / App Name** | `KadaiOrder` |
 | **Application ID** | `com.aistudio.kadaiorder.rkmpxq` (`namespace`: `com.example`) |
-| **Current Published Baseline** | `v1.4.0` (`versionCode = 13`, GitHub Release ID `493297662`) |
+| **Current Published Baseline** | `v1.4.1` (`versionCode = 14`, GitHub Release ID `497356121`) |
 | **Distribution Channel** | Isolated GitHub Releases (`jebasagnel/kadaiorder-releases`) + In-App Updater |
 | **Governance Policy** | **Mandatory Living Document** — MUST be updated alongside FRDs, SRS, Test Cases, Security Review, and Release Logs on every new process, feature, fix, release, or architectural decision discussed in chat. |
 

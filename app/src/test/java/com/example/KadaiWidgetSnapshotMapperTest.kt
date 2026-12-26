@@ -363,7 +363,7 @@ class KadaiWidgetSnapshotMapperTest {
         assertFalse(KadaiLocalDatabase.DESTRUCTIVE_MIGRATION_ENABLED)
         assertEquals(4, KadaiLocalDatabase.MIGRATIONS.size)
         assertEquals("com.aistudio.kadaiorder.rkmpxq", BuildConfig.APPLICATION_ID)
-        assertEquals(14, BuildConfig.VERSION_CODE)
-        assertEquals("1.4.1", BuildConfig.VERSION_NAME)
+        assertEquals(15, BuildConfig.VERSION_CODE)
+        assertEquals("1.4.2", BuildConfig.VERSION_NAME)
     }
 }

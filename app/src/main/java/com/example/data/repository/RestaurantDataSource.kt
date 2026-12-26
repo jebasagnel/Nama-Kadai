@@ -137,6 +137,9 @@ interface RestaurantDataSource {
         expectedUid: String? = null
     ): ReplaySyncResult
 
+    fun observeShopKdsPolicy(shopId: String): Flow<ShopKdsPolicy?> =
+        kotlinx.coroutines.flow.flowOf(null)
+
     suspend fun fetchShopKdsSecurityState(
         deviceKey: String
     ): Result<Pair<ShopKdsPolicy?, ShopDeviceBinding?>> = Result.success(null to null)

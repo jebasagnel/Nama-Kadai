@@ -170,8 +170,8 @@ class AuthGatewayIsolationTest {
 
     @Test
     fun `release build config and firestore rules enforce strict production lockdown`() {
-        assertEquals(14, BuildConfig.VERSION_CODE)
-        assertEquals("1.4.1", BuildConfig.VERSION_NAME)
+        assertEquals(15, BuildConfig.VERSION_CODE)
+        assertEquals("1.4.2", BuildConfig.VERSION_NAME)
         assertEquals("com.aistudio.kadaiorder.rkmpxq", BuildConfig.APPLICATION_ID)
 
         val gradleFile = listOf(File("build.gradle.kts"), File("app/build.gradle.kts"))

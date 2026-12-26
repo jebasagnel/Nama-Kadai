@@ -6,21 +6,38 @@ Chronological audit trail linking every KadaiOrder release to the exact date/tim
 
 ---
 
+## `v1.4.2` (`versionCode = 15`)
+
+| Field | Value |
+| --- | --- |
+| **Date / Time** | `2026-12-26 00:30 PST` (`2026-12-26 08:30 UTC`) |
+| **Current Version (Before Release)** | `v1.4.1` (`versionCode = 14`) |
+| **Target Version (Unchanged)** | **`v1.4.2`** (`versionCode = 15`) |
+| **Release Status** | **UNPUBLISHED** (Hard-QA Audit Passed; no GitHub Release or Play Store upload run) |
+| **Unit & Robolectric Tests** | **`PASS`** — `./gradlew :app:testDebugUnitTest --console=plain` → **26 suites, 188 tests, 0 failed, 0 errors, 0 skipped** (includes 6 new hard-QA regression tests in `KitchenAlertsAndHapticsTest.kt` verifying `OUT_OF_STOCK` re-add stays on bill without reconciler strip, `resolveConflictWithTable` KDS ticket emit, first-seen `rev >= 2` `ADD_ON` alert + `reset()`, `SERVED` clearing stale `needsAck`/deltas, duplicate `lineKey` aggregation, and `360dp` narrow-phone `TopAppBar` layout/touch targets) |
+| **Compilation & Debug APK** | **`PASS`** — `compile_applet` and `./gradlew :app:assembleDebug` succeeded; `res/raw/kitchen_soft_chime.wav` (`34,442` bytes) confirmed packaged inside `app-debug.apk` |
+| **Firestore Rules Emulator** | **`PASS`** — `firebase emulators:exec --only firestore 'FIRESTORE_EMULATOR_HOST="127.0.0.1:8085" node --test firestore.test.js'` → **12 tests, 12 passed, 0 failed, 0 skipped** (live rules already deployed in `v1.4.2`) |
+| **Key Changes Verified** | Mid-meal & post-`SERVED` add-on reopening with `+N` badge, `OUT_OF_STOCK` re-add mutex race fix + authoritative Room re-read, `resolveConflictWithTable` KDS ticket emit, `kitchenAlertTracker.reset()` on listener restart, first-seen `rev >= 2` `ADD_ON` alerts, stale `needsAck`/delta cleanup on `SERVED`, duplicate `lineKey` aggregation, leak-safe `MediaPlayer` + balanced soft chime (`kitchen_soft_chime.wav`, `0.85f` foreground volume, `kadai_kitchen_orders_soft_channel`), stacked `360dp`-safe Kitchen `TopAppBar`, minimal `>= 48.dp` Light/Dark & haptics toggles (haptics default `false`), Owner-only cloud sound toggle in Settings, and Retail / Quick-Pay, Room v4, and offline sync untouched |
+| **Affected Test Case Files** | [`08-settings-menu-and-tables.md`](08-settings-menu-and-tables.md), [`09-widgets-alerts-and-updates.md`](09-widgets-alerts-and-updates.md), [`10-security-firestore-rules-and-navigation.md`](10-security-firestore-rules-and-navigation.md) |
+| **Not Run Yet** | Release APK build/R8 shrink/signing and GitHub/Play publishing (`PENDING` explicit release request); physical multi-phone notification loudness, vibration, and concurrent offline conflict check (`MANUAL-REQUIRED`) |
+
+---
+
 ## `v1.4.1` (`versionCode = 14`)
 
 | Field | Value |
 | --- | --- |
-| **Date / Time** | `2026-12-25 12:45 UTC` |
+| **Date / Time** | `2026-12-25 12:45 UTC` (QA/Rules) · `2026-12-25 13:32 UTC` (GitHub Release published & live verified) |
 | **Current Version (Before Release)** | `v1.4.0` (`versionCode = 13`) |
 | **Version After Release** | **`v1.4.1`** (`versionCode = 14`) |
-| **Release Status** | **QA-VERIFIED / FIRESTORE RULES DEPLOYED / READY FOR GITHUB SYNC** (`packageRelease` requires external `my-upload-key.jks`) |
-| **APK & Config Integrity** | Debug APK built cleanly (`24,232,946` bytes); Release `BuildConfig.java` verified: `DEBUG = false`, `PREVIEW_SANDBOX_AUTH = false`, `VERSION_CODE = 14`, `VERSION_NAME = "1.4.1"`, `RELEASE_READ_TOKEN = ""`, `RELEASE_PUBLISH_TOKEN` absent; `NO_FORBIDDEN_AUTH_CALLS` (`signInAnonymously`/`signInWithEmailAndPassword` zero hits) |
+| **Release Status** | **LIVE** on `jebasagnel/kadaiorder-releases` (GitHub Release ID `497356121`, `/releases/latest`) |
+| **APK & Config Integrity** | Direct GitHub Release APK `5,656,530` bytes · SHA-256 `5a7b39720465c49a714127a2e6cba7095b6454fdd4277510290b66216a183a8e` · Cert SHA-256 `9942a64a...a3d3464` · Public unauthenticated download `PK\x03\x04` & SHA-256 match · Debug APK `24,232,946` bytes · Release `BuildConfig.java`: `DEBUG = false`, `PREVIEW_SANDBOX_AUTH = false`, `VERSION_CODE = 14`, `VERSION_NAME = "1.4.1"`, `RELEASE_READ_TOKEN = ""`, `RELEASE_PUBLISH_TOKEN` absent (`Leaked token entries = []`), `NO_FORBIDDEN_AUTH_CALLS` |
 | **Unit & Robolectric Tests** | **`PASS`** — `./gradlew :app:testDebugUnitTest --console=plain` → **25 suites, 173 tests, 0 failed, 0 errors, 0 skipped** (includes 13 KDS tests in `KdsModeAndSyncTest.kt`, 2 Room v4 migration tests in `RoomMigration3To4Test.kt`, and 9 reinstall-security unit/Compose UI tests in `KitchenReinstallSecurityTest.kt`) |
-| **Compilation & Lint Check** | **`PASS`** — `compile_applet`, `./gradlew :app:assembleDebug`, `:app:minifyReleaseWithR8`, and `:app:lintVitalRelease` all passed cleanly |
+| **Compilation & Lint Check** | **`PASS`** — `compile_applet`, `./gradlew :app:assembleDebug`, `:app:assembleRelease`, `:app:minifyReleaseWithR8`, and `:app:lintVitalRelease` all passed cleanly |
 | **Firestore Rules Deploy** | **`PASS`** — `rpc_action(fax.DeployRules)` deployed `/shops/{shopId}/config/kds` and `/shops/{shopId}/devices/{deviceKey}` rules to `gen-lang-client-0037765315` |
 | **Key Changes Verified** | Kitchen Display Mode (`KdsCoordinator`, 1-tap Kitchen workflow, chef-status pill, unique synthesized Kitchen chime, partial stockout bill deduction, floating Take Order pills, Room v4 `MIGRATION_3_4`) + **Fail-Closed Shared-Gmail Kitchen-Device Reinstall Security** (`KitchenDeviceSecurityPolicy`, salted `kdev_<32-hex>` binding, server policy verification before unlock, `OfflineSecurityVerificationGate`, biometric & forgot-PIN lockout, deep-link/widget/draft-restore/Payment/Rail route guards, [`../../walkthrough.md`](../../walkthrough.md)) |
 | **Affected Test Case Files** | [`01-auth-and-unlock.md`](01-auth-and-unlock.md), [`08-settings-menu-and-tables.md`](08-settings-menu-and-tables.md), [`10-security-firestore-rules-and-navigation.md`](10-security-firestore-rules-and-navigation.md) |
-| **Not Run in Cloud Container** | `firestore.test.js` (`EMULATOR-REQUIRED` — 12 tests; `fetch failed` without local Firestore Emulator); physical multi-phone Google Sign-In reinstall & release APK signing (`MANUAL-REQUIRED` — `TC-AUTH-M05`, `TC-SEC-M04`) |
+| **Not Run in Cloud Container** | `firestore.test.js` (`EMULATOR-REQUIRED` — 12 tests; `fetch failed` without local Firestore Emulator); physical multi-phone Google Sign-In reinstall & Play upload key signing (`MANUAL-REQUIRED` — `TC-AUTH-M05`) |
 
 ---
 

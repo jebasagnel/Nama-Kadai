@@ -10,8 +10,8 @@ KadaiOrder uses **Semantic Versioning** (`MAJOR.MINOR.PATCH`) for `versionName` 
 | `versionCode` | `14` | `app/build.gradle.kts` |
 | In-App Display | `1.4.1` | `AccountAndSecurityPanes.kt` (reads `BuildConfig.VERSION_NAME`) |
 | Release Branch Target | `release/v1.4.1` | Push/branch via AI Studio GitHub action (no local `.git` in container) |
-| Release Status | **QA-VERIFIED / READY FOR GITHUB & RELEASE SIGNING** | `173/173` tests pass, rules deployed; latest GitHub public asset remains `v1.4.0` (`493297662`) until signed APK upload |
-| Debug APK Verification | `24,232,946` bytes (`app-debug.apk`) | Release R8/LintVital/BuildConfig verified (`packageRelease` requires external `my-upload-key.jks`) |
+| Release Status | **LIVE** (`/releases/latest`, ID `497356121`) | `173/173` tests pass, rules deployed; Direct GitHub APK `5,656,530` bytes (`SHA-256: 5a7b3972...183a8e`, cert `9942a64a...a3d3464`) |
+| APK Verification | `5,656,530` bytes (`kadaiorder-v1.4.1.apk`) | Release R8/LintVital/`BuildConfig` verified; `PK\x03\x04` & SHA-256 matched on public download |
 
 ## Version Number Rules
 
@@ -39,8 +39,8 @@ See [`RELEASE_HISTORY.md`](RELEASE_HISTORY.md) for the complete version-by-versi
 
 | Version | `versionCode` | Date | Git Branch | Status | Highlights |
 | --- | --- | --- | --- | --- | --- |
-| `1.4.1` | `14` | 2026-12-25 | `release/v1.4.1` | **QA-VERIFIED / RULES DEPLOYED** | Added Kitchen Display Mode (KDS auto-lifecycle, 1-tap Kitchen workflow, unique Kitchen chime, partial stockout bill deduction, floating Take Order pills, Room `MIGRATION_3_4`) AND fail-closed shared-Gmail Kitchen-device reinstall protection (`ShopKdsPolicy`, `ShopDeviceBinding`, offline gate, biometric/forgot-PIN lockout, Kitchen route guards). `173/173` tests pass. |
-| `1.4.0` | `13` | 2026-12-22 | `release/v1.4.0` | **LIVE** (ID `493297662`) | Fixed Sales screen nested-scroll crash + hardened date picker/dialog/`!!` guards, added Neutral Obsidian Dark Mode (`Light \| Dark \| System`), unified spring-animated `SlidingSegmentedControl` across dock/tabs/filters/categories/payment/auth, Home Live Floor seat dots + live bill summary + direct Step 2 table booking + actionable empty orders CTA, and upgraded KSP `2.3.6`. |
+| `1.4.1` | `14` | 2026-12-25 | `release/v1.4.1` | **LIVE** (ID `497356121`) | Added Kitchen Display Mode (KDS auto-lifecycle, 1-tap Kitchen workflow, unique Kitchen chime, partial stockout bill deduction, floating Take Order pills, Room `MIGRATION_3_4`) AND fail-closed shared-Gmail Kitchen-device reinstall protection (`ShopKdsPolicy`, `ShopDeviceBinding`, offline gate, biometric/forgot-PIN lockout, Kitchen route guards). `173/173` tests pass. |
+| `1.4.0` | `13` | 2026-12-22 | `release/v1.4.0` | Superseded by `1.4.1` (ID `493297662`) | Fixed Sales screen nested-scroll crash + hardened date picker/dialog/`!!` guards, added Neutral Obsidian Dark Mode (`Light \| Dark \| System`), unified spring-animated `SlidingSegmentedControl` across dock/tabs/filters/categories/payment/auth, Home Live Floor seat dots + live bill summary + direct Step 2 table booking + actionable empty orders CTA, and upgraded KSP `2.3.6`. |
 | `1.3.1` | `12` | 2026-12-20 | `release/v1.3.1` | Superseded by `1.4.0` (ID `489991009`) | Fixed launcher widget picker `"Can't load widget"` preview crashes (`<View>` → `<FrameLayout>`), eliminated Quick Bill `+ ...` truncation, removed static pending-sync preview badge & gated dot strictly on `pendingSyncCount > 0`, cleared widgets on logout, and refined true floating bottom navigation bar (`LocalFloatingBottomBarInset`, `54.dp` `+`, bordered `tnum` Orders badge). |
 | `1.3.0` | `11` | 2026-12-18 | `release/v1.3.0` | Superseded by `1.3.1` (ID `487808035`) | Added three Jetpack Glance Home Screen Widgets (`Quick Bill`, `Today's Pulse`, `Active Floor`) with light/dark XML previews, bounded Room caching, coalesced updates, optional Settings pin controls, and strict debug-only preview sandbox isolation (`PREVIEW_SANDBOX_AUTH = false` in release). *(Also ships backfilled `PendingOrderSyncWorker` / `OrderReplaySyncEngine` durable replay for `syncPending = 1` orders.)* |
 | `1.2.7` | `10` | 2026-12-15 | `release/v1.2.7` | Superseded | Text-fitting, truncation fixes, and layout spacing polish across Settings, Shop Profile, and Sales screens across English, Tanglish, and Hinglish. |

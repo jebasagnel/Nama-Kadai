@@ -302,10 +302,11 @@ fun KitchenCancelReasonDialog(
     itemLabel: String?,
     strings: UiStrings,
     onConfirm: (KitchenCancelReason) -> Unit,
-    onDismiss: () -> Unit
+    onDismiss: () -> Unit,
+    hapticsEnabled: Boolean = true
 ) {
     val colors = KadaiTheme.colors
-    val haptics = rememberKadaiHaptics()
+    val haptics = rememberKadaiHaptics(enabled = hapticsEnabled)
     var selectedReason by remember { mutableStateOf(KitchenCancelReason.OUT_OF_STOCK) }
 
     ModalBottomSheet(

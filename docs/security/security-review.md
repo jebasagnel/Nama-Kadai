@@ -9,9 +9,9 @@ This review covers KadaiOrder across environment/secrets hygiene, route & Firest
 
 | Item | Location | Status | Validity / Notes |
 | --- | --- | --- | --- |
-| `RELEASE_REPO_OWNER` / `RELEASE_REPO_NAME` | `.env` (gitignored) | **Present & Valid** | Resolves to `jebasagnel/kadaiorder-releases` (public HTTP 200 on `v1.4.0`) |
-| `RELEASE_READ_TOKEN` | `.env` (gitignored) | **Action Required (Rotate)** | Excluded from `BuildConfig` (`""`) via `secrets.ignoreList` so public APKs carry zero tokens; currently matches `RELEASE_PUBLISH_TOKEN` in `.env` — clear or set to a separate read-only token after rotating in GitHub |
-| `RELEASE_PUBLISH_TOKEN` | `.env` (gitignored) | **Action Required (Rotate)** | Valid until `2027-03-15 05:08:27 UTC`, excluded from `BuildConfig` AND scanned by `publish_release.py` (blocks upload if found inside APK); **rotate in GitHub** because the initial replaced `v1.4.0` APK carried this token |
+| `RELEASE_REPO_OWNER` / `RELEASE_REPO_NAME` | `.env` (gitignored) | **Present & Valid** | Resolves to `jebasagnel/kadaiorder-releases` (public HTTP 200 on `v1.4.1` ID `497356121`) |
+| `RELEASE_READ_TOKEN` | `.env` (gitignored) | **Action Required (Clear)** | Excluded from `BuildConfig` (`""`) via `secrets.ignoreList` so public APKs carry zero tokens; clear in AI Studio Secrets since `kadaiorder-releases` is public (currently holds an expired/revoked `github_pat_` returning HTTP 401) |
+| `RELEASE_PUBLISH_TOKEN` | AI Studio Secrets / GitHub | **Action Required (Rotate)** | Excluded from `BuildConfig` AND scanned by `publish_release.py` (`Leaked token entries = []` for `v1.4.1`); **rotate `kadaiorder-publisher` in GitHub** and save the rotated value in AI Studio Secrets |
 | `GEMINI_API_KEY` | `.env.example` | Placeholder (unused) | App does not call Gemini API |
 | Firebase config | `app/google-services.json` | **Present & Valid** | Project `gen-lang-client-0037765315`, pkg `com.aistudio.kadaiorder.rkmpxq`, API key & OAuth clients present, `debug.keystore` SHA-1 (`89:C4:FD:...:DB:C9`) registered |
 | Signing keystore | `debug.keystore` / `debug.keystore.base64` | **Present & Valid** | Match each other; valid until **`2054-04-19`**; SHA-256 `99:42:A6:4A:EB:B5:B2:C7:0B:47:FC:0A:1C:10:BD:B8:4F:22:8E:72:37:12:3F:E3:26:7F:19:41:1A:3D:34:64` |

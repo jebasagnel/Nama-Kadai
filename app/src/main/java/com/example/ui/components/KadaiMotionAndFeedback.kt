@@ -36,22 +36,50 @@ import androidx.compose.ui.unit.dp
 import com.example.ui.theme.KadaiTheme
 
 @Immutable
-class KadaiHaptics(private val haptic: HapticFeedback) {
+class KadaiHaptics(
+    private val haptic: HapticFeedback,
+    private val enabled: Boolean = true
+) {
     /** Crisp subtle tick for steppers, tab pills, chips, and dish toggles. */
     fun tick() {
+        if (!enabled) return
         runCatching { haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove) }
     }
 
     /** Firm confirmation pulse for completed payment, order placed, or Ready bump. */
     fun confirm() {
+        if (!enabled) return
         runCatching { haptic.performHapticFeedback(HapticFeedbackType.LongPress) }
     }
 }
 
 @Composable
-fun rememberKadaiHaptics(): KadaiHaptics {
+fun rememberKadaiHaptics(enabled: Boolean = true): KadaiHaptics {
     val haptic = LocalHapticFeedback.current
-    return remember(haptic) { KadaiHaptics(haptic) }
+    return remember(haptic, enabled) { KadaiHaptics(haptic, enabled) }
+}
+
+/**
+ * Fires a distinct double-tap vibration waveform when a new order or mid-meal add-on reaches
+ * the Kitchen device. Uses API-appropriate VibratorManager / VibrationEffect safely.
+ */
+@Suppress("DEPRECATION")
+fun triggerKitchenOrderVibration(context: android.content.Context) {
+    runCatching {
+        val vibrator: android.os.Vibrator? = if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.S) {
+            context.getSystemService(android.os.VibratorManager::class.java)?.defaultVibrator
+        } else {
+            context.getSystemService(android.content.Context.VIBRATOR_SERVICE) as? android.os.Vibrator
+        }
+        if (vibrator == null || !vibrator.hasVibrator()) return@runCatching
+        val timings = longArrayOf(0L, 110L, 70L, 150L)
+        if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.O) {
+            val amplitudes = intArrayOf(0, 180, 0, 220)
+            vibrator.vibrate(android.os.VibrationEffect.createWaveform(timings, amplitudes, -1))
+        } else {
+            vibrator.vibrate(timings, -1)
+        }
+    }
 }
 
 /**

@@ -112,6 +112,7 @@
         "kdsEnabled": { "type": "boolean" },
         "ownerPinGuardEnabled": { "type": "boolean" },
         "lockUnknownDevicesToKitchen": { "type": "boolean" },
+        "kitchenChimeEnabled": { "type": "boolean" },
         "updatedAtMillis": { "type": "integer" },
         "updatedByDeviceKey": { "type": "string" },
         "serverTimestamp": { "type": "string", "format": "date-time" }

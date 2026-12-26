@@ -54,13 +54,16 @@ internal fun KdsSettingsPane(
         )
     }
 
+    val isOwnerCounterView = kdsConfig.deviceRole == DeviceRole.COUNTER
     val listState = rememberLazyListState()
     TrackScrollJankState("settings_kds_list", listState)
     val floatingBottomInset = LocalFloatingBottomBarInset.current
 
     LazyColumn(
         state = listState,
-        modifier = Modifier.fillMaxSize(),
+        modifier = Modifier
+            .fillMaxSize()
+            .testTag("kds_settings_list"),
         contentPadding = PaddingValues(
             start = 16.dp,
             top = 16.dp,
@@ -183,11 +186,30 @@ internal fun KdsSettingsPane(
         item(key = "kds_chime_toggle") {
             KdsSwitchCard(
                 title = strings.kdsChimeTitle,
-                subtitle = strings.kdsChimeSubtitle,
+                subtitle = "${strings.kdsChimeSubtitle}\n${strings.kdsChimeOwnerOnlyNote}",
                 checked = kdsConfig.kitchenChimeEnabled,
-                enabled = kdsConfig.kdsEnabled,
-                onCheckedChange = { viewModel.setKitchenChimeEnabled(it) },
+                enabled = kdsConfig.kdsEnabled && isOwnerCounterView,
+                onCheckedChange = { enabled ->
+                    if (!viewModel.setKitchenChimeEnabled(enabled)) {
+                        onShowMessage(strings.kdsSoundOwnerOnlyHint)
+                    }
+                },
                 testTag = "kds_chime_switch"
+            )
+        }
+
+        item(key = "kds_haptics_toggle") {
+            KdsSwitchCard(
+                title = strings.kdsHapticsTitle,
+                subtitle = if (kdsConfig.kitchenHapticsEnabled) {
+                    strings.kdsHapticsOnDesc
+                } else {
+                    strings.kdsHapticsOffDesc
+                },
+                checked = kdsConfig.kitchenHapticsEnabled,
+                enabled = kdsConfig.kdsEnabled,
+                onCheckedChange = { viewModel.setKitchenHapticsEnabled(it) },
+                testTag = "kds_haptics_switch"
             )
         }
 

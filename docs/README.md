@@ -3,7 +3,7 @@
 Central index for all KadaiOrder technical, product, release, security, and test-case documentation.
 
 - **App Name:** `KadaiOrder` (`com.aistudio.kadaiorder.rkmpxq`)
-- **Current QA-Verified App Version:** **`v1.4.1`** (`versionCode = 14`, `firestore.rules` deployed `2026-12-25`; latest public APK on `jebasagnel/kadaiorder-releases`: `v1.4.0`, Release ID `493297662`)
+- **Current Live App Version:** **`v1.4.1`** (`versionCode = 14`, `firestore.rules` deployed `2026-12-25`, **LIVE** on `jebasagnel/kadaiorder-releases`, GitHub Release ID `497356121`)
 - **Last Documentation Audit:** `2026-12-25`
 - **Root Changelog:** [`../CHANGELOG.md`](../CHANGELOG.md)
 

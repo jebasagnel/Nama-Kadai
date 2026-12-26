@@ -39,6 +39,23 @@ object KdsStateMachine {
         return if (cleanNote.isEmpty()) baseId else "$baseId|$cleanNote"
     }
 
+    private fun aggregateLinesByKey(lines: List<OrderLine>): LinkedHashMap<String, OrderLine> {
+        val aggregated = linkedMapOf<String, OrderLine>()
+        for (line in lines.take(100)) {
+            val key = buildLineKey(line)
+            val existing = aggregated[key]
+            if (existing == null) {
+                aggregated[key] = line
+            } else {
+                aggregated[key] = existing.copy(
+                    quantity = (existing.quantity + line.quantity).coerceIn(1L, 99L),
+                    comboBreakdown = existing.comboBreakdown.ifBlank { line.comboBreakdown }
+                )
+            }
+        }
+        return aggregated
+    }
+
     fun formatOrderNumberLabel(order: RestaurantOrder): String {
         val code = order.takeawayCode.trim()
         if (code.isNotEmpty()) {
@@ -75,9 +92,9 @@ object KdsStateMachine {
         }
         val ticketId = "kt_${order.id}"
         val mutationId = mutationIdFactory()
-        val items = order.lines.take(100).map { line ->
+        val items = aggregateLinesByKey(order.lines).entries.map { (key, line) ->
             KitchenTicketItem(
-                lineKey = buildLineKey(line),
+                lineKey = key,
                 itemId = line.itemId,
                 itemName = InputSanitizer.sanitizeText(line.itemName, 60),
                 quantity = line.quantity.toInt().coerceIn(1, 99),
@@ -147,6 +164,13 @@ object KdsStateMachine {
                 } else {
                     item
                 }
+            }
+            TicketStatus.SERVED -> ticket.items.map { item ->
+                item.copy(
+                    needsAck = false,
+                    deltaPendingQty = 0,
+                    updatedNoteHighlight = false
+                )
             }
             else -> ticket.items
         }
@@ -285,7 +309,10 @@ object KdsStateMachine {
         val remainingCookable = updatedItems.filter { it.isCookable }
         val nextTicketStatus = if (remainingCookable.isEmpty()) {
             TicketStatus.CANCELLED
-        } else if (remainingCookable.all { it.status == TicketItemStatus.DONE } && ticket.status == TicketStatus.PREPARING) {
+        } else if (
+            remainingCookable.all { it.status == TicketItemStatus.DONE } &&
+            (ticket.status == TicketStatus.PREPARING || ticket.status == TicketStatus.NEW)
+        ) {
             TicketStatus.READY
         } else {
             ticket.status
@@ -380,12 +407,13 @@ object KdsStateMachine {
         nowMillis: Long = System.currentTimeMillis(),
         mutationIdFactory: () -> String = { "mut_" + UUID.randomUUID().toString() }
     ): TicketMutationResult? {
-        if (existing.status == TicketStatus.SERVED || existing.status == TicketStatus.CANCELLED) {
+        // Allow reopening SERVED tickets for mid-meal / round-2 add-ons; only CANCELLED is terminal.
+        if (existing.status == TicketStatus.CANCELLED) {
             return null
         }
         val nextRev = existing.revisionSeq + 1L
         val existingByKey = existing.items.associateBy { it.lineKey }.toMutableMap()
-        val nextByKey = nextLines.take(100).associateBy { buildLineKey(it) }
+        val nextByKey = aggregateLinesByKey(nextLines)
         val resultItems = mutableListOf<KitchenTicketItem>()
         val deltas = mutableListOf<KitchenDelta>()
         val summaryParts = mutableListOf<String>()
@@ -475,10 +503,12 @@ object KdsStateMachine {
                         summaryParts.add("+$incomingQty ${oldItem.itemName}")
                     }
                     diffQty > 0 -> {
-                        val bumpedStatus = if (oldItem.status == TicketItemStatus.DONE) {
-                            TicketItemStatus.COOKING
-                        } else {
-                            oldItem.status
+                        val bumpedStatus = when {
+                            oldItem.status == TicketItemStatus.DONE && existing.status == TicketStatus.SERVED ->
+                                TicketItemStatus.QUEUED
+                            oldItem.status == TicketItemStatus.DONE ->
+                                TicketItemStatus.COOKING
+                            else -> oldItem.status
                         }
                         resultItems.add(
                             oldItem.copy(
@@ -603,10 +633,12 @@ object KdsStateMachine {
         if (deltas.isEmpty()) return null
 
         val hasNewWork = deltas.any { it.deltaType == KitchenDeltaType.ADDED }
-        val nextStatus = if (hasNewWork && existing.status == TicketStatus.READY) {
-            TicketStatus.PREPARING
-        } else {
-            existing.status
+        val hasNeedsAck = resultItems.any { it.needsAck }
+        val nextStatus = when {
+            existing.status == TicketStatus.SERVED && hasNewWork -> TicketStatus.NEW
+            existing.status == TicketStatus.SERVED && hasNeedsAck -> TicketStatus.READY
+            hasNewWork && existing.status == TicketStatus.READY -> TicketStatus.PREPARING
+            else -> existing.status
         }
         val primaryMutationId = deltas.first().deltaId
         val badgeSummary = summaryParts.take(3).joinToString(" • ").take(120)

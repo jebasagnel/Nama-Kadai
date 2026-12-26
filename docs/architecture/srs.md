@@ -1,13 +1,13 @@
 # KadaiOrder — Software Requirements Specification (SRS)
 
-> **Current QA-Verified Version:** `v1.4.1` (`versionCode = 14`) · **Last Verified:** `2026-12-25` · **Docs Hub:** [`../README.md`](../README.md)
+> **Current Live Version:** `v1.4.1` (`versionCode = 14`, GitHub Release ID `497356121`) · **Last Verified:** `2026-12-25` · **Docs Hub:** [`../README.md`](../README.md)
 
 Lightweight multi-device restaurant order management, Kitchen Display Mode (KDS), seat occupancy, Cash/UPI/Split billing, offline-first sync replay, Jetpack Glance widgets, Smart Shift Alerts, and daily sales analytics Android application built with Kotlin, Jetpack Compose, Material Design 3, Room v4, WorkManager, Firebase Auth (Google Sign-In via Jetpack Credential Manager), and Cloud Firestore.
 
 ## 1. Application Identity & Configuration
 - **App Name**: `KadaiOrder`
 - **Application ID**: `com.aistudio.kadaiorder.rkmpxq` (`namespace`: `com.example`)
-- **Version**: `1.4.1` (`versionCode = 14`) — QA-verified & Firestore rules deployed `2026-12-25` (latest live APK on `jebasagnel/kadaiorder-releases`: `v1.4.0`, Release ID `493297662`)
+- **Version**: `1.4.1` (`versionCode = 14`) — **LIVE** on `jebasagnel/kadaiorder-releases` (GitHub Release ID `497356121`) & Firestore rules deployed `2026-12-25`
 - **Android SDK Targets**: `minSdk 24`, `targetSdk 36`, `compileSdk 36.1`, Java 11
 - **Firebase Project / Database**: `gen-lang-client-0037765315`, Cloud Firestore database `ai-studio-android-kadaiord-a8630f90-3dda-4a7b-9856-6732bff7dac3`
 - **Permissions**: `INTERNET`, `ACCESS_NETWORK_STATE`, `USE_BIOMETRIC`, `REQUEST_INSTALL_PACKAGES`, `POST_NOTIFICATIONS`, `RECEIVE_BOOT_COMPLETED` (plus zero-permission Android Photo Picker `PickVisualMedia`)

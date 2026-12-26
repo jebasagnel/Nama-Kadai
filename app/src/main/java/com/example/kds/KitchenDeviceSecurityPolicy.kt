@@ -12,6 +12,7 @@ data class ShopKdsPolicy(
     val kdsEnabled: Boolean = false,
     val ownerPinGuardEnabled: Boolean = false,
     val lockUnknownDevicesToKitchen: Boolean = true,
+    val kitchenChimeEnabled: Boolean = true,
     val updatedAtMillis: Long = 0L,
     val updatedByDeviceKey: String = ""
 )

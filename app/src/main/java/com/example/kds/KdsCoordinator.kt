@@ -55,6 +55,10 @@ class KdsCoordinator(
         created.ticket
     }
 
+    suspend fun getTicketByOrderId(orderId: String): KitchenTicket? = withContext(Dispatchers.IO) {
+        dao.getByOrderId(orderId)?.toDomain()
+    }
+
     suspend fun emitOrderLineDelta(
         orderId: String,
         nextLines: List<OrderLine>,

@@ -849,20 +849,23 @@ class PreviewSandboxRepository(
         }
     }
 
-    private var sandboxKdsPolicy: com.example.kds.ShopKdsPolicy? = null
+    private val sandboxKdsPolicy = MutableStateFlow<com.example.kds.ShopKdsPolicy?>(null)
     private val sandboxDeviceBindings = mutableMapOf<String, com.example.kds.ShopDeviceBinding>()
+
+    override fun observeShopKdsPolicy(shopId: String): Flow<com.example.kds.ShopKdsPolicy?> =
+        sandboxKdsPolicy
 
     override suspend fun fetchShopKdsSecurityState(
         deviceKey: String
     ): Result<Pair<com.example.kds.ShopKdsPolicy?, com.example.kds.ShopDeviceBinding?>> = mutex.withLock {
-        Result.success(sandboxKdsPolicy to sandboxDeviceBindings[deviceKey])
+        Result.success(sandboxKdsPolicy.value to sandboxDeviceBindings[deviceKey])
     }
 
     override suspend fun saveShopKdsPolicy(
         policy: com.example.kds.ShopKdsPolicy,
         isOnline: Boolean
     ): Result<Unit> = mutex.withLock {
-        sandboxKdsPolicy = policy
+        sandboxKdsPolicy.value = policy
         auditTracker.recordAction("PREVIEW_SAVE_KDS_POLICY", "kds=${policy.kdsEnabled}")
         Result.success(Unit)
     }

@@ -614,6 +614,85 @@ class KdsModeAndSyncTest {
         assertEquals((occupiedBeforeCancel - 2L).coerceAtLeast(0L), occupiedAfterCancel)
     }
 
+    @Test
+    fun `post-SERVED mid-meal add-on reopens ticket to NEW, preserves round-1 DONE items, and round-2 stockout transitions to READY`() {
+        val baseOrder = sampleOrder(
+            id = "ord_round2",
+            lines = listOf(
+                OrderLine("idli", "Idli", "c1", "Tiffin", 4000L, 2L),
+                OrderLine("dosa", "Plain Dosa", "c1", "Tiffin", 6000L, 1L)
+            )
+        )
+        val created = KdsStateMachine.createTicketForOrder(
+            shopId = "shop_1",
+            order = baseOrder,
+            kdsEnabled = true,
+            isQuickCheckout = false,
+            receiptSeq = 10L,
+            deviceId = "dev_counter"
+        )!!.ticket
+        val ready = KdsStateMachine.advanceTicketStatus(created, TicketStatus.READY, "dev_kitchen").getOrThrow().ticket
+        val served = KdsStateMachine.advanceTicketStatus(ready, TicketStatus.SERVED, "dev_counter").getOrThrow().ticket
+        assertEquals(TicketStatus.SERVED, served.status)
+
+        // Customer adds +1 Filter Coffee & +1 extra Plain Dosa while eating
+        val nextLines = listOf(
+            baseOrder.lines[0],
+            baseOrder.lines[1].copy(quantity = 2L),
+            OrderLine("coffee", "Filter Coffee", "c2", "Drinks", 3000L, 1L)
+        )
+        val reopened = KdsStateMachine.computeOrderDelta(served, nextLines, "dev_counter")!!
+        assertEquals(TicketStatus.NEW, reopened.ticket.status)
+        assertTrue(reopened.ticket.status.isActiveBoard)
+        assertTrue(reopened.ticket.hasUnreadDelta)
+        assertEquals(2, reopened.ticket.totalDeltaQtyHighlight)
+        // Round-1 Idli stays DONE; bumped Dosa moves to QUEUED with deltaPendingQty = 1; new Coffee is QUEUED with deltaPendingQty = 1
+        val idli = reopened.ticket.items.first { it.itemId == "idli" }
+        val dosa = reopened.ticket.items.first { it.itemId == "dosa" }
+        val coffee = reopened.ticket.items.first { it.itemId == "coffee" }
+        assertEquals(TicketItemStatus.DONE, idli.status)
+        assertEquals(TicketItemStatus.QUEUED, dosa.status)
+        assertEquals(1, dosa.deltaPendingQty)
+        assertEquals(TicketItemStatus.QUEUED, coffee.status)
+        assertEquals(1, coffee.deltaPendingQty)
+
+        // Chef stocks out Filter Coffee, completes Dosa -> wait, stock out Coffee first then Dosa?
+        // Test round-2 stockout directly transitioning reopened NEW ticket to READY when remaining cookable items are DONE
+        val dosaDone = KdsStateMachine.advanceItemStatus(reopened.ticket, dosa.lineKey, TicketItemStatus.DONE, "dev_kitchen").getOrThrow().ticket
+        assertEquals(TicketStatus.NEW, dosaDone.status)
+        val coffeeOut = KdsStateMachine.markItemOutOfStockOrCancel(
+            ticket = dosaDone,
+            lineKey = coffee.lineKey,
+            reason = KitchenCancelReason.OUT_OF_STOCK,
+            deviceId = "dev_kitchen"
+        ).getOrThrow().ticket
+        assertEquals(TicketStatus.READY, coffeeOut.status)
+    }
+
+    @Test
+    fun `post-SERVED item removal flags NEEDS_ACK and reopens to READY while CANCELLED stays terminal`() {
+        val baseOrder = sampleOrder(id = "ord_post_served_rm")
+        val created = KdsStateMachine.createTicketForOrder(
+            shopId = "shop_1",
+            order = baseOrder,
+            kdsEnabled = true,
+            isQuickCheckout = false,
+            receiptSeq = 11L,
+            deviceId = "dev_counter"
+        )!!.ticket
+        val ready = KdsStateMachine.advanceTicketStatus(created, TicketStatus.READY, "dev_kitchen").getOrThrow().ticket
+        val served = KdsStateMachine.advanceTicketStatus(ready, TicketStatus.SERVED, "dev_counter").getOrThrow().ticket
+
+        val removed = KdsStateMachine.computeOrderDelta(served, listOf(baseOrder.lines[0]), "dev_counter")!!
+        assertEquals(TicketStatus.READY, removed.ticket.status)
+        assertTrue(removed.ticket.status.isActiveBoard)
+        val dosa = removed.ticket.items.first { it.itemId == "dosa" }
+        assertTrue(dosa.needsAck)
+
+        val cancelled = KdsStateMachine.cancelTicket(created, KitchenCancelReason.CUSTOMER_CHANGE, "dev_kitchen").getOrThrow().ticket
+        assertNull(KdsStateMachine.computeOrderDelta(cancelled, baseOrder.lines + OrderLine("tea", "Tea", "c2", "Drinks", 2000L, 1L), "dev_counter"))
+    }
+
     private class RecordingKitchenGateway(
         private val uid: String?,
         private val outcome: KitchenTicketRemoteOutcome

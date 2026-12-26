@@ -336,6 +336,22 @@ interface UiStrings {
     val kdsReinstallProtectionActiveTitle: String
     val kdsReinstallProtectionActiveSubtitle: String
     val kdsReinstallProtectionNeedsPinSubtitle: String
+    val kdsItemAddOnNew: String
+    val kdsNotifNewOrderTitle: String
+    val kdsNotifAddOnTitle: String
+    val kdsNotifMultipleOrdersTitle: String
+    val kdsNotifOrderBody: String
+    val kdsChimeOwnerOnlyNote: String
+    val kdsSoundOwnerOnStatus: String
+    val kdsSoundOwnerOffStatus: String
+    val kdsSoundOwnerOnlyHint: String
+    val kdsHapticsTitle: String
+    val kdsHapticsOnDesc: String
+    val kdsHapticsOffDesc: String
+    val kdsHapticsOnBadge: String
+    val kdsHapticsOffBadge: String
+    val kdsNotifPermissionBanner: String
+    val kdsNotifPermissionAllowBtn: String
     val securityVerifyOfflineTitle: String
     val securityVerifyOfflineBody: String
     val retryVerificationButton: String
@@ -1022,6 +1038,22 @@ private object EnglishStrings : UiStrings {
     override val kdsReinstallProtectionActiveTitle = "Cloud Reinstall Lock Active"
     override val kdsReinstallProtectionActiveSubtitle = "Kitchen phones keep their Kitchen-only lock even after uninstalling or reinstalling with the same Gmail."
     override val kdsReinstallProtectionNeedsPinSubtitle = "Set an Owner passcode in Security and enable Owner PIN guardrail to lock reinstalled phones to Kitchen."
+    override val kdsItemAddOnNew = "+%1\$d new"
+    override val kdsNotifNewOrderTitle = "New order %1\$s"
+    override val kdsNotifAddOnTitle = "Add-on %1\$s"
+    override val kdsNotifMultipleOrdersTitle = "%1\$d new kitchen updates"
+    override val kdsNotifOrderBody = "%1\$s · %2\$s"
+    override val kdsChimeOwnerOnlyNote = "Owner/Counter controls this sound for all kitchen devices."
+    override val kdsSoundOwnerOnStatus = "Sound ON (Owner)"
+    override val kdsSoundOwnerOffStatus = "Sound OFF (Owner)"
+    override val kdsSoundOwnerOnlyHint = "Only the Owner/Counter view can turn kitchen sound on or off."
+    override val kdsHapticsTitle = "Kitchen haptic feedback"
+    override val kdsHapticsOnDesc = "Vibrate on ticket taps and incoming kitchen orders."
+    override val kdsHapticsOffDesc = "Vibration feedback disabled on this device."
+    override val kdsHapticsOnBadge = "Haptics ON"
+    override val kdsHapticsOffBadge = "Haptics OFF"
+    override val kdsNotifPermissionBanner = "Allow notifications so this kitchen phone alerts you for new orders."
+    override val kdsNotifPermissionAllowBtn = "Allow"
     override val securityVerifyOfflineTitle = "Internet needed to verify shop lock"
     override val securityVerifyOfflineBody = "Connect to the internet once after signing in so KadaiOrder can verify whether this handset is Counter or Kitchen locked."
     override val retryVerificationButton = "Try verification again"
@@ -1700,6 +1732,22 @@ private object TanglishStrings : UiStrings {
     override val kdsReinstallProtectionActiveTitle = "ரீ-இன்ஸ்டால் பாதுகாப்பு ஆன்"
     override val kdsReinstallProtectionActiveSubtitle = "அதே Gmail-ல் ஆப்பை நீக்கி மீண்டும் இன்ஸ்டால் செய்தாலும் கிச்சன் போன்கள் கிச்சன் லாக்கிலேயே இருக்கும்."
     override val kdsReinstallProtectionNeedsPinSubtitle = "ரீ-இன்ஸ்டால் செய்யப்பட்ட போன்களை கிச்சனில் லாக் செய்ய Security-ல் பாஸ்கோட் மற்றும் ஓனர் PIN கார்ட் ஆன் செய்யவும்."
+    override val kdsItemAddOnNew = "+%1\$d புதுசு"
+    override val kdsNotifNewOrderTitle = "புதிய ஆர்டர் %1\$s"
+    override val kdsNotifAddOnTitle = "கூடுதல் ஐட்டம் %1\$s"
+    override val kdsNotifMultipleOrdersTitle = "%1\$d புதிய கிச்சன் அப்டேட்கள்"
+    override val kdsNotifOrderBody = "%1\$s · %2\$s"
+    override val kdsChimeOwnerOnlyNote = "எல்லா கிச்சன் போன்களுக்கும் இந்த சத்தத்தை ஓனர்/கவுண்டர் மட்டுமே மாற்ற முடியும்."
+    override val kdsSoundOwnerOnStatus = "சத்தம் ON (ஓனர்)"
+    override val kdsSoundOwnerOffStatus = "சத்தம் OFF (ஓனர்)"
+    override val kdsSoundOwnerOnlyHint = "கிச்சன் சத்தத்தை ஓனர்/கவுண்டர் மட்டுமே ஆன் அல்லது ஆஃப் செய்ய முடியும்."
+    override val kdsHapticsTitle = "கிச்சன் வைப்ரேஷன்"
+    override val kdsHapticsOnDesc = "டிக்கெட் தட்டும்போதும் புதிய ஆர்டர் வரும்போதும் வைப்ரேட் ஆகும்."
+    override val kdsHapticsOffDesc = "இந்த போனில் வைப்ரேஷன் நிறுத்தப்பட்டுள்ளது."
+    override val kdsHapticsOnBadge = "வைப்ரேஷன் ON"
+    override val kdsHapticsOffBadge = "வைப்ரேஷன் OFF"
+    override val kdsNotifPermissionBanner = "புதிய ஆர்டர்கள் வரும்போது உடனே தெரிய நோட்டிஃபிகேஷன் அனுமதிக்கவும்."
+    override val kdsNotifPermissionAllowBtn = "அனுமதி"
     override val securityVerifyOfflineTitle = "கடை பாதுகாப்பை சரிபார்க்க இன்டர்நெட் தேவை"
     override val securityVerifyOfflineBody = "இந்த போன் கவுண்டரா அல்லது கிச்சன் லாக்கா என்பதை சரிபார்க்க சைன்-இன் செய்த பின் ஒருமுறை இன்டர்நெட்டுடன் இணைக்கவும்."
     override val retryVerificationButton = "மீண்டும் சரிபார்"
@@ -2378,6 +2426,22 @@ private object HinglishStrings : UiStrings {
     override val kdsReinstallProtectionActiveTitle = "री-इंस्टॉल सुरक्षा चालू"
     override val kdsReinstallProtectionActiveSubtitle = "एक ही Gmail से ऐप अनइंस्टॉल करके दोबारा इंस्टॉल करने पर भी किचन फोन किचन लॉक में ही रहेंगे।"
     override val kdsReinstallProtectionNeedsPinSubtitle = "री-इंस्टॉल फोन को किचन में लॉक रखने के लिए Security में पासकोड और ओनर PIN गार्ड चालू करें।"
+    override val kdsItemAddOnNew = "+%1\$d नया"
+    override val kdsNotifNewOrderTitle = "नया ऑर्डर %1\$s"
+    override val kdsNotifAddOnTitle = "अतिरिक्त आइटम %1\$s"
+    override val kdsNotifMultipleOrdersTitle = "%1\$d नए किचन अपडेट"
+    override val kdsNotifOrderBody = "%1\$s · %2\$s"
+    override val kdsChimeOwnerOnlyNote = "सभी किचन डिवाइस के लिए यह आवाज़ केवल ओनर/काउंटर नियंत्रित करता है।"
+    override val kdsSoundOwnerOnStatus = "साउंड ON (ओनर)"
+    override val kdsSoundOwnerOffStatus = "साउंड OFF (ओनर)"
+    override val kdsSoundOwnerOnlyHint = "किचन की आवाज़ केवल ओनर/काउंटर व्यू से चालू या बंद की जा सकती है।"
+    override val kdsHapticsTitle = "किचन वाइब्रेशन फीडबैक"
+    override val kdsHapticsOnDesc = "टिकट टैप और नए ऑर्डर आने पर वाइब्रेट करें।"
+    override val kdsHapticsOffDesc = "इस डिवाइस पर वाइब्रेशन बंद है।"
+    override val kdsHapticsOnBadge = "वाइब्रेशन ON"
+    override val kdsHapticsOffBadge = "वाइब्रेशन OFF"
+    override val kdsNotifPermissionBanner = "नए ऑर्डर के अलर्ट पाने के लिए नोटिफिकेशन की अनुमति दें।"
+    override val kdsNotifPermissionAllowBtn = "अनुमति दें"
     override val securityVerifyOfflineTitle = "दुकान लॉक जांचने के लिए इंटरनेट जरूरी"
     override val securityVerifyOfflineBody = "साइन-इन के बाद यह फोन काउंटर है या किचन लॉक, यह जांचने के लिए एक बार इंटरनेट से कनेक्ट करें।"
     override val retryVerificationButton = "फिर से जांचें"

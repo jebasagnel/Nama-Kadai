@@ -2208,6 +2208,27 @@ class RestaurantRepository(
         }
     }
 
+    override fun observeShopKdsPolicy(shopId: String): Flow<ShopKdsPolicy?> = flow {
+        val uid = requireUserId()
+        check(uid == shopId) { "Signed-in user mismatch" }
+        val ref = shopKdsPolicyDoc(uid)
+        emitAll(
+            ref.snapshots()
+                .map { snap ->
+                    if (snap.exists()) {
+                        runCatching { snap.toObject(ShopKdsPolicy::class.java) }.getOrNull()
+                    } else {
+                        null
+                    }
+                }
+                .catch { error ->
+                    if (error is CancellationException) throw error
+                    handleFirestoreError(error, OperationType.GET, ref.path)
+                    emit(null)
+                }
+        )
+    }
+
     override suspend fun saveShopKdsPolicy(
         policy: ShopKdsPolicy,
         isOnline: Boolean
@@ -2223,6 +2244,7 @@ class RestaurantRepository(
                 "kdsEnabled" to policy.kdsEnabled,
                 "ownerPinGuardEnabled" to policy.ownerPinGuardEnabled,
                 "lockUnknownDevicesToKitchen" to policy.lockUnknownDevicesToKitchen,
+                "kitchenChimeEnabled" to policy.kitchenChimeEnabled,
                 "updatedAtMillis" to System.currentTimeMillis().coerceAtLeast(0L),
                 "updatedByDeviceKey" to byKey,
                 "serverTimestamp" to FieldValue.serverTimestamp()

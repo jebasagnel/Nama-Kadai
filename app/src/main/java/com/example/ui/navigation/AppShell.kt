@@ -141,6 +141,8 @@ import com.example.kds.KitchenDeviceSecurityPolicy
 import com.example.kds.PinProtectedTarget
 import com.example.ui.kds.KitchenQueueScreen
 import com.example.ui.kds.OwnerPinGuardDialog
+import com.example.ui.kds.playKitchenChimeSafely
+import com.example.ui.components.triggerKitchenOrderVibration
 import com.example.data.model.AppLanguage
 import com.example.data.model.DiningTable
 import com.example.data.preferences.AppThemeController
@@ -620,6 +622,16 @@ fun KadaiOrderApp(
                                     onEnqueuePendingOrderSync = {
                                         PendingOrderSyncScheduler.enqueue(appCtx)
                                     },
+                                    onNotifyKitchenOrder = { dispatch ->
+                                        SmartShiftNotificationHelper.showKitchenOrderNotification(
+                                            context = appCtx,
+                                            notificationId = dispatch.notificationId,
+                                            title = dispatch.title,
+                                            body = dispatch.body,
+                                            playSound = dispatch.soundEnabled && !dispatch.isAppInForeground,
+                                            enableVibration = dispatch.hapticsEnabled && !dispatch.isAppInForeground
+                                        )
+                                    },
                                     onSyncWidgetSnapshot = { snap, bizDate ->
                                         KadaiWidgetCacheSync.syncSnapshotToRoom(
                                             context = appCtx,
@@ -660,6 +672,17 @@ fun KadaiOrderApp(
                     val kdsConfigForSync by viewModel.kdsConfig.collectAsStateWithLifecycle()
                     LaunchedEffect(viewModel, kdsConfigForSync.kdsEnabled) {
                         viewModel.startKdsSyncIfEnabled()
+                    }
+                    LaunchedEffect(viewModel, context) {
+                        val appCtx = context.applicationContext
+                        viewModel.kitchenIncomingAlerts.collect { alert ->
+                            if (alert.hapticsEnabled) {
+                                triggerKitchenOrderVibration(appCtx)
+                            }
+                            if (alert.soundEnabled) {
+                                playKitchenChimeSafely(appCtx)
+                            }
+                        }
                     }
 
                     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
@@ -715,8 +738,10 @@ fun KadaiOrderApp(
                     val lifecycleOwner = LocalLifecycleOwner.current
                     DisposableEffect(lifecycleOwner, viewModel) {
                         val observer = LifecycleEventObserver { _, event ->
-                            if (event == Lifecycle.Event.ON_RESUME) {
-                                viewModel.onAppForegrounded()
+                            when (event) {
+                                Lifecycle.Event.ON_RESUME -> viewModel.onAppForegrounded()
+                                Lifecycle.Event.ON_PAUSE -> viewModel.onAppBackgrounded()
+                                else -> Unit
                             }
                         }
                         lifecycleOwner.lifecycle.addObserver(observer)
@@ -1197,11 +1222,21 @@ private fun AuthenticatedNavRoot(
     var selectedOrderId by rememberSaveable { mutableStateOf<String?>(null) }
     var hasAutoRestoredDraftThisSession by rememberSaveable { mutableStateOf(false) }
 
+    var openKitchenFromDeepLink by remember { mutableStateOf(false) }
+
     LaunchedEffect(deepLinkTab, isDedicatedKitchenMode) {
         if (!deepLinkTab.isNullOrBlank()) {
             if (isDedicatedKitchenMode) {
                 selectedOrderId = null
                 hasAutoRestoredDraftThisSession = true
+                navController.popToShellSafely()
+                onConsumeDeepLinkTab()
+                return@LaunchedEffect
+            }
+            if (deepLinkTab == SmartShiftNotificationHelper.DEEP_LINK_KITCHEN) {
+                selectedOrderId = null
+                hasAutoRestoredDraftThisSession = true
+                openKitchenFromDeepLink = true
                 navController.popToShellSafely()
                 onConsumeDeepLinkTab()
                 return@LaunchedEffect
@@ -1363,6 +1398,8 @@ private fun AuthenticatedNavRoot(
                     snackbarHostState = snackbarHostState,
                     viewModel = viewModel,
                     isPreviewSandbox = isPreviewSandbox,
+                    openKitchenFromDeepLink = openKitchenFromDeepLink,
+                    onConsumeOpenKitchenDeepLink = { openKitchenFromDeepLink = false },
                     onSelectTab = navigateTab,
                     onOpenNewOrder = {
                         navController.navigateSafely(ROUTE_NEW_ORDER)
@@ -1598,6 +1635,8 @@ private fun AdaptiveMainShell(
     snackbarHostState: SnackbarHostState,
     viewModel: MainViewModel,
     isPreviewSandbox: Boolean = false,
+    openKitchenFromDeepLink: Boolean = false,
+    onConsumeOpenKitchenDeepLink: () -> Unit = {},
     onSelectTab: (TopTab) -> Unit,
     onOpenNewOrder: () -> Unit,
     onOpenTableNewOrder: (DiningTable) -> Unit = { onOpenNewOrder() },
@@ -1632,6 +1671,15 @@ private fun AdaptiveMainShell(
     LaunchedEffect(kdsConfig.kdsEnabled) {
         if (!kdsConfig.kdsEnabled) {
             isPeekingKitchen = false
+        }
+    }
+
+    LaunchedEffect(openKitchenFromDeepLink, kdsConfig.kdsEnabled) {
+        if (openKitchenFromDeepLink) {
+            if (kdsConfig.kdsEnabled) {
+                isPeekingKitchen = true
+            }
+            onConsumeOpenKitchenDeepLink()
         }
     }
 
@@ -1681,7 +1729,8 @@ private fun AdaptiveMainShell(
                     isPeekingKitchen = false
                 }
             },
-            onShowMessage = onShowMessage
+            onShowMessage = onShowMessage,
+            snackbarHostState = snackbarHostState
         )
         if (showExitKitchenPinDialog) {
             val expectedPinHash = snapshot.profile?.settingsPinHash.orEmpty()

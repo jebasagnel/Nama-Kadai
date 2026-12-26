@@ -70,8 +70,11 @@ import com.example.data.preferences.KdsPrefs
 import com.example.kds.DeviceRole
 import com.example.kds.KdsCoordinator
 import com.example.kds.KdsStateMachine
+import com.example.kds.KitchenAlertKind
 import com.example.kds.KitchenCancelReason
 import com.example.kds.KitchenDeviceSecurityPolicy
+import com.example.kds.KitchenOrderAlert
+import com.example.kds.KitchenOrderAlertTracker
 import com.example.kds.KitchenTicket
 import com.example.kds.SettlementGuardResult
 import com.example.kds.ShopDeviceBinding
@@ -100,9 +103,11 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.catch
@@ -122,6 +127,21 @@ sealed interface AppUiState<out T> {
     data class Success<T>(val data: T) : AppUiState<T>
     data class Error(val message: String) : AppUiState<Nothing>
 }
+
+data class KitchenNotificationDispatch(
+    val notificationId: Int,
+    val title: String,
+    val body: String,
+    val soundEnabled: Boolean,
+    val hapticsEnabled: Boolean,
+    val isAppInForeground: Boolean
+)
+
+data class KitchenIncomingAlertSignal(
+    val soundEnabled: Boolean,
+    val hapticsEnabled: Boolean,
+    val count: Int
+)
 
 data class QuickCheckoutDraft(
     val lines: List<OrderLine>,
@@ -334,6 +354,7 @@ class MainViewModel(
     private val kitchenTicketDao: KitchenTicketDao? = null,
     private val kitchenRemoteGateway: KitchenTicketRemoteGateway? = null,
     private val onEnqueuePendingOrderSync: (() -> Unit)? = null,
+    private val onNotifyKitchenOrder: ((KitchenNotificationDispatch) -> Unit)? = null,
     private val onSyncWidgetSnapshot: (suspend (RestaurantSnapshot, String) -> Unit)? = null,
     private val onRefreshWidgets: (() -> Unit)? = null,
     private val isPreviewSandbox: Boolean = false,
@@ -460,8 +481,19 @@ class MainViewModel(
             )
             ?: MutableStateFlow(emptyList())
 
+    private val _kitchenIncomingAlerts = MutableSharedFlow<KitchenIncomingAlertSignal>(extraBufferCapacity = 8)
+    val kitchenIncomingAlerts: SharedFlow<KitchenIncomingAlertSignal> = _kitchenIncomingAlerts.asSharedFlow()
+
+    private val kitchenAlertTracker = KitchenOrderAlertTracker()
+    private var isAppInForeground = true
+    private var hasReconciledRemoteKitchenBaseline = false
+    private var lastLocalChimeWriteMs = 0L
+    private var lastLocalChimeValue: Boolean? = null
+
     private var kdsRemoteObserverJob: Job? = null
     private var kdsOrderReconcilerJob: Job? = null
+    private var kdsPolicyObserverJob: Job? = null
+    private var kdsAlertObserverJob: Job? = null
     private val kdsReconciliationMutex = Mutex()
 
     private val _isProfileFromCache = MutableStateFlow(false)
@@ -736,6 +768,7 @@ class MainViewModel(
     }
 
     fun onAppForegrounded() {
+        isAppInForeground = true
         refreshBusinessDateClock()
         refreshSettingsAuthState()
         if (_sessionActive.value) {
@@ -743,6 +776,10 @@ class MainViewModel(
             refreshCloudKdsSecurityPolicyAsync()
             replayPendingOrdersNonBlocking()
         }
+    }
+
+    fun onAppBackgrounded() {
+        isAppInForeground = false
     }
 
     fun unlockSettings() {
@@ -787,6 +824,14 @@ class MainViewModel(
         kdsRemoteObserverJob = null
         kdsOrderReconcilerJob?.cancel()
         kdsOrderReconcilerJob = null
+        kdsPolicyObserverJob?.cancel()
+        kdsPolicyObserverJob = null
+        kdsAlertObserverJob?.cancel()
+        kdsAlertObserverJob = null
+        kitchenAlertTracker.reset()
+        hasReconciledRemoteKitchenBaseline = false
+        lastLocalChimeWriteMs = 0L
+        lastLocalChimeValue = null
         activeUpdateJob?.cancel()
         activeUpdateJob = null
         hasAutoCheckedUpdateThisSession = false
@@ -867,26 +912,55 @@ class MainViewModel(
         )
         if (resolution.forceOpenKitchenQueue) {
             kdsPrefs?.clearCounterTrust(currentUserId)
+            val effectiveChime = resolveCloudChimeValue(cloudPolicy, current.kitchenChimeEnabled)
             if (current.kdsEnabled != resolution.effectiveKdsEnabled ||
                 current.deviceRole != DeviceRole.KITCHEN ||
-                current.ownerPinGuardEnabled != resolution.effectiveOwnerPinGuard
+                current.ownerPinGuardEnabled != resolution.effectiveOwnerPinGuard ||
+                current.kitchenChimeEnabled != effectiveChime
             ) {
                 kdsPrefs?.setKdsEnabled(currentUserId, resolution.effectiveKdsEnabled)
                 kdsPrefs?.setDeviceRole(currentUserId, DeviceRole.KITCHEN)
                 kdsPrefs?.setOwnerPinGuardEnabled(currentUserId, resolution.effectiveOwnerPinGuard)
+                kdsPrefs?.setKitchenChimeEnabled(currentUserId, effectiveChime)
                 _kdsConfig.value = current.copy(
                     kdsEnabled = resolution.effectiveKdsEnabled,
                     deviceRole = DeviceRole.KITCHEN,
                     ownerPinGuardEnabled = resolution.effectiveOwnerPinGuard,
+                    kitchenChimeEnabled = effectiveChime,
                     deviceId = currentDeviceKey()
                 )
             }
             lockSettings()
             syncKdsRemoteListenerState(true)
+        } else if (cloudPolicy != null) {
+            applyCloudChimePolicyUpdate(cloudPolicy)
         }
         _isDeviceKitchenLocked.value = resolution.isRestrictedKitchenLock
         _allowBiometricOnThisDevice.value = resolution.allowBiometricUnlock
         _allowForgotPinOnThisDevice.value = resolution.allowForgotPinReset
+    }
+
+    private fun resolveCloudChimeValue(cloudPolicy: ShopKdsPolicy?, fallback: Boolean): Boolean {
+        if (cloudPolicy == null) return fallback
+        val pendingLocal = lastLocalChimeValue
+        val isEchoOfStaleWrite = pendingLocal != null &&
+            cloudPolicy.kitchenChimeEnabled != pendingLocal &&
+            (cloudPolicy.updatedAtMillis < lastLocalChimeWriteMs ||
+                (cloudPolicy.updatedByDeviceKey == currentDeviceKey() &&
+                    System.currentTimeMillis() - lastLocalChimeWriteMs < 2500L))
+        return if (isEchoOfStaleWrite) fallback else cloudPolicy.kitchenChimeEnabled
+    }
+
+    private fun applyCloudChimePolicyUpdate(cloudPolicy: ShopKdsPolicy) {
+        val current = _kdsConfig.value
+        val nextChime = resolveCloudChimeValue(cloudPolicy, current.kitchenChimeEnabled)
+        if (lastLocalChimeValue != null && cloudPolicy.kitchenChimeEnabled == lastLocalChimeValue) {
+            lastLocalChimeValue = null
+        }
+        if (nextChime != current.kitchenChimeEnabled) {
+            kdsPrefs?.setKitchenChimeEnabled(currentUserId, nextChime)
+            _kdsConfig.value = current.copy(kitchenChimeEnabled = nextChime)
+        }
     }
 
     private fun refreshCloudKdsSecurityPolicyAsync() {
@@ -912,6 +986,7 @@ class MainViewModel(
             kdsEnabled = config.kdsEnabled,
             ownerPinGuardEnabled = config.ownerPinGuardEnabled,
             lockUnknownDevicesToKitchen = true,
+            kitchenChimeEnabled = config.kitchenChimeEnabled,
             updatedAtMillis = nowMs,
             updatedByDeviceKey = deviceKey
         )
@@ -1016,9 +1091,27 @@ class MainViewModel(
         )
     }
 
-    fun setKitchenChimeEnabled(enabled: Boolean) {
+    fun setKitchenChimeEnabled(enabled: Boolean): Boolean {
+        val current = _kdsConfig.value
+        if (!KitchenOrderAlertTracker.isSoundToggleAllowed(current.deviceRole)) {
+            return false
+        }
+        val deviceKey = currentDeviceKey()
+        lastLocalChimeWriteMs = System.currentTimeMillis()
+        lastLocalChimeValue = enabled
         kdsPrefs?.setKitchenChimeEnabled(currentUserId, enabled)
-        _kdsConfig.value = _kdsConfig.value.copy(kitchenChimeEnabled = enabled)
+        val next = current.copy(kitchenChimeEnabled = enabled, deviceId = deviceKey)
+        _kdsConfig.value = next
+        persistCloudKdsSecurityStateAsync(
+            next,
+            markCounterTrusted = _cloudDeviceBinding.value?.trustedCounter == true
+        )
+        return true
+    }
+
+    fun setKitchenHapticsEnabled(enabled: Boolean) {
+        kdsPrefs?.setKitchenHapticsEnabled(currentUserId, enabled)
+        _kdsConfig.value = _kdsConfig.value.copy(kitchenHapticsEnabled = enabled)
     }
 
     fun setStockoutBannerEnabled(enabled: Boolean) {
@@ -1035,21 +1128,111 @@ class MainViewModel(
         syncKdsRemoteListenerState(_kdsConfig.value.kdsEnabled)
     }
 
+    private fun startCloudKdsPolicyObserver() {
+        kdsPolicyObserverJob?.cancel()
+        kdsPolicyObserverJob = null
+        if (currentUserId.isBlank() || !_sessionActive.value) return
+        kdsPolicyObserverJob = viewModelScope.launch {
+            repository.observeShopKdsPolicy(currentUserId)
+                .catch { /* Local prefs remain active when offline */ }
+                .collect { policy ->
+                    if (policy != null) {
+                        _cloudKdsPolicy.value = policy
+                        applyCloudChimePolicyUpdate(policy)
+                    }
+                }
+        }
+    }
+
+    private fun dispatchKitchenAlerts(alerts: List<KitchenOrderAlert>, cfg: KdsConfig) {
+        val activeLang = (uiState.value as? AppUiState.Success)?.data?.profile?.appLanguage
+            ?: _localLanguageOverride.value
+            ?: AppLanguage.ENGLISH
+        val strings = AppStrings.get(activeLang)
+        if (isAppInForeground) {
+            _kitchenIncomingAlerts.tryEmit(
+                KitchenIncomingAlertSignal(
+                    soundEnabled = cfg.kitchenChimeEnabled,
+                    hapticsEnabled = cfg.kitchenHapticsEnabled,
+                    count = alerts.size
+                )
+            )
+        }
+        val dispatch = if (alerts.size == 1) {
+            val alert = alerts.first()
+            val title = when (alert.kind) {
+                KitchenAlertKind.NEW_ORDER -> strings.kdsNotifNewOrderTitle.format(alert.orderNumberLabel)
+                KitchenAlertKind.ADD_ON -> strings.kdsNotifAddOnTitle.format(alert.orderNumberLabel)
+            }
+            val body = strings.kdsNotifOrderBody.format(alert.tableOrTypeLabel, alert.summaryText)
+            KitchenNotificationDispatch(
+                notificationId = KitchenOrderAlertTracker.notificationIdForTicket(alert.ticketId),
+                title = title,
+                body = body,
+                soundEnabled = cfg.kitchenChimeEnabled,
+                hapticsEnabled = cfg.kitchenHapticsEnabled,
+                isAppInForeground = isAppInForeground
+            )
+        } else {
+            val title = strings.kdsNotifMultipleOrdersTitle.format(alerts.size)
+            val body = alerts.joinToString(", ") { it.orderNumberLabel }
+            KitchenNotificationDispatch(
+                notificationId = 5199,
+                title = title,
+                body = body,
+                soundEnabled = cfg.kitchenChimeEnabled,
+                hapticsEnabled = cfg.kitchenHapticsEnabled,
+                isAppInForeground = isAppInForeground
+            )
+        }
+        onNotifyKitchenOrder?.invoke(dispatch)
+    }
+
     private fun syncKdsRemoteListenerState(enabled: Boolean) {
         kdsRemoteObserverJob?.cancel()
         kdsRemoteObserverJob = null
         kdsOrderReconcilerJob?.cancel()
         kdsOrderReconcilerJob = null
-        val coordinator = kdsCoordinator ?: return
+        kdsPolicyObserverJob?.cancel()
+        kdsPolicyObserverJob = null
+        kdsAlertObserverJob?.cancel()
+        kdsAlertObserverJob = null
+        hasReconciledRemoteKitchenBaseline = false
+        kitchenAlertTracker.reset()
         if (!enabled || !_sessionActive.value || currentUserId.isBlank()) return
+        startCloudKdsPolicyObserver()
+        val coordinator = kdsCoordinator ?: return
         val gateway = kitchenRemoteGateway
         if (gateway != null) {
             kdsRemoteObserverJob = viewModelScope.launch {
                 gateway.observeShopTickets(currentUserId)
                     .catch { /* Room cache remains authoritative while offline or awaiting rules deploy */ }
                     .collect { remoteTickets ->
+                        // Absorb the very first remote snapshot before merging into Room so fresh/reinstalled
+                        // Kitchen phones never spam notifications for existing backlog tickets.
+                        if (!hasReconciledRemoteKitchenBaseline) {
+                            hasReconciledRemoteKitchenBaseline = true
+                            kitchenAlertTracker.reconcileInitialRemoteBatch(remoteTickets)
+                        }
                         coordinator.mergeRemoteSnapshot(remoteTickets)
                     }
+            }
+        }
+        kdsAlertObserverJob = viewModelScope.launch {
+            kitchenTickets.collect { tickets ->
+                val cfg = _kdsConfig.value
+                val allowAlerts = cfg.kdsEnabled &&
+                    cfg.deviceRole == DeviceRole.KITCHEN &&
+                    _sessionActive.value
+                val alerts = kitchenAlertTracker.evaluate(
+                    tickets = tickets,
+                    todayBusinessDate = currentBusinessDate.value,
+                    currentDeviceKey = currentDeviceKey(),
+                    allowAlerts = allowAlerts
+                )
+                if (alerts.isNotEmpty() && allowAlerts) {
+                    dispatchKitchenAlerts(alerts, cfg)
+                }
             }
         }
         kdsOrderReconcilerJob = viewModelScope.launch {
@@ -1092,8 +1275,13 @@ class MainViewModel(
             val order = snapshot.orders.firstOrNull { it.id == ticket.orderId } ?: return@withLock
             if (order.statusEnum != OrderStatus.ORDERED) return@withLock
 
-            val remainingLines = KdsStateMachine.reconcileOrderLinesWithTicket(order.lines, ticket)
-            if (ticket.status == TicketStatus.CANCELLED || remainingLines.isEmpty()) {
+            val latestTicket = kdsCoordinator?.getTicketByOrderId(ticket.orderId)
+                ?: kitchenTickets.value.firstOrNull { it.orderId == ticket.orderId }
+                ?: return@withLock
+            if (latestTicket.revisionSeq < ticket.revisionSeq) return@withLock
+
+            val remainingLines = KdsStateMachine.reconcileOrderLinesWithTicket(order.lines, latestTicket)
+            if (latestTicket.status == TicketStatus.CANCELLED || remainingLines.isEmpty()) {
                 beginBillingMutation()
                 try {
                     repository.cancelOrder(order, isOnline = isOnline.value)
@@ -1102,7 +1290,7 @@ class MainViewModel(
                 }
             } else {
                 val expectedTotal = remainingLines.sumOf { it.lineTotalPaise }.coerceIn(0L, 99_999_999L)
-                val hasCancelledItems = ticket.items.any { it.status == TicketItemStatus.OUT_OF_STOCK }
+                val hasCancelledItems = latestTicket.items.any { it.status == TicketItemStatus.OUT_OF_STOCK }
                 if (remainingLines != order.lines || (hasCancelledItems && order.totalPaise != expectedTotal)) {
                     beginBillingMutation()
                     try {
@@ -2049,17 +2237,17 @@ class MainViewModel(
                     totalPaise = lines.take(100).sumOf { it.lineTotalPaise }
                 )
                 val result = repository.createOrder(order, isOnline = isOnline.value)
+                if (result.isSuccess && _kdsConfig.value.kdsEnabled) {
+                    kdsReconciliationMutex.withLock {
+                        kdsCoordinator?.emitTicketForOrder(
+                            order = order,
+                            kdsEnabled = true,
+                            isQuickCheckout = false
+                        )
+                    }
+                }
                 result.fold(
                     onSuccess = {
-                        if (_kdsConfig.value.kdsEnabled) {
-                            viewModelScope.launch {
-                                kdsCoordinator?.emitTicketForOrder(
-                                    order = order,
-                                    kdsEnabled = true,
-                                    isQuickCheckout = false
-                                )
-                            }
-                        }
                         clearOngoingOrderDraft()
                         onRefreshWidgets?.invoke()
                         onSuccess()
@@ -2096,6 +2284,15 @@ class MainViewModel(
                     linkedSeats = emptyList()
                 )
                 val result = repository.createOrder(updatedOrder, isOnline = isOnline.value)
+                if (result.isSuccess && _kdsConfig.value.kdsEnabled) {
+                    kdsReconciliationMutex.withLock {
+                        kdsCoordinator?.emitTicketForOrder(
+                            order = updatedOrder,
+                            kdsEnabled = true,
+                            isQuickCheckout = false
+                        )
+                    }
+                }
                 result.fold(
                     onSuccess = {
                         _seatConflictOrder.value = null
@@ -2160,13 +2357,30 @@ class MainViewModel(
         beginBillingMutation()
         viewModelScope.launch {
             try {
-                val res = repository.updateOrderLines(orderId, lines, isOnline = isOnline.value)
-                if (res.isSuccess && _kdsConfig.value.kdsEnabled) {
-                    kdsCoordinator?.emitOrderLineDelta(
-                        orderId = orderId,
-                        nextLines = lines,
-                        kdsEnabled = true
-                    )
+                val res = kdsReconciliationMutex.withLock {
+                    val updateRes = repository.updateOrderLines(orderId, lines, isOnline = isOnline.value)
+                    if (updateRes.isSuccess && _kdsConfig.value.kdsEnabled) {
+                        val coordinator = kdsCoordinator
+                        if (coordinator != null) {
+                            val updatedTicket = coordinator.emitOrderLineDelta(
+                                orderId = orderId,
+                                nextLines = lines,
+                                kdsEnabled = true
+                            )
+                            if (updatedTicket == null && lines.isNotEmpty()) {
+                                val orderSnapshot = (uiState.value as? AppUiState.Success)
+                                    ?.data?.orders?.firstOrNull { it.id == orderId }
+                                if (orderSnapshot != null && orderSnapshot.statusEnum == OrderStatus.ORDERED) {
+                                    coordinator.emitTicketForOrder(
+                                        order = orderSnapshot.copy(lines = lines),
+                                        kdsEnabled = true,
+                                        isQuickCheckout = false
+                                    )
+                                }
+                            }
+                        }
+                    }
+                    updateRes
                 }
                 onResult(res)
             } finally {
