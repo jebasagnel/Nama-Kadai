@@ -2,6 +2,19 @@
 
 All notable changes to KadaiOrder are documented here. See [`docs/releases/VERSIONING.md`](docs/releases/VERSIONING.md) for the versioning scheme, release checklist, and Git branch convention (`release/vX.Y.Z`), and [`docs/test-cases/TRACEABILITY_LOG.md`](docs/test-cases/TRACEABILITY_LOG.md) for full test traceability.
 
+## [1.4.3] (versionCode 16) — 2026-12-27 · **STAGED** (Ready for GitHub Release)
+- **Per-Device Kitchen Mode Widget Security & New Kitchen Queue Widget (`widget/`, `KitchenDatabaseEntities.kt`, `HomeWidgetsCard.kt`, `MainViewModel.kt`, `AppShell.kt`)**:
+  - Added fail-closed financial redaction inside `KadaiWidgetDataReader` and `KadaiWidgetSnapshotMapper`: whenever `kdsEnabled && deviceRole == DeviceRole.KITCHEN` locally on a device, `totalSalesPaise`, `cashSalesPaise`, `upiSalesPaise`, `completedOrdersCount`, `openBillsCount`, and `activeBills` are zeroed out regardless of shared Gmail account.
+  - Updated `SalesPulseWidget`, `ActiveFloorWidget`, and `QuickBillWidget` to switch to a locked Kitchen shortcut (`KadaiWidgetRoutes.ROUTE_KITCHEN`) when `isKitchenLocked` is true, and triggered immediate `AppWidgetManager` refreshes across KDM enables, role switches, security resolution, and active Kitchen ticket state changes.
+  - Added **Kitchen Queue (`4×2`)** (`KitchenQueueWidget`, `KitchenQueueWidgetReceiver`, `kitchen_queue_widget_info.xml`, `preview_kitchen_queue_widget.xml`) showing live `NEW` / `PREP` / `READY` ticket counts and oldest waiting ticket timer for the active business shift.
+- **Quick-Pay / Retail Mode Isolation (`MainViewModel.kt`, `AppShell.kt`, `SettingsScreen.kt`, `HomeWidgetsCard.kt`)**:
+  - Hidden KDS settings row, top-bar Kitchen button, deep-link Kitchen peek, and Kitchen Queue widget pinning when `tableManagementEnabled` is false, and guarded KDS ticket emission/settlement checks behind `tableManagementEnabled`.
+- **Minimalism UI Cleanup (`HomeScreen.kt`, `SettingsScreen.kt`)**:
+  - Removed the duplicate empty-state `"New Order"` button (`home_empty_new_order_button`) and redundant `"View all"` link (`home_view_all_orders`) on Home, and removed the top `All | Store | App` filter bar and duplicate Smart Alerts / App Updates cards from `SettingsMenuList`.
+- **Verification & Staged Release Bundle (`github-release-v1.4.3-bundle/`)**:
+  - Bumped to **`1.4.3` (`versionCode = 16`)** with Room v5 (`DESTRUCTIVE_MIGRATION_ENABLED = false`, `MIGRATIONS.size == 4`) and `debug.keystore` signing continuity preserved (`9942a64aebb5b2c70b47fc0a1c10bdb84f228e7237123fe3267f19411a3d3464`).
+  - Passed full `./gradlew :app:testDebugUnitTest`, `:app:lintVitalRelease`, `:app:assembleRelease` (`5,711,970` bytes, `SHA-256: 287a1550e1d1942313d1af2944797a421b361eb94ae44cfe2abf49e6a38815cd`, zero token hits), and `compile_applet`.
+
 ## [1.4.2] (versionCode 15) — 2026-12-25 · **UNPUBLISHED** (Pre-Release Verified)
 - **Mid-Meal & Post-`SERVED` Add-On Items Synced to Kitchen (`KdsStateMachine.kt`, `MainViewModel.kt`, `KitchenQueueScreen.kt`, `AppStrings.kt`)**:
   - Updated `KdsStateMachine.computeOrderDelta` to reopen `SERVED` tickets (only `CANCELLED` remains terminal) when items are added mid-meal or after initial service: increasing quantity bumps `DONE` lines back to `QUEUED` (keeping `COOKING` intact), reopens `SERVED` to `NEW` for new kitchen work or `READY` for `NEEDS_ACK` removals, and `markItemOutOfStockOrCancel` transitions directly to `READY` when remaining cookable items are all `DONE`.

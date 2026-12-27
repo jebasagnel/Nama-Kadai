@@ -1,0 +1,6 @@
+{
+  "latestVersionCode": 16,
+  "latestVersionName": "1.4.3",
+  "releaseNotes": "• Restricts Sales Pulse, Active Floor, and Quick Bill home widgets when Kitchen Mode is locked on a device (zeroing all revenue/bill figures fail-closed)\n• Adds a Kitchen Queue home widget (4×2) with live NEW / PREP counts, oldest ticket wait timer, and instant Kitchen screen launch\n• Isolates Kitchen Display Mode & Kitchen widgets away from Quick-Pay / Retail configurations\n• Streamlines Home & Settings UI: removes duplicate empty-state New Order & View all actions on Home, top filter tabs, and duplicate Settings cards",
+  "sha256": "287a1550e1d1942313d1af2944797a421b361eb94ae44cfe2abf49e6a38815cd"
+}
