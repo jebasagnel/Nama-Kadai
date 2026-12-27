@@ -1276,6 +1276,11 @@ private fun AuthenticatedNavRoot(
                     currentTab = TopTab.HOME
                     navController.popToShellSafely()
                 }
+                KadaiWidgetRoutes.ROUTE_KITCHEN -> {
+                    currentTab = TopTab.HOME
+                    openKitchenFromDeepLink = true
+                    navController.popToShellSafely()
+                }
                 KadaiWidgetRoutes.ROUTE_NEW_ORDER -> {
                     currentTab = TopTab.HOME
                     navController.popToShellSafely()
@@ -1654,6 +1659,7 @@ private fun AdaptiveMainShell(
     var showExitKitchenPinDialog by remember { mutableStateOf(false) }
     var showReportsPinDialog by remember { mutableStateOf(false) }
     val kdsConfig by viewModel.kdsConfig.collectAsStateWithLifecycle()
+    val tableManagementEnabled by viewModel.tableManagementEnabled.collectAsStateWithLifecycle()
     val hasConfiguredPin = !snapshot.profile?.settingsPinHash.isNullOrBlank()
     val isDedicatedKitchenMode = kdsConfig.kdsEnabled && kdsConfig.deviceRole == DeviceRole.KITCHEN
 
@@ -1668,15 +1674,15 @@ private fun AdaptiveMainShell(
         }
     }
 
-    LaunchedEffect(kdsConfig.kdsEnabled) {
-        if (!kdsConfig.kdsEnabled) {
+    LaunchedEffect(kdsConfig.kdsEnabled, tableManagementEnabled) {
+        if (!kdsConfig.kdsEnabled || !tableManagementEnabled) {
             isPeekingKitchen = false
         }
     }
 
-    LaunchedEffect(openKitchenFromDeepLink, kdsConfig.kdsEnabled) {
+    LaunchedEffect(openKitchenFromDeepLink, kdsConfig.kdsEnabled, tableManagementEnabled) {
         if (openKitchenFromDeepLink) {
-            if (kdsConfig.kdsEnabled) {
+            if (kdsConfig.kdsEnabled && tableManagementEnabled) {
                 isPeekingKitchen = true
             }
             onConsumeOpenKitchenDeepLink()
@@ -1826,7 +1832,7 @@ private fun AdaptiveMainShell(
                                     )
                                 }
                             }
-                            if (kdsConfig.kdsEnabled) {
+                            if (kdsConfig.kdsEnabled && tableManagementEnabled) {
                                 IconButton(
                                     onClick = { isPeekingKitchen = true },
                                     modifier = Modifier.testTag("topbar_open_kitchen_button")

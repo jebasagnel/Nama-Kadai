@@ -67,7 +67,10 @@ private fun ActiveFloorContent(
 ) {
     val size = LocalSize.current
     val strings = WidgetLocalizedStrings(snapshot.language)
-    val openAction = WidgetIntents.openRouteAction(context, KadaiWidgetRoutes.ROUTE_ORDERS)
+    val openAction = WidgetIntents.openRouteAction(
+        context,
+        if (snapshot.isKitchenLocked) KadaiWidgetRoutes.ROUTE_KITCHEN else KadaiWidgetRoutes.ROUTE_ORDERS
+    )
     val cappedBills = snapshot.activeBills.take(KadaiWidgetSnapshotMapper.MAX_ACTIVE_FLOOR_ROWS)
     val showMeta = size.height >= 145.dp && cappedBills.size <= 2
 
@@ -99,7 +102,7 @@ private fun ActiveFloorContent(
             }
             Spacer(modifier = GlanceModifier.width(8.dp))
             Text(
-                text = strings.activeFloorTitle,
+                text = if (snapshot.isKitchenLocked) strings.kitchenModeLockedTitle else strings.activeFloorTitle,
                 style = TextStyle(
                     color = KadaiWidgetPalette.textPrimary,
                     fontSize = 14.sp,
@@ -107,7 +110,7 @@ private fun ActiveFloorContent(
                 ),
                 maxLines = 1
             )
-            if (snapshot.isSignedIn) {
+            if (snapshot.isSignedIn && !snapshot.isKitchenLocked) {
                 Spacer(modifier = GlanceModifier.width(6.dp))
                 Box(
                     modifier = GlanceModifier
@@ -129,7 +132,7 @@ private fun ActiveFloorContent(
 
             Spacer(modifier = GlanceModifier.defaultWeight())
 
-            if (snapshot.isSignedIn && snapshot.pendingSyncCount > 0) {
+            if (snapshot.isSignedIn && !snapshot.isKitchenLocked && snapshot.pendingSyncCount > 0) {
                 Row(
                     modifier = GlanceModifier
                         .background(ImageProvider(R.drawable.widget_pill_turmeric))
@@ -177,6 +180,59 @@ private fun ActiveFloorContent(
                     ),
                     maxLines = 1
                 )
+            }
+        } else if (snapshot.isKitchenLocked) {
+            Row(
+                modifier = GlanceModifier
+                    .fillMaxWidth()
+                    .defaultWeight()
+                    .background(ImageProvider(R.drawable.widget_row_surface))
+                    .cornerRadius(14.dp)
+                    .clickable(openAction)
+                    .padding(horizontal = 12.dp, vertical = 10.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Column(modifier = GlanceModifier.defaultWeight()) {
+                    Text(
+                        text = strings.kitchenModeLockedSub,
+                        style = TextStyle(
+                            color = KadaiWidgetPalette.textPrimary,
+                            fontSize = 12.sp,
+                            fontWeight = FontWeight.Medium
+                        ),
+                        maxLines = 1
+                    )
+                    Spacer(modifier = GlanceModifier.height(3.dp))
+                    Text(
+                        text = strings.kitchenNewPrepCompact(
+                            snapshot.kitchenNewCount,
+                            snapshot.kitchenPreparingCount
+                        ),
+                        style = TextStyle(
+                            color = KadaiWidgetPalette.primaryGreen,
+                            fontSize = 11.sp,
+                            fontWeight = FontWeight.Bold
+                        ),
+                        maxLines = 1
+                    )
+                }
+                Spacer(modifier = GlanceModifier.width(8.dp))
+                Box(
+                    modifier = GlanceModifier
+                        .background(ImageProvider(R.drawable.widget_pill_green))
+                        .cornerRadius(12.dp)
+                        .padding(horizontal = 10.dp, vertical = 6.dp)
+                ) {
+                    Text(
+                        text = strings.openKitchenLabel,
+                        style = TextStyle(
+                            color = KadaiWidgetPalette.onPrimary,
+                            fontSize = 11.sp,
+                            fontWeight = FontWeight.Bold
+                        ),
+                        maxLines = 1
+                    )
+                }
             }
         } else if (cappedBills.isEmpty()) {
             Row(

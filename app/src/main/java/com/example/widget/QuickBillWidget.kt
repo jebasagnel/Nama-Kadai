@@ -64,10 +64,90 @@ private fun QuickBillContent(
 ) {
     val size = LocalSize.current
     val strings = WidgetLocalizedStrings(snapshot.language)
-    val secondaryLabel = strings.secondaryQuickLabel(snapshot.tableManagementEnabled)
     val showBrandIcon = size.width >= 200.dp
     val showBrandLabel = size.width >= 260.dp
     val isNarrow = size.width < 200.dp
+
+    if (snapshot.isKitchenLocked) {
+        val openKitchenAction = WidgetIntents.openRouteAction(context, KadaiWidgetRoutes.ROUTE_KITCHEN)
+        Row(
+            modifier = GlanceModifier
+                .fillMaxSize()
+                .background(ImageProvider(R.drawable.widget_card_surface))
+                .cornerRadius(22.dp)
+                .clickable(openKitchenAction)
+                .padding(horizontal = if (isNarrow) 8.dp else 10.dp, vertical = 8.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            if (showBrandIcon) {
+                Box(
+                    modifier = GlanceModifier
+                        .size(34.dp)
+                        .background(ImageProvider(R.drawable.widget_badge_green_soft))
+                        .cornerRadius(12.dp),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Image(
+                        provider = ImageProvider(R.drawable.ic_stat_kadai),
+                        contentDescription = strings.appName,
+                        colorFilter = ColorFilter.tint(KadaiWidgetPalette.primaryGreen),
+                        modifier = GlanceModifier.size(18.dp)
+                    )
+                }
+                Spacer(modifier = GlanceModifier.width(8.dp))
+            }
+
+            Row(
+                modifier = GlanceModifier
+                    .defaultWeight()
+                    .height(40.dp)
+                    .background(ImageProvider(R.drawable.widget_pill_green))
+                    .cornerRadius(16.dp)
+                    .clickable(openKitchenAction)
+                    .padding(horizontal = 10.dp, vertical = 6.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalAlignment = Alignment.CenterHorizontally
+            ) {
+                Text(
+                    text = if (isNarrow) strings.kitchenModeLockedTitle else strings.openKitchenLabel,
+                    style = TextStyle(
+                        color = KadaiWidgetPalette.onPrimary,
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.Bold
+                    ),
+                    maxLines = 1
+                )
+            }
+
+            Spacer(modifier = GlanceModifier.width(6.dp))
+
+            Box(
+                modifier = GlanceModifier
+                    .height(40.dp)
+                    .background(ImageProvider(R.drawable.widget_pill_turmeric))
+                    .cornerRadius(16.dp)
+                    .clickable(openKitchenAction)
+                    .padding(horizontal = if (isNarrow) 8.dp else 10.dp, vertical = 6.dp),
+                contentAlignment = Alignment.Center
+            ) {
+                Text(
+                    text = strings.kitchenNewPrepCompact(
+                        snapshot.kitchenNewCount,
+                        snapshot.kitchenPreparingCount
+                    ),
+                    style = TextStyle(
+                        color = KadaiWidgetPalette.textPrimary,
+                        fontSize = 11.sp,
+                        fontWeight = FontWeight.Bold
+                    ),
+                    maxLines = 1
+                )
+            }
+        }
+        return
+    }
+
+    val secondaryLabel = strings.secondaryQuickLabel(snapshot.tableManagementEnabled)
     val primaryLabel = if (isNarrow) strings.compactNewOrderLabel else strings.newOrderLabel
 
     Row(

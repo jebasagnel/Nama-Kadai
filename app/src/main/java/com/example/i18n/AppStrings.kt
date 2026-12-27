@@ -691,6 +691,9 @@ interface UiStrings {
     val homeWidgetSalesPulseSub: String
     val homeWidgetActiveFloorTitle: String
     val homeWidgetActiveFloorSub: String
+    val homeWidgetKitchenQueueTitle: String
+    val homeWidgetKitchenQueueSub: String
+    val homeWidgetsKitchenLockedNote: String
     val homeWidgetPinButton: String
     val homeWidgetPinRequestedMsg: String
     val homeWidgetPinUnsupportedMsg: String
@@ -1393,6 +1396,9 @@ private object EnglishStrings : UiStrings {
     override val homeWidgetSalesPulseSub = "Live sales, Cash/UPI & privacy toggle"
     override val homeWidgetActiveFloorTitle = "Active Floor (4×2)"
     override val homeWidgetActiveFloorSub = "Up to 3 open bills & pending sync dot"
+    override val homeWidgetKitchenQueueTitle = "Kitchen Queue (4×2)"
+    override val homeWidgetKitchenQueueSub = "Live NEW / PREP counts & oldest order timer"
+    override val homeWidgetsKitchenLockedNote = "Sales & floor widgets are hidden while Kitchen Mode is active on this device."
     override val homeWidgetPinButton = "Pin"
     override val homeWidgetPinRequestedMsg = "Confirm the Android prompt to add %1\$s to your home screen."
     override val homeWidgetPinUnsupportedMsg = "You can drag KadaiOrder widgets onto your home screen from the Android Widgets tray."
@@ -2087,6 +2093,9 @@ private object TanglishStrings : UiStrings {
     override val homeWidgetSalesPulseSub = "இன்றைய சேல்ஸ், கேஷ்/யுபிஐ & மறைப்பு"
     override val homeWidgetActiveFloorTitle = "ஆக்டிவ் ஃப்ளோர் (4×2)"
     override val homeWidgetActiveFloorSub = "3 திறந்த பில் & சிங்க் பாக்கி"
+    override val homeWidgetKitchenQueueTitle = "கிச்சன் கியூ (4×2)"
+    override val homeWidgetKitchenQueueSub = "புதிய / சமையல் எண்ணிக்கை & அடுத்த ஆர்டர்"
+    override val homeWidgetsKitchenLockedNote = "கிச்சன் மோடு ஆன் உள்ளதால் சேல்ஸ் விட்ஜெட்கள் மறைக்கப்பட்டுள்ளன."
     override val homeWidgetPinButton = "பின்"
     override val homeWidgetPinRequestedMsg = "%1\$s விட்ஜெட்டை ஹோம் ஸ்கிரீனில் சேர்க்க உறுதி செய்யவும்."
     override val homeWidgetPinUnsupportedMsg = "ஆண்ட்ராய்டு விட்ஜெட்ஸ் பட்டியலில் இருந்து KadaiOrder விட்ஜெட்களை சேர்க்கலாம்."
@@ -2781,6 +2790,9 @@ private object HinglishStrings : UiStrings {
     override val homeWidgetSalesPulseSub = "आज की सेल, कैश/UPI व प्राइवेसी टॉगल"
     override val homeWidgetActiveFloorTitle = "एक्टिव फ्लोर (4×2)"
     override val homeWidgetActiveFloorSub = "3 खुले बिल और पेंडिंग सिंक स्टेटस"
+    override val homeWidgetKitchenQueueTitle = "किचन क्यू (4×2)"
+    override val homeWidgetKitchenQueueSub = "लाइव नया / तैयारी काउंट और अगला ऑर्डर"
+    override val homeWidgetsKitchenLockedNote = "किचन मोड चालू होने के कारण सेल विजेट्स इस फोन पर छिपे हैं।"
     override val homeWidgetPinButton = "पिन"
     override val homeWidgetPinRequestedMsg = "होम स्क्रीन पर %1\$s जोड़ने के लिए एंड्रॉइड प्रॉम्प्ट कन्फ़र्म करें।"
     override val homeWidgetPinUnsupportedMsg = "आप एंड्रॉइड विजेट्स ट्रे से कड़ाईऑर्डर विजेट्स को अपनी होम स्क्रीन पर जोड़ सकते हैं।"

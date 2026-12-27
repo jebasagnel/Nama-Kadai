@@ -20,5 +20,11 @@
     <string name="widget_preview_row2_title">T-003 Karthik</string>
     <string name="widget_preview_row2_sub">2 items</string>
     <string name="widget_preview_row2_amount">₹200</string>
+    <string name="widget_kitchen_queue_label">Kitchen Queue</string>
+    <string name="widget_kitchen_queue_desc">Live NEW &amp; PREPARING ticket counts and oldest order wait time for kitchen staff.</string>
+    <string name="widget_preview_kitchen_queue">Kitchen Queue</string>
+    <string name="widget_preview_kitchen_new">3 NEW</string>
+    <string name="widget_preview_kitchen_prep">2 PREP</string>
+    <string name="widget_preview_kitchen_next">Next: Table 2 · 4m</string>
 </resources>
 

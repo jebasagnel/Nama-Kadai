@@ -517,8 +517,8 @@ class PendingOrderReplayAndWorkerTest {
 
         // Verify no Room schema version or app version/ID regressions
         assertFalse(KadaiLocalDatabase.DESTRUCTIVE_MIGRATION_ENABLED)
-        assertEquals(15, BuildConfig.VERSION_CODE)
-        assertEquals("1.4.2", BuildConfig.VERSION_NAME)
+        assertEquals(16, BuildConfig.VERSION_CODE)
+        assertEquals("1.4.3", BuildConfig.VERSION_NAME)
         assertEquals("com.aistudio.kadaiorder.rkmpxq", BuildConfig.APPLICATION_ID)
     }
 

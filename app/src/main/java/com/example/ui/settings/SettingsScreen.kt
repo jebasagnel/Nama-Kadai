@@ -32,7 +32,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -54,11 +53,7 @@ import com.example.data.model.AppLanguage
 import com.example.i18n.UiStrings
 import com.example.ui.MainViewModel
 import com.example.ui.RestaurantSnapshot
-import com.example.ui.components.AppUpdatesSettingsCard
-import com.example.ui.components.KadaiSegmentedTabs
 import com.example.ui.components.LocalFloatingBottomBarInset
-import com.example.ui.components.SegmentedTabOption
-import com.example.ui.components.SmartAlertsSettingsCard
 import com.example.ui.theme.AppIcons
 import com.example.ui.theme.KadaiTheme
 import com.example.util.AppUpdateUiState
@@ -177,9 +172,12 @@ fun SettingsScreen(
     }
 
     val combosEnabled by viewModel.combosEnabled.collectAsStateWithLifecycle()
-    LaunchedEffect(combosEnabled, section) {
+    val tableManagementEnabled by viewModel.tableManagementEnabled.collectAsStateWithLifecycle()
+    LaunchedEffect(combosEnabled, tableManagementEnabled, section) {
         if (!combosEnabled && section == SettingsSection.MENU_MANAGE_COMBOS) {
             section = SettingsSection.MENU_PREFERENCES_DATA
+        } else if (!tableManagementEnabled && section == SettingsSection.KDS) {
+            section = SettingsSection.LIST
         }
     }
 
@@ -230,7 +228,6 @@ fun SettingsScreen(
                 when (section) {
                     SettingsSection.LIST -> {
                         val hasPendingWrites by viewModel.hasPendingWrites.collectAsStateWithLifecycle()
-                        val tableManagementEnabled by viewModel.tableManagementEnabled.collectAsStateWithLifecycle()
                         val quickPayNowEnabled by viewModel.quickPayNowEnabled.collectAsStateWithLifecycle()
                         val appUpdateState by viewModel.appUpdateState.collectAsStateWithLifecycle()
                         val availableUpdateVersion = when (val s = appUpdateState) {
@@ -242,7 +239,6 @@ fun SettingsScreen(
                         val kdsConfig by viewModel.kdsConfig.collectAsStateWithLifecycle()
                         SettingsMenuList(
                             snapshot = snapshot,
-                            viewModel = viewModel,
                             hasPendingWrites = hasPendingWrites,
                             tableManagementEnabled = tableManagementEnabled,
                             quickPayNowEnabled = quickPayNowEnabled,
@@ -250,7 +246,6 @@ fun SettingsScreen(
                             kdsRoleKitchen = kdsConfig.deviceRole == com.example.kds.DeviceRole.KITCHEN,
                             availableUpdateVersion = availableUpdateVersion,
                             strings = strings,
-                            onShowMessage = onShowMessage,
                             onSelect = { section = it }
                         )
                     }
@@ -352,7 +347,6 @@ private fun sectionTitle(section: SettingsSection, strings: UiStrings): String =
 @Composable
 private fun SettingsMenuList(
     snapshot: RestaurantSnapshot,
-    viewModel: MainViewModel,
     hasPendingWrites: Boolean,
     tableManagementEnabled: Boolean,
     quickPayNowEnabled: Boolean,
@@ -360,17 +354,8 @@ private fun SettingsMenuList(
     kdsRoleKitchen: Boolean,
     availableUpdateVersion: String?,
     strings: UiStrings,
-    onShowMessage: (String) -> Unit,
     onSelect: (SettingsSection) -> Unit
 ) {
-    var filterIndex by remember { mutableIntStateOf(0) }
-    val filterOptions = remember(strings) {
-        listOf(
-            SegmentedTabOption(strings.settingsFilterAll, "settings_filter_all"),
-            SegmentedTabOption(strings.settingsFilterStore, "settings_filter_store"),
-            SegmentedTabOption(strings.settingsFilterApp, "settings_filter_app")
-        )
-    }
 
     val profile = snapshot.profile
     val activeItemsCount = remember(snapshot.items) { snapshot.items.count { !it.archived } }
@@ -406,74 +391,88 @@ private fun SettingsMenuList(
         languageLabel,
         endTimeLabel
     ) {
-        listOf(
-            SettingsRowModel(
-                section = SettingsSection.MENU,
-                title = strings.settingsMenuCatalogTitle,
-                subtitle = "$activeItemsCount ${strings.itemsTab} • $categoriesCount ${strings.categoriesTab}",
-                icon = AppIcons.RestaurantMenu,
-                iconBg = colors.bananaLeafSoft,
-                iconTint = colors.bananaLeaf,
-                isStoreGroup = true
-            ),
-            SettingsRowModel(
-                section = SettingsSection.TABLES,
-                title = strings.settingsTablesOrderFlowTitle,
-                subtitle = when {
-                    tableManagementEnabled -> "$tablesCount ${strings.tablesCountLabel} • $totalSeats ${strings.seatsLabel}"
-                    quickPayNowEnabled -> strings.quickModePayNowPill
-                    else -> strings.quickModePayLaterPill
-                },
-                icon = AppIcons.TableRestaurant,
-                iconBg = colors.turmericSoft,
-                iconTint = colors.filterCoffee,
-                isStoreGroup = true
-            ),
-            SettingsRowModel(
-                section = SettingsSection.PAYMENTS,
-                title = strings.settingsBillingBizDayTitle,
-                subtitle = "${if (upiConfigured) strings.upiConfiguredStatus else strings.upiNotConfiguredStatus} • ${strings.businessDayEndsAt}: $endTimeLabel",
-                icon = AppIcons.QrCode2,
-                iconBg = colors.bananaLeafSoft,
-                iconTint = colors.bananaLeaf,
-                isStoreGroup = true
-            ),
-            SettingsRowModel(
-                section = SettingsSection.KDS,
-                title = strings.settingsKds,
-                subtitle = if (kdsEnabled) {
-                    "${strings.settingsKdsDesc} • ${if (kdsRoleKitchen) strings.kdsRoleKitchen else strings.kdsRoleCounter}"
-                } else {
-                    strings.settingsKdsDesc
-                },
-                icon = AppIcons.Restaurant,
-                iconBg = colors.turmericSoft,
-                iconTint = colors.filterCoffee,
-                isStoreGroup = true
-            ),
-            SettingsRowModel(
-                section = SettingsSection.BACKUP,
-                title = strings.settingsDataBackupSyncTitle,
-                subtitle = if (hasPendingWrites) strings.pendingSyncStatusLabel else strings.syncedStatusLabel,
-                icon = AppIcons.CloudDone,
-                iconBg = colors.bananaLeafSoft,
-                iconTint = colors.bananaLeaf,
-                isStoreGroup = false
-            ),
-            SettingsRowModel(
-                section = SettingsSection.ACCOUNT,
-                title = strings.settingsAccountSecurityAppTitle,
-                subtitle = if (!availableUpdateVersion.isNullOrBlank()) {
-                    "${profile?.restaurantName?.ifBlank { profile.ownerName }.orEmpty()} · ${strings.appUpdateBadgeLabel.format(availableUpdateVersion)}"
-                } else {
-                    "${profile?.restaurantName?.ifBlank { profile.ownerName }.orEmpty()} · $languageLabel"
-                },
-                icon = Icons.Rounded.Person,
-                iconBg = colors.turmericSoft,
-                iconTint = colors.filterCoffee,
-                isStoreGroup = false
+        buildList {
+            add(
+                SettingsRowModel(
+                    section = SettingsSection.MENU,
+                    title = strings.settingsMenuCatalogTitle,
+                    subtitle = "$activeItemsCount ${strings.itemsTab} • $categoriesCount ${strings.categoriesTab}",
+                    icon = AppIcons.RestaurantMenu,
+                    iconBg = colors.bananaLeafSoft,
+                    iconTint = colors.bananaLeaf,
+                    isStoreGroup = true
+                )
             )
-        )
+            add(
+                SettingsRowModel(
+                    section = SettingsSection.TABLES,
+                    title = strings.settingsTablesOrderFlowTitle,
+                    subtitle = when {
+                        tableManagementEnabled -> "$tablesCount ${strings.tablesCountLabel} • $totalSeats ${strings.seatsLabel}"
+                        quickPayNowEnabled -> strings.quickModePayNowPill
+                        else -> strings.quickModePayLaterPill
+                    },
+                    icon = AppIcons.TableRestaurant,
+                    iconBg = colors.turmericSoft,
+                    iconTint = colors.filterCoffee,
+                    isStoreGroup = true
+                )
+            )
+            add(
+                SettingsRowModel(
+                    section = SettingsSection.PAYMENTS,
+                    title = strings.settingsBillingBizDayTitle,
+                    subtitle = "${if (upiConfigured) strings.upiConfiguredStatus else strings.upiNotConfiguredStatus} • ${strings.businessDayEndsAt}: $endTimeLabel",
+                    icon = AppIcons.QrCode2,
+                    iconBg = colors.bananaLeafSoft,
+                    iconTint = colors.bananaLeaf,
+                    isStoreGroup = true
+                )
+            )
+            if (tableManagementEnabled) {
+                add(
+                    SettingsRowModel(
+                        section = SettingsSection.KDS,
+                        title = strings.settingsKds,
+                        subtitle = if (kdsEnabled) {
+                            "${strings.settingsKdsDesc} • ${if (kdsRoleKitchen) strings.kdsRoleKitchen else strings.kdsRoleCounter}"
+                        } else {
+                            strings.settingsKdsDesc
+                        },
+                        icon = AppIcons.Restaurant,
+                        iconBg = colors.turmericSoft,
+                        iconTint = colors.filterCoffee,
+                        isStoreGroup = true
+                    )
+                )
+            }
+            add(
+                SettingsRowModel(
+                    section = SettingsSection.BACKUP,
+                    title = strings.settingsDataBackupSyncTitle,
+                    subtitle = if (hasPendingWrites) strings.pendingSyncStatusLabel else strings.syncedStatusLabel,
+                    icon = AppIcons.CloudDone,
+                    iconBg = colors.bananaLeafSoft,
+                    iconTint = colors.bananaLeaf,
+                    isStoreGroup = false
+                )
+            )
+            add(
+                SettingsRowModel(
+                    section = SettingsSection.ACCOUNT,
+                    title = strings.settingsAccountSecurityAppTitle,
+                    subtitle = if (!availableUpdateVersion.isNullOrBlank()) {
+                        "${profile?.restaurantName?.ifBlank { profile.ownerName }.orEmpty()} · ${strings.appUpdateBadgeLabel.format(availableUpdateVersion)}"
+                    } else {
+                        "${profile?.restaurantName?.ifBlank { profile.ownerName }.orEmpty()} · $languageLabel"
+                    },
+                    icon = Icons.Rounded.Person,
+                    iconBg = colors.turmericSoft,
+                    iconTint = colors.filterCoffee,
+                    isStoreGroup = false
+                )
+            )
+        }
     }
 
     val storeRows = remember(allRows) { allRows.filter { it.isStoreGroup } }
@@ -493,71 +492,40 @@ private fun SettingsMenuList(
         ),
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
-        item(key = "settings_filter_tabs", contentType = "segmented_tabs") {
-            KadaiSegmentedTabs(
-                options = filterOptions,
-                selectedIndex = filterIndex,
-                onSelect = { filterIndex = it }
+        item(key = "settings_group_store", contentType = "group_header") {
+            Text(
+                text = strings.settingsGroupStore,
+                style = MaterialTheme.typography.labelLarge,
+                fontWeight = FontWeight.Bold,
+                color = KadaiTheme.colors.filterCoffeeMuted,
+                modifier = Modifier.padding(top = 4.dp, start = 4.dp)
             )
         }
 
-        if (filterIndex != 2) {
-            if (filterIndex == 0) {
-                item(key = "settings_group_store", contentType = "group_header") {
-                    Text(
-                        text = strings.settingsGroupStore,
-                        style = MaterialTheme.typography.labelLarge,
-                        fontWeight = FontWeight.Bold,
-                        color = KadaiTheme.colors.filterCoffeeMuted,
-                        modifier = Modifier.padding(top = 4.dp, start = 4.dp)
-                    )
-                }
-            }
-
-            items(
-                items = storeRows,
-                key = { it.section.name },
-                contentType = { "settings_menu_row" }
-            ) { row ->
-                SettingsRowCard(row = row, onSelect = onSelect)
-            }
-
-            item(key = "settings_smart_alerts_card", contentType = "smart_alerts_card") {
-                SmartAlertsSettingsCard(
-                    viewModel = viewModel,
-                    strings = strings,
-                    onShowMessage = onShowMessage
-                )
-            }
+        items(
+            items = storeRows,
+            key = { it.section.name },
+            contentType = { "settings_menu_row" }
+        ) { row ->
+            SettingsRowCard(row = row, onSelect = onSelect)
         }
 
-        if (filterIndex != 1) {
-            if (filterIndex == 0) {
-                item(key = "settings_group_account", contentType = "group_header") {
-                    Text(
-                        text = strings.settingsGroupAccount,
-                        style = MaterialTheme.typography.labelLarge,
-                        fontWeight = FontWeight.Bold,
-                        color = KadaiTheme.colors.filterCoffeeMuted,
-                        modifier = Modifier.padding(top = 6.dp, start = 4.dp)
-                    )
-                }
-            }
+        item(key = "settings_group_account", contentType = "group_header") {
+            Text(
+                text = strings.settingsGroupAccount,
+                style = MaterialTheme.typography.labelLarge,
+                fontWeight = FontWeight.Bold,
+                color = KadaiTheme.colors.filterCoffeeMuted,
+                modifier = Modifier.padding(top = 6.dp, start = 4.dp)
+            )
+        }
 
-            items(
-                items = accountRows,
-                key = { it.section.name },
-                contentType = { "settings_menu_row" }
-            ) { row ->
-                SettingsRowCard(row = row, onSelect = onSelect)
-            }
-
-            item(key = "settings_app_updates_card", contentType = "app_updates_card") {
-                AppUpdatesSettingsCard(
-                    viewModel = viewModel,
-                    strings = strings
-                )
-            }
+        items(
+            items = accountRows,
+            key = { it.section.name },
+            contentType = { "settings_menu_row" }
+        ) { row ->
+            SettingsRowCard(row = row, onSelect = onSelect)
         }
     }
 }

@@ -755,6 +755,9 @@ class KitchenAlertsAndHapticsTest {
         override fun observeTicketsForShop(shopId: String): Flow<List<KitchenTicketEntity>> =
             tickets.map { m -> m.values.filter { it.shopId == shopId } }
 
+        override suspend fun getTicketsForShop(shopId: String): List<KitchenTicketEntity> =
+            tickets.value.values.filter { it.shopId == shopId }
+
         override fun observePendingSyncTickets(shopId: String): Flow<List<KitchenTicketEntity>> =
             tickets.map { m -> m.values.filter { it.shopId == shopId && it.syncPending } }
 

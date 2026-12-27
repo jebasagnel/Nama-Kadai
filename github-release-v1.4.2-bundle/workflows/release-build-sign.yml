@@ -1,0 +1,337 @@
+name: Build, Sign & Publish KadaiOrder Release (v1.4.3+)
+
+on:
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "Release tag matching Gradle versionName (for example, v1.4.3)"
+        type: string
+        required: true
+      version_code:
+        description: "Expected Android versionCode (optional; verified against Gradle output-metadata.json)"
+        type: string
+        required: false
+        default: ""
+      notes:
+        description: "Release notes for release-manifest.json and the GitHub Release body (optional)"
+        type: string
+        required: false
+        default: ""
+  push:
+    tags:
+      - "v*"
+      - "!v1.4.2"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release-build-${{ github.repository }}-${{ inputs.tag || github.ref_name }}
+  cancel-in-progress: false
+
+jobs:
+  build-sign-publish:
+    name: Build, Verify Cert & Publish APK
+    if: github.event_name == 'workflow_dispatch' || github.ref != 'refs/tags/v1.4.2'
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Resolve inputs, validate tag & verify secrets presence
+        id: meta
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          INPUT_TAG: ${{ inputs.tag }}
+          INPUT_VERSION_CODE: ${{ inputs.version_code }}
+          REF_NAME: ${{ github.ref_name }}
+          RELEASES_REPO_TOKEN: ${{ secrets.RELEASES_REPO_TOKEN }}
+          KEYSTORE_B64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          STORE_PASS: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          KEY_PASS: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: |
+          set -euo pipefail
+          set +x
+
+          if [[ "$EVENT_NAME" == "workflow_dispatch" ]]; then
+            RELEASE_TAG="$INPUT_TAG"
+          else
+            RELEASE_TAG="$REF_NAME"
+          fi
+          RELEASE_TAG="${RELEASE_TAG//[[:space:]]/}"
+
+          if [[ "$RELEASE_TAG" == "v1.4.2" ]]; then
+            echo "ERROR: v1.4.2 uses .github/workflows/release.yml; this workflow is for v1.4.3+." >&2
+            exit 1
+          fi
+          if ! [[ "$RELEASE_TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+([+-][A-Za-z0-9._-]+)?$ ]]; then
+            echo "ERROR: Tag '$RELEASE_TAG' must match vMAJOR.MINOR.PATCH." >&2
+            exit 1
+          fi
+          if [[ -n "${INPUT_VERSION_CODE:-}" ]] && ! [[ "$INPUT_VERSION_CODE" =~ ^[0-9]{1,9}$ ]]; then
+            echo "ERROR: version_code '$INPUT_VERSION_CODE' must be a positive integer." >&2
+            exit 1
+          fi
+
+          if [[ -z "${RELEASES_REPO_TOKEN:-}" ]]; then
+            echo "ERROR: Missing secrets.RELEASES_REPO_TOKEN for publishing to jebasagnel/kadaiorder-releases." >&2
+            exit 1
+          fi
+          if [[ -z "${KEYSTORE_B64:-}" || -z "${STORE_PASS:-}" || -z "${KEY_ALIAS:-}" || -z "${KEY_PASS:-}" ]]; then
+            echo "ERROR: Missing one or more signing secrets (ANDROID_KEYSTORE_BASE64, ANDROID_KEYSTORE_PASSWORD, ANDROID_KEY_ALIAS, ANDROID_KEY_PASSWORD)." >&2
+            exit 1
+          fi
+
+          test -f "./gradlew" || { echo "ERROR: Missing ./gradlew wrapper." >&2; exit 1; }
+          test -f "app/build.gradle.kts" || { echo "ERROR: Missing app/build.gradle.kts." >&2; exit 1; }
+          test -f "app/google-services.json" || {
+            echo "ERROR: Missing app/google-services.json (commit or restore before Gradle build)." >&2
+            exit 1
+          }
+          chmod +x ./gradlew
+
+          echo "tag=${RELEASE_TAG}" >> "$GITHUB_OUTPUT"
+          echo "Resolved release tag: $RELEASE_TAG"
+
+      - name: Set up JDK 21
+        uses: actions/setup-java@v4
+        with:
+          distribution: "temurin"
+          java-version: "21"
+
+      - name: Set up Android SDK
+        uses: android-actions/setup-android@v3
+
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@v4
+
+      - name: Decode signing keystore & verify certificate match
+        env:
+          KEYSTORE_B64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          STORE_PASS: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          EXPECTED_CERT_OVERRIDE: ${{ vars.EXPECTED_RELEASE_CERT_SHA256 }}
+        run: |
+          set -euo pipefail
+          set +x
+
+          KEYSTORE_FILE="${RUNNER_TEMP}/release-signing.jks"
+          printf '%s' "$KEYSTORE_B64" | tr -d '\r\n ' | base64 --decode > "$KEYSTORE_FILE"
+          chmod 600 "$KEYSTORE_FILE"
+
+          export KEYTOOL_STOREPASS="$STORE_PASS"
+          CERT_LINE=$(
+            keytool -list -v \
+              -keystore "$KEYSTORE_FILE" \
+              -alias "$KEY_ALIAS" \
+              -storepass:env KEYTOOL_STOREPASS \
+              | grep -m1 -E 'SHA256:' || true
+          )
+          unset KEYTOOL_STOREPASS
+
+          ACTUAL_HEX=$(printf '%s' "$CERT_LINE" | sed -E 's/.*SHA256:[[:space:]]*//' | tr -d ':[:space:]' | tr '[:upper:]' '[:lower:]')
+          DEFAULT_CERT_HEX="9942a64aebb5b2c70b47fc0a1c10bdb84f228e7237123fe3267f19411a3d3464"
+          EXPECTED_HEX=$(printf '%s' "${EXPECTED_CERT_OVERRIDE:-$DEFAULT_CERT_HEX}" | tr -d ':[:space:]' | tr '[:upper:]' '[:lower:]')
+
+          if [[ ${#ACTUAL_HEX} -ne 64 ]]; then
+            echo "ERROR: Could not extract 64-char SHA-256 fingerprint for alias '$KEY_ALIAS'." >&2
+            exit 1
+          fi
+          if [[ "$ACTUAL_HEX" != "$EXPECTED_HEX" ]]; then
+            echo "ERROR: Keystore signing certificate mismatch! Refusing build to protect in-place Android upgrades." >&2
+            echo "  Expected SHA-256: $EXPECTED_HEX" >&2
+            echo "  Actual SHA-256:   $ACTUAL_HEX" >&2
+            exit 1
+          fi
+          echo "Pre-build keystore certificate verified: $ACTUAL_HEX"
+
+      - name: Build signed release APK
+        env:
+          STORE_PASS: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          KEY_PASS: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: |
+          set -euo pipefail
+          set +x
+          KEYSTORE_FILE="${RUNNER_TEMP}/release-signing.jks"
+          ./gradlew :app:assembleRelease \
+            -Pandroid.injected.signing.store.file="$KEYSTORE_FILE" \
+            -Pandroid.injected.signing.store.password="$STORE_PASS" \
+            -Pandroid.injected.signing.key.alias="$KEY_ALIAS" \
+            -Pandroid.injected.signing.key.password="$KEY_PASS" \
+            --no-daemon --console=plain
+
+      - name: Verify APK signature, generate sha256 & release-manifest.json
+        env:
+          RELEASE_TAG: ${{ steps.meta.outputs.tag }}
+          INPUT_VERSION_CODE: ${{ inputs.version_code }}
+          INPUT_NOTES: ${{ inputs.notes }}
+          EXPECTED_CERT_OVERRIDE: ${{ vars.EXPECTED_RELEASE_CERT_SHA256 }}
+        run: |
+          set -euo pipefail
+
+          RAW_APK="app/build/outputs/apk/release/app-release.apk"
+          META_JSON="app/build/outputs/apk/release/output-metadata.json"
+          test -f "$RAW_APK" || { echo "ERROR: Built APK not found at $RAW_APK" >&2; exit 1; }
+          test -f "$META_JSON" || { echo "ERROR: Build metadata not found at $META_JSON" >&2; exit 1; }
+
+          APKSIGNER=$(find "${ANDROID_HOME:-$ANDROID_SDK_ROOT}/build-tools" -maxdepth 2 -name apksigner | sort -V | tail -n 1)
+          test -n "$APKSIGNER" || { echo "ERROR: apksigner not found under Android SDK build-tools." >&2; exit 1; }
+
+          VERIFY_OUT=$("$APKSIGNER" verify --print-certs "$RAW_APK")
+          APK_CERT_HEX=$(
+            printf '%s\n' "$VERIFY_OUT" \
+              | grep -m1 -E 'certificate SHA-256 digest:' \
+              | sed -E 's/.*digest:[[:space:]]*//' \
+              | tr -d ':[:space:]' \
+              | tr '[:upper:]' '[:lower:]'
+          )
+          DEFAULT_CERT_HEX="9942a64aebb5b2c70b47fc0a1c10bdb84f228e7237123fe3267f19411a3d3464"
+          EXPECTED_HEX=$(printf '%s' "${EXPECTED_CERT_OVERRIDE:-$DEFAULT_CERT_HEX}" | tr -d ':[:space:]' | tr '[:upper:]' '[:lower:]')
+
+          if [[ "$APK_CERT_HEX" != "$EXPECTED_HEX" ]]; then
+            echo "ERROR: Built APK signing certificate mismatch!" >&2
+            echo "  Expected SHA-256: $EXPECTED_HEX" >&2
+            echo "  APK SHA-256:      $APK_CERT_HEX" >&2
+            exit 1
+          fi
+          echo "Verified APK signing cert SHA-256: $APK_CERT_HEX"
+
+          mkdir -p dist
+          APK_FILENAME="kadaiorder-${RELEASE_TAG}.apk"
+          STAGED_APK="dist/${APK_FILENAME}"
+          cp "$RAW_APK" "$STAGED_APK"
+          APK_SHA256=$(cd dist && sha256sum "$APK_FILENAME" | tee "${APK_FILENAME}.sha256" | awk '{print $1}')
+          (cd dist && sha256sum -c "${APK_FILENAME}.sha256")
+
+          python3 - "$RELEASE_TAG" "$STAGED_APK" "$META_JSON" "$APK_SHA256" "$APK_CERT_HEX" "dist/release-manifest.json" "dist/release-body.md" <<'PY'
+          import json, os, pathlib, subprocess, sys
+
+          tag, apk_path, meta_path, apk_sha, cert_sha, manifest_out, body_out = sys.argv[1:8]
+          with open(apk_path, "rb") as f:
+              if f.read(4) != b"PK\x03\x04":
+                  raise SystemExit("ERROR: APK missing PK zip header.")
+
+          meta = json.loads(pathlib.Path(meta_path).read_text(encoding="utf-8"))
+          elem = (meta.get("elements") or [{}])[0]
+          version_code = int(elem.get("versionCode") or 0)
+          version_name = str(elem.get("versionName") or "").strip()
+          tag_version = tag.lstrip("vV")
+          if version_code <= 0 or not version_name:
+              raise SystemExit(f"ERROR: Invalid version metadata in output-metadata.json: {elem}")
+          if version_name != tag_version:
+              raise SystemExit(
+                  f"ERROR: Tag/Gradle mismatch: tag='{tag}' expects versionName='{tag_version}', "
+                  f"but Gradle built '{version_name}'."
+              )
+
+          expected_vc = os.environ.get("INPUT_VERSION_CODE", "").strip()
+          if expected_vc and int(expected_vc) != version_code:
+              raise SystemExit(
+                  f"ERROR: Input version_code={expected_vc} does not match Gradle versionCode={version_code}."
+              )
+
+          notes = os.environ.get("INPUT_NOTES", "").strip()
+          if not notes:
+              tag_msg = subprocess.run(
+                  ["git", "tag", "-l", "--format=%(contents)", tag],
+                  capture_output=True, text=True, check=False
+              ).stdout.strip()
+              if tag_msg:
+                  notes = tag_msg
+              else:
+                  prev = subprocess.run(
+                      ["git", "describe", "--tags", "--abbrev=0", f"{tag}^"],
+                      capture_output=True, text=True, check=False
+                  ).stdout.strip()
+                  rev_range = f"{prev}..{tag}" if prev else tag
+                  commits = subprocess.run(
+                      ["git", "log", "--no-merges", "--pretty=format:• %s", "-n", "12", rev_range],
+                      capture_output=True, text=True, check=False
+                  ).stdout.strip()
+                  notes = commits or f"• KadaiOrder {tag} automated release"
+
+          notes = notes[:1400]
+          manifest = {
+              "latestVersionCode": version_code,
+              "latestVersionName": version_name,
+              "releaseNotes": notes,
+              "sha256": apk_sha,
+          }
+          pathlib.Path(manifest_out).write_text(json.dumps(manifest, indent=2) + "\n", encoding="utf-8")
+
+          apk_size = pathlib.Path(apk_path).stat().st_size
+          body = (
+              f"## KadaiOrder {tag} (versionCode {version_code})\n\n"
+              f"{notes}\n\n"
+              f"- **APK:** `{pathlib.Path(apk_path).name}` (`{apk_size}` bytes)\n"
+              f"- **APK SHA-256:** `{apk_sha}`\n"
+              f"- **Signing Cert SHA-256:** `{cert_sha}`\n\n"
+              f"latestVersionCode: {version_code}\n"
+              f"sha256: {apk_sha}\n"
+          )
+          pathlib.Path(body_out).write_text(body, encoding="utf-8")
+          print(f"Generated manifest & body: versionCode={version_code}, versionName={version_name}, sha256={apk_sha}")
+          PY
+
+      - name: Publish GitHub Release to jebasagnel/kadaiorder-releases
+        id: publish
+        uses: softprops/action-gh-release@v3
+        env:
+          GITHUB_TOKEN: ${{ secrets.RELEASES_REPO_TOKEN }}
+        with:
+          repository: jebasagnel/kadaiorder-releases
+          token: ${{ secrets.RELEASES_REPO_TOKEN }}
+          tag_name: ${{ steps.meta.outputs.tag }}
+          name: KadaiOrder ${{ steps.meta.outputs.tag }}
+          body_path: dist/release-body.md
+          fail_on_unmatched_files: true
+          files: |
+            dist/kadaiorder-${{ steps.meta.outputs.tag }}.apk
+            dist/kadaiorder-${{ steps.meta.outputs.tag }}.apk.sha256
+            dist/release-manifest.json
+
+      - name: Verify published release & attached assets in jebasagnel/kadaiorder-releases
+        env:
+          RELEASE_TAG: ${{ steps.meta.outputs.tag }}
+          EXPECTED_APK_NAME: kadaiorder-${{ steps.meta.outputs.tag }}.apk
+          EXPECTED_SHA_NAME: kadaiorder-${{ steps.meta.outputs.tag }}.apk.sha256
+          RELEASE_URL: ${{ steps.publish.outputs.url }}
+          RELEASES_REPO_TOKEN: ${{ secrets.RELEASES_REPO_TOKEN }}
+        run: |
+          set -euo pipefail
+          set +x
+          echo "Published release URL: $RELEASE_URL"
+          API_URL="https://api.github.com/repos/jebasagnel/kadaiorder-releases/releases/tags/${RELEASE_TAG}"
+          if ! RESP=$(curl -fsSL \
+            -H "Accept: application/vnd.github+json" \
+            -H "X-GitHub-Api-Version: 2022-11-28" \
+            "$API_URL" 2>/dev/null); then
+            RESP=$(curl -fsSL \
+              -H "Authorization: Bearer ${RELEASES_REPO_TOKEN}" \
+              -H "Accept: application/vnd.github+json" \
+              -H "X-GitHub-Api-Version: 2022-11-28" \
+              "$API_URL")
+          fi
+          printf '%s' "$RESP" | python3 - "$EXPECTED_APK_NAME" "$EXPECTED_SHA_NAME" <<'PY'
+          import json, sys
+          expected_apk, expected_sha = sys.argv[1], sys.argv[2]
+          data = json.load(sys.stdin)
+          assets = {a.get("name"): a.get("size") for a in data.get("assets", [])}
+          required = [expected_apk, expected_sha, "release-manifest.json"]
+          missing = [name for name in required if name not in assets]
+          if missing:
+              raise SystemExit(f"ERROR: Missing attached release assets on jebasagnel/kadaiorder-releases: {missing}")
+          print(f"Verified release URL: {data.get('html_url')}")
+          for name in required:
+              print(f"Verified attached asset: {name} ({assets[name]} bytes)")
+          PY
+
+      - name: Cleanup temporary keystore
+        if: always()
+        run: rm -f "${RUNNER_TEMP}/release-signing.jks"

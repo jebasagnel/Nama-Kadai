@@ -1,0 +1,6 @@
+{
+  "latestVersionCode": 15,
+  "latestVersionName": "1.4.2",
+  "releaseNotes": "\u2022 Mid-meal & post-SERVED add-ons reopen Kitchen tickets with +N new item badges\n\u2022 Kitchen order notifications (skipping startup backlog & self-echoes) with a gentle bundled chime\n\u2022 Cloud-synced alert sound controlled from Counter/Owner Settings & per-device haptics (off by default)\n\u2022 Minimal Light/Dark theme icon toggle in the Kitchen top bar with cleaner layout for compact phones\n\u2022 Hard-QA fixes: prevents out-of-stock re-add race, emits Kitchen tickets after seat-conflict moves, clears stale SERVED badges, and aggregates duplicate lines",
+  "sha256": "4381989b008f15abc7f96f03cea3e0e3e66ab1b7b84a0548e78b3b43c278f472"
+}

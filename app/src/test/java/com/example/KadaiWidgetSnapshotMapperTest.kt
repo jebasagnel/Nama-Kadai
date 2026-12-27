@@ -1,6 +1,7 @@
 package com.example
 
 import com.example.data.local.KadaiLocalDatabase
+import com.example.data.local.KitchenTicketEntity
 import com.example.data.local.OrderRecordEntity
 import com.example.data.model.AppLanguage
 import com.example.data.model.OrderLine
@@ -8,6 +9,8 @@ import com.example.data.model.OrderStatus
 import com.example.data.model.OrderType
 import com.example.data.model.PaymentMethod
 import com.example.data.model.RestaurantOrder
+import com.example.kds.DeviceRole
+import com.example.kds.TicketStatus
 import com.example.util.BusinessDayUtils
 import com.example.widget.KadaiWidgetDataReader
 import com.example.widget.KadaiWidgetRoutes
@@ -281,7 +284,143 @@ class KadaiWidgetSnapshotMapperTest {
             assertTrue("${lang.name} maskedSplitSummary missing mask", s.maskedSplitSummary.contains("•••"))
             assertTrue(s.privacyToggleDesc(true).isNotBlank())
             assertTrue(s.privacyToggleDesc(false).isNotBlank())
+            assertTrue(s.kitchenQueueTitle.isNotBlank())
+            assertTrue(s.kitchenModeLockedTitle.isNotBlank())
+            assertTrue(s.openKitchenLabel.isNotBlank())
+            assertTrue(s.kitchenNewPrepCompact(2, 1).isNotBlank())
         }
+    }
+
+    @Test
+    fun `kitchen mode lock fail-closed zeroes all financial metrics and surfaces active shift kitchen queue`() {
+        val bizDate = BusinessDayUtils.computeBusinessDate(fixedNowMillis, 0)
+        val orderEntities = listOf(
+            entityOrder(
+                id = "ord_paid",
+                status = OrderStatus.COMPLETED,
+                paymentMethod = PaymentMethod.CASH,
+                totalPaise = 45_000L,
+                cashAmount = 450.0,
+                businessDate = bizDate
+            ),
+            entityOrder(
+                id = "ord_open",
+                status = OrderStatus.ORDERED,
+                type = OrderType.DINE_IN,
+                tableName = "Table 3",
+                totalPaise = 22_000L,
+                businessDate = bizDate,
+                syncPending = true
+            )
+        )
+        val kitchenTickets = listOf(
+            KitchenTicketEntity(
+                ticketId = "kt_2",
+                shopId = "uid_1",
+                orderId = "ord_2",
+                orderNumberLabel = "#102",
+                tableName = "Table 4",
+                businessDate = bizDate,
+                status = TicketStatus.PREPARING.name,
+                receiptSeq = 2L,
+                createdAtMillis = fixedNowMillis - (3 * 60_000L)
+            ),
+            KitchenTicketEntity(
+                ticketId = "kt_1",
+                shopId = "uid_1",
+                orderId = "ord_1",
+                orderNumberLabel = "#101",
+                tableName = "Table 1",
+                businessDate = bizDate,
+                status = TicketStatus.NEW.name,
+                receiptSeq = 1L,
+                createdAtMillis = fixedNowMillis - (7 * 60_000L)
+            ),
+            KitchenTicketEntity(
+                ticketId = "kt_3",
+                shopId = "uid_1",
+                orderId = "ord_3",
+                orderNumberLabel = "#103",
+                tableName = "Takeaway",
+                businessDate = bizDate,
+                status = TicketStatus.READY.name,
+                receiptSeq = 3L,
+                createdAtMillis = fixedNowMillis - (1 * 60_000L)
+            ),
+            KitchenTicketEntity(
+                ticketId = "kt_served",
+                shopId = "uid_1",
+                orderId = "ord_old",
+                orderNumberLabel = "#99",
+                tableName = "Table 2",
+                businessDate = bizDate,
+                status = TicketStatus.SERVED.name,
+                receiptSeq = 0L,
+                createdAtMillis = fixedNowMillis - (20 * 60_000L)
+            ),
+            KitchenTicketEntity(
+                ticketId = "kt_wrong_shop",
+                shopId = "uid_other",
+                orderId = "ord_other",
+                orderNumberLabel = "#500",
+                tableName = "Table 9",
+                businessDate = bizDate,
+                status = TicketStatus.NEW.name,
+                receiptSeq = 1L,
+                createdAtMillis = fixedNowMillis - (30 * 60_000L)
+            )
+        )
+
+        val lockedSnapshot = KadaiWidgetSnapshotMapper.buildSnapshot(
+            uid = "uid_1",
+            shopName = "Amma Mess",
+            language = AppLanguage.ENGLISH,
+            tableManagementEnabled = true,
+            businessDayEndMinutes = 0,
+            nowMillis = fixedNowMillis,
+            entities = orderEntities,
+            kdsEnabled = true,
+            deviceRole = DeviceRole.KITCHEN,
+            kitchenTickets = kitchenTickets
+        )
+
+        assertTrue(lockedSnapshot.isSignedIn)
+        assertTrue(lockedSnapshot.kdsEnabled)
+        assertTrue(lockedSnapshot.isKitchenLocked)
+        assertEquals(0L, lockedSnapshot.totalSalesPaise)
+        assertEquals(0L, lockedSnapshot.cashSalesPaise)
+        assertEquals(0L, lockedSnapshot.upiSalesPaise)
+        assertEquals(0, lockedSnapshot.completedOrdersCount)
+        assertEquals(0, lockedSnapshot.openBillsCount)
+        assertEquals(0, lockedSnapshot.pendingSyncCount)
+        assertTrue(lockedSnapshot.activeBills.isEmpty())
+        assertEquals(1, lockedSnapshot.kitchenNewCount)
+        assertEquals(1, lockedSnapshot.kitchenPreparingCount)
+        assertEquals(1, lockedSnapshot.kitchenReadyCount)
+        assertEquals("Table 1 · #101", lockedSnapshot.oldestPendingLabel)
+        assertEquals(7, lockedSnapshot.oldestPendingWaitMinutes)
+
+        // Retail / Quick-Pay Counter device keeps kitchen stats isolated at 0 even if kdsEnabled flag is true
+        val retailCounterSnapshot = KadaiWidgetSnapshotMapper.buildSnapshot(
+            uid = "uid_1",
+            shopName = "Amma Mess",
+            language = AppLanguage.ENGLISH,
+            tableManagementEnabled = false,
+            businessDayEndMinutes = 0,
+            nowMillis = fixedNowMillis,
+            entities = orderEntities,
+            kdsEnabled = true,
+            deviceRole = DeviceRole.COUNTER,
+            kitchenTickets = kitchenTickets
+        )
+
+        assertFalse(retailCounterSnapshot.isKitchenLocked)
+        assertEquals(45_000L, retailCounterSnapshot.totalSalesPaise)
+        assertEquals(1, retailCounterSnapshot.openBillsCount)
+        assertEquals(0, retailCounterSnapshot.kitchenNewCount)
+        assertEquals(0, retailCounterSnapshot.kitchenPreparingCount)
+        assertEquals(0, retailCounterSnapshot.kitchenReadyCount)
+        assertEquals("", retailCounterSnapshot.oldestPendingLabel)
     }
 
     @Test
@@ -291,25 +430,28 @@ class KadaiWidgetSnapshotMapperTest {
         assertEquals("tables", KadaiWidgetRoutes.ROUTE_TABLES)
         assertEquals("sales", KadaiWidgetRoutes.ROUTE_SALES)
         assertEquals("orders", KadaiWidgetRoutes.ROUTE_ORDERS)
+        assertEquals("kitchen", KadaiWidgetRoutes.ROUTE_KITCHEN)
         assertEquals("sales_pulse_privacy_masked", SalesPulseWidget.PRIVACY_MASKED_KEY.name)
 
         // All Glance routes map to distinct intent action strings so PendingIntents never collide
         val actions = WidgetIntents.supportedRoutes.map { WidgetIntents.actionForRoute(it) }
-        assertEquals(4, actions.toSet().size)
+        assertEquals(5, actions.toSet().size)
         assertTrue(actions.all { it.startsWith("com.example.widget.ACTION_OPEN_") })
 
-        // Verify AndroidManifest registers all 3 receivers and xml metadata attaches previewLayout
+        // Verify AndroidManifest registers all 4 receivers and xml metadata attaches previewLayout
         val manifest = listOf(File("src/main/AndroidManifest.xml"), File("app/src/main/AndroidManifest.xml"))
             .first { it.exists() }
             .readText()
         assertTrue(manifest.contains(".widget.QuickBillWidgetReceiver"))
         assertTrue(manifest.contains(".widget.SalesPulseWidgetReceiver"))
         assertTrue(manifest.contains(".widget.ActiveFloorWidgetReceiver"))
+        assertTrue(manifest.contains(".widget.KitchenQueueWidgetReceiver"))
 
         listOf(
             "quick_bill_widget_info.xml" to "preview_quick_bill_widget",
             "sales_pulse_widget_info.xml" to "preview_sales_pulse_widget",
-            "active_floor_widget_info.xml" to "preview_active_floor_widget"
+            "active_floor_widget_info.xml" to "preview_active_floor_widget",
+            "kitchen_queue_widget_info.xml" to "preview_kitchen_queue_widget"
         ).forEach { (xmlName, previewName) ->
             val xml = listOf(File("src/main/res/xml/$xmlName"), File("app/src/main/res/xml/$xmlName"))
                 .first { it.exists() }
@@ -363,7 +505,7 @@ class KadaiWidgetSnapshotMapperTest {
         assertFalse(KadaiLocalDatabase.DESTRUCTIVE_MIGRATION_ENABLED)
         assertEquals(4, KadaiLocalDatabase.MIGRATIONS.size)
         assertEquals("com.aistudio.kadaiorder.rkmpxq", BuildConfig.APPLICATION_ID)
-        assertEquals(15, BuildConfig.VERSION_CODE)
-        assertEquals("1.4.2", BuildConfig.VERSION_NAME)
+        assertEquals(16, BuildConfig.VERSION_CODE)
+        assertEquals("1.4.3", BuildConfig.VERSION_NAME)
     }
 }

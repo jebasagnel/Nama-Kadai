@@ -44,7 +44,8 @@ object KadaiWidgetUpdater {
         val manager = runCatching { AppWidgetManager.getInstance(appContext) }.getOrNull() ?: return false
         return hasPinnedInstances(manager, appContext, QuickBillWidgetReceiver::class.java) ||
             hasPinnedInstances(manager, appContext, SalesPulseWidgetReceiver::class.java) ||
-            hasPinnedInstances(manager, appContext, ActiveFloorWidgetReceiver::class.java)
+            hasPinnedInstances(manager, appContext, ActiveFloorWidgetReceiver::class.java) ||
+            hasPinnedInstances(manager, appContext, KitchenQueueWidgetReceiver::class.java)
     }
 
     private fun hasPinnedInstances(
@@ -105,6 +106,14 @@ object KadaiWidgetUpdater {
             if (hasPinnedInstances(manager, appContext, ActiveFloorWidgetReceiver::class.java)) {
                 try {
                     ActiveFloorWidget().updateAll(appContext)
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (_: Exception) {
+                }
+            }
+            if (hasPinnedInstances(manager, appContext, KitchenQueueWidgetReceiver::class.java)) {
+                try {
+                    KitchenQueueWidget().updateAll(appContext)
                 } catch (e: CancellationException) {
                     throw e
                 } catch (_: Exception) {

@@ -276,6 +276,12 @@ interface KitchenTicketDao {
     fun observeTicketsForShop(shopId: String): Flow<List<KitchenTicketEntity>>
 
     @Query(
+        "SELECT * FROM kitchen_tickets WHERE shopId = :shopId " +
+            "ORDER BY receiptSeq ASC, serverTimestampMillis ASC, ticketId ASC"
+    )
+    suspend fun getTicketsForShop(shopId: String): List<KitchenTicketEntity>
+
+    @Query(
         "SELECT * FROM kitchen_tickets WHERE shopId = :shopId AND syncPending = 1 " +
             "ORDER BY updatedAtMillis ASC"
     )

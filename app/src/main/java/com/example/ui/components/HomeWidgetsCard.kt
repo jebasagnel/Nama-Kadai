@@ -34,14 +34,65 @@ import com.example.ui.theme.KadaiTheme
 import com.example.widget.KadaiPinWidgetKind
 import com.example.widget.KadaiWidgetPinHelper
 
+private data class WidgetPinOption(
+    val kind: KadaiPinWidgetKind,
+    val title: String,
+    val subtitle: String,
+    val testTag: String
+)
+
 @Composable
 fun HomeWidgetsSettingsCard(
     strings: UiStrings,
     onShowMessage: (String) -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    isKitchenLocked: Boolean = false,
+    tableManagementEnabled: Boolean = true,
+    kdsEnabled: Boolean = false
 ) {
     val context = LocalContext.current
     val isPinSupported = remember(context) { KadaiWidgetPinHelper.isPinSupported(context) }
+    val showKitchenQueueWidget = isKitchenLocked || (tableManagementEnabled && kdsEnabled)
+    val options = remember(strings, isKitchenLocked, showKitchenQueueWidget) {
+        buildList {
+            if (!isKitchenLocked) {
+                add(
+                    WidgetPinOption(
+                        kind = KadaiPinWidgetKind.QUICK_BILL,
+                        title = strings.homeWidgetQuickBillTitle,
+                        subtitle = strings.homeWidgetQuickBillSub,
+                        testTag = "pin_widget_quick_bill"
+                    )
+                )
+                add(
+                    WidgetPinOption(
+                        kind = KadaiPinWidgetKind.SALES_PULSE,
+                        title = strings.homeWidgetSalesPulseTitle,
+                        subtitle = strings.homeWidgetSalesPulseSub,
+                        testTag = "pin_widget_sales_pulse"
+                    )
+                )
+                add(
+                    WidgetPinOption(
+                        kind = KadaiPinWidgetKind.ACTIVE_FLOOR,
+                        title = strings.homeWidgetActiveFloorTitle,
+                        subtitle = strings.homeWidgetActiveFloorSub,
+                        testTag = "pin_widget_active_floor"
+                    )
+                )
+            }
+            if (showKitchenQueueWidget) {
+                add(
+                    WidgetPinOption(
+                        kind = KadaiPinWidgetKind.KITCHEN_QUEUE,
+                        title = strings.homeWidgetKitchenQueueTitle,
+                        subtitle = strings.homeWidgetKitchenQueueSub,
+                        testTag = "pin_widget_kitchen_queue"
+                    )
+                )
+            }
+        }
+    }
 
     Surface(
         shape = MaterialTheme.shapes.large,
@@ -88,65 +139,45 @@ fun HomeWidgetsSettingsCard(
                 }
             }
 
-            HorizontalDivider(color = KadaiTheme.colors.steel)
-
-            WidgetPinRow(
-                title = strings.homeWidgetQuickBillTitle,
-                subtitle = strings.homeWidgetQuickBillSub,
-                pinLabel = strings.homeWidgetPinButton,
-                showPinAction = isPinSupported,
-                testTag = "pin_widget_quick_bill",
-                onPin = {
-                    val requested = KadaiWidgetPinHelper.requestPin(context, KadaiPinWidgetKind.QUICK_BILL)
-                    onShowMessage(
-                        if (requested) {
-                            strings.homeWidgetPinRequestedMsg.format(strings.homeWidgetQuickBillTitle)
-                        } else {
-                            strings.homeWidgetPinUnsupportedMsg
-                        }
+            if (isKitchenLocked) {
+                Surface(
+                    shape = RoundedCornerShape(10.dp),
+                    color = KadaiTheme.colors.turmericSoft,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("settings_home_widgets_kitchen_locked_note")
+                ) {
+                    Text(
+                        text = strings.homeWidgetsKitchenLockedNote,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = KadaiTheme.colors.filterCoffee,
+                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp)
                     )
                 }
-            )
+            }
 
-            HorizontalDivider(color = KadaiTheme.colors.steel)
-
-            WidgetPinRow(
-                title = strings.homeWidgetSalesPulseTitle,
-                subtitle = strings.homeWidgetSalesPulseSub,
-                pinLabel = strings.homeWidgetPinButton,
-                showPinAction = isPinSupported,
-                testTag = "pin_widget_sales_pulse",
-                onPin = {
-                    val requested = KadaiWidgetPinHelper.requestPin(context, KadaiPinWidgetKind.SALES_PULSE)
-                    onShowMessage(
-                        if (requested) {
-                            strings.homeWidgetPinRequestedMsg.format(strings.homeWidgetSalesPulseTitle)
-                        } else {
-                            strings.homeWidgetPinUnsupportedMsg
-                        }
-                    )
+            options.forEachIndexed { index, option ->
+                if (index > 0 || !isKitchenLocked) {
+                    HorizontalDivider(color = KadaiTheme.colors.steel)
                 }
-            )
-
-            HorizontalDivider(color = KadaiTheme.colors.steel)
-
-            WidgetPinRow(
-                title = strings.homeWidgetActiveFloorTitle,
-                subtitle = strings.homeWidgetActiveFloorSub,
-                pinLabel = strings.homeWidgetPinButton,
-                showPinAction = isPinSupported,
-                testTag = "pin_widget_active_floor",
-                onPin = {
-                    val requested = KadaiWidgetPinHelper.requestPin(context, KadaiPinWidgetKind.ACTIVE_FLOOR)
-                    onShowMessage(
-                        if (requested) {
-                            strings.homeWidgetPinRequestedMsg.format(strings.homeWidgetActiveFloorTitle)
-                        } else {
-                            strings.homeWidgetPinUnsupportedMsg
-                        }
-                    )
-                }
-            )
+                WidgetPinRow(
+                    title = option.title,
+                    subtitle = option.subtitle,
+                    pinLabel = strings.homeWidgetPinButton,
+                    showPinAction = isPinSupported,
+                    testTag = option.testTag,
+                    onPin = {
+                        val requested = KadaiWidgetPinHelper.requestPin(context, option.kind)
+                        onShowMessage(
+                            if (requested) {
+                                strings.homeWidgetPinRequestedMsg.format(option.title)
+                            } else {
+                                strings.homeWidgetPinUnsupportedMsg
+                            }
+                        )
+                    }
+                )
+            }
 
             if (!isPinSupported) {
                 Text(

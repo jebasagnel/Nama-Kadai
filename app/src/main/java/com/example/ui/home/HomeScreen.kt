@@ -27,12 +27,9 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
@@ -461,9 +458,6 @@ fun HomeScreen(
                 item(key = "home_section_header", contentType = "section_header") {
                     SectionHeaderWithAction(
                         title = strings.activeOrdersTitle,
-                        actionLabel = strings.viewAll,
-                        onActionClick = { onOpenOrdersTab(false) },
-                        actionTestTag = "home_view_all_orders",
                         badgeText = if (!tableManagementEnabled) {
                             if (quickPayNowEnabled) strings.quickModePayNowPill else strings.quickModePayLaterPill
                         } else {
@@ -504,30 +498,6 @@ fun HomeScreen(
                                     color = KadaiTheme.colors.filterCoffeeMuted,
                                     textAlign = TextAlign.Center
                                 )
-                                FilledTonalButton(
-                                    onClick = onOpenNewOrder,
-                                    shape = CircleShape,
-                                    colors = ButtonDefaults.filledTonalButtonColors(
-                                        containerColor = KadaiTheme.colors.bananaLeafSoft,
-                                        contentColor = KadaiTheme.colors.bananaLeaf
-                                    ),
-                                    contentPadding = PaddingValues(horizontal = 20.dp, vertical = 10.dp),
-                                    modifier = Modifier
-                                        .heightIn(min = 48.dp)
-                                        .testTag("home_empty_new_order_button")
-                                ) {
-                                    Icon(
-                                        imageVector = Icons.Rounded.Add,
-                                        contentDescription = null,
-                                        modifier = Modifier.size(18.dp)
-                                    )
-                                    Spacer(Modifier.width(8.dp))
-                                    Text(
-                                        text = strings.newOrder,
-                                        style = MaterialTheme.typography.labelLarge,
-                                        fontWeight = FontWeight.Bold
-                                    )
-                                }
                             }
                         }
                     }

@@ -26,7 +26,9 @@ To ensure Android installs updates **on top of the existing app** without losing
    - *Note on AI Studio build timeouts:* Long release builds can temporarily clear `.env` if the exec stream times out. Run `scripts/publish_release.py` in a separate short step once the APK is staged so `.env` is always present.
 
 ## 3. Publishing a New Release on the Isolated Repo
-### Automated (Recommended): `scripts/publish_release.py`
+> **Primary Pipeline (`GITHUB_TOKEN`, Zero PATs):** See [`../release-runbook-github-actions.md`](../release-runbook-github-actions.md) for `.github/workflows/release.yml` (`v1.4.2` staged release) and `.github/workflows/release-build-sign.yml` (`v1.4.3+` automatic tag-push `v*` Gradle build, keystore signing, cert check, and release). The local PAT script below is kept strictly as a deprecated emergency fallback.
+
+### Fallback (Deprecated): `scripts/publish_release.py`
 Stage the signed APK and `build/release-staging/release-manifest.json`, and run:
 ```bash
 python3 scripts/publish_release.py \

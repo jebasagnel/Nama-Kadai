@@ -910,6 +910,9 @@ class MainViewModel(
             cloudDevice = cloudDevice,
             hasConfiguredPin = hasConfiguredProfilePin()
         )
+        val prevLocked = _isDeviceKitchenLocked.value
+        val prevKdsEnabled = _kdsConfig.value.kdsEnabled
+        val prevRole = _kdsConfig.value.deviceRole
         if (resolution.forceOpenKitchenQueue) {
             kdsPrefs?.clearCounterTrust(currentUserId)
             val effectiveChime = resolveCloudChimeValue(cloudPolicy, current.kitchenChimeEnabled)
@@ -938,6 +941,12 @@ class MainViewModel(
         _isDeviceKitchenLocked.value = resolution.isRestrictedKitchenLock
         _allowBiometricOnThisDevice.value = resolution.allowBiometricUnlock
         _allowForgotPinOnThisDevice.value = resolution.allowForgotPinReset
+        if (prevLocked != _isDeviceKitchenLocked.value ||
+            prevKdsEnabled != _kdsConfig.value.kdsEnabled ||
+            prevRole != _kdsConfig.value.deviceRole
+        ) {
+            onRefreshWidgets?.invoke()
+        }
     }
 
     private fun resolveCloudChimeValue(cloudPolicy: ShopKdsPolicy?, fallback: Boolean): Boolean {
@@ -1027,6 +1036,7 @@ class MainViewModel(
         _allowForgotPinOnThisDevice.value = !_isDeviceKitchenLocked.value
         persistCloudKdsSecurityStateAsync(next, markCounterTrusted = nextRole == DeviceRole.COUNTER)
         syncKdsRemoteListenerState(enabled)
+        onRefreshWidgets?.invoke()
     }
 
     fun setDeviceRole(role: DeviceRole) {
@@ -1056,6 +1066,7 @@ class MainViewModel(
         _allowBiometricOnThisDevice.value = !_isDeviceKitchenLocked.value
         _allowForgotPinOnThisDevice.value = !_isDeviceKitchenLocked.value
         persistCloudKdsSecurityStateAsync(next, markCounterTrusted = role == DeviceRole.COUNTER)
+        onRefreshWidgets?.invoke()
     }
 
     fun authorizeCounterRoleAfterPinVerified() {
@@ -1071,6 +1082,7 @@ class MainViewModel(
         _allowBiometricOnThisDevice.value = true
         _allowForgotPinOnThisDevice.value = true
         persistCloudKdsSecurityStateAsync(next, markCounterTrusted = true)
+        onRefreshWidgets?.invoke()
     }
 
     fun setOwnerPinGuardEnabled(enabled: Boolean) {
@@ -1219,6 +1231,7 @@ class MainViewModel(
             }
         }
         kdsAlertObserverJob = viewModelScope.launch {
+            var lastTicketWidgetSig: String? = null
             kitchenTickets.collect { tickets ->
                 val cfg = _kdsConfig.value
                 val allowAlerts = cfg.kdsEnabled &&
@@ -1232,6 +1245,13 @@ class MainViewModel(
                 )
                 if (alerts.isNotEmpty() && allowAlerts) {
                     dispatchKitchenAlerts(alerts, cfg)
+                }
+                val ticketWidgetSig = tickets.joinToString("|") {
+                    "${it.ticketId}:${it.status.name}:${it.receiptSeq}:${it.businessDate}"
+                }
+                if (lastTicketWidgetSig != ticketWidgetSig) {
+                    lastTicketWidgetSig = ticketWidgetSig
+                    onRefreshWidgets?.invoke()
                 }
             }
         }
@@ -1304,7 +1324,7 @@ class MainViewModel(
     }
 
     fun checkSettlementGuardForOrder(orderId: String): SettlementGuardResult {
-        if (!_kdsConfig.value.kdsEnabled) return SettlementGuardResult.Allowed
+        if (!_kdsConfig.value.kdsEnabled || !_tableManagementEnabled.value) return SettlementGuardResult.Allowed
         val ticket = kitchenTickets.value.firstOrNull { it.orderId == orderId }
         return KdsStateMachine.checkSettlementGuard(ticket)
     }
@@ -2237,7 +2257,7 @@ class MainViewModel(
                     totalPaise = lines.take(100).sumOf { it.lineTotalPaise }
                 )
                 val result = repository.createOrder(order, isOnline = isOnline.value)
-                if (result.isSuccess && _kdsConfig.value.kdsEnabled) {
+                if (result.isSuccess && _kdsConfig.value.kdsEnabled && _tableManagementEnabled.value) {
                     kdsReconciliationMutex.withLock {
                         kdsCoordinator?.emitTicketForOrder(
                             order = order,
@@ -2284,7 +2304,7 @@ class MainViewModel(
                     linkedSeats = emptyList()
                 )
                 val result = repository.createOrder(updatedOrder, isOnline = isOnline.value)
-                if (result.isSuccess && _kdsConfig.value.kdsEnabled) {
+                if (result.isSuccess && _kdsConfig.value.kdsEnabled && _tableManagementEnabled.value) {
                     kdsReconciliationMutex.withLock {
                         kdsCoordinator?.emitTicketForOrder(
                             order = updatedOrder,
@@ -2359,7 +2379,7 @@ class MainViewModel(
             try {
                 val res = kdsReconciliationMutex.withLock {
                     val updateRes = repository.updateOrderLines(orderId, lines, isOnline = isOnline.value)
-                    if (updateRes.isSuccess && _kdsConfig.value.kdsEnabled) {
+                    if (updateRes.isSuccess && _kdsConfig.value.kdsEnabled && _tableManagementEnabled.value) {
                         val coordinator = kdsCoordinator
                         if (coordinator != null) {
                             val updatedTicket = coordinator.emitOrderLineDelta(
@@ -2381,6 +2401,9 @@ class MainViewModel(
                         }
                     }
                     updateRes
+                }
+                if (res.isSuccess) {
+                    onRefreshWidgets?.invoke()
                 }
                 onResult(res)
             } finally {
@@ -2412,7 +2435,7 @@ class MainViewModel(
             onResult(Result.failure(IllegalStateException("Order is already finalized")))
             return
         }
-        val linkedTicket = if (_kdsConfig.value.kdsEnabled) {
+        val linkedTicket = if (_kdsConfig.value.kdsEnabled && _tableManagementEnabled.value) {
             kitchenTickets.value.firstOrNull { it.orderId == order.id }
         } else {
             null
@@ -2708,8 +2731,11 @@ class MainViewModel(
         viewModelScope.launch {
             try {
                 val res = repository.cancelOrder(order, isOnline = isOnline.value)
-                if (res.isSuccess && _kdsConfig.value.kdsEnabled) {
+                if (res.isSuccess && _kdsConfig.value.kdsEnabled && _tableManagementEnabled.value) {
                     kdsCoordinator?.cancelTicketForOrder(order.id, KitchenCancelReason.CUSTOMER_CHANGE)
+                }
+                if (res.isSuccess) {
+                    onRefreshWidgets?.invoke()
                 }
                 onResult(res)
             } finally {

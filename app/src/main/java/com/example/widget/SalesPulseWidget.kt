@@ -107,13 +107,14 @@ private fun SalesPulseContent(
     val size = LocalSize.current
     val strings = WidgetLocalizedStrings(snapshot.language)
     val isCompact = size.width < 165.dp || size.height < 145.dp
+    val clickRoute = if (snapshot.isKitchenLocked) KadaiWidgetRoutes.ROUTE_KITCHEN else KadaiWidgetRoutes.ROUTE_SALES
 
     Column(
         modifier = GlanceModifier
             .fillMaxSize()
             .background(ImageProvider(R.drawable.widget_card_surface))
             .cornerRadius(22.dp)
-            .clickable(WidgetIntents.openRouteAction(context, KadaiWidgetRoutes.ROUTE_SALES))
+            .clickable(WidgetIntents.openRouteAction(context, clickRoute))
             .padding(if (isCompact) 12.dp else 14.dp),
         verticalAlignment = Alignment.Top
     ) {
@@ -146,7 +147,7 @@ private fun SalesPulseContent(
                 maxLines = 1,
                 modifier = GlanceModifier.defaultWeight()
             )
-            if (snapshot.isSignedIn) {
+            if (snapshot.isSignedIn && !snapshot.isKitchenLocked) {
                 Box(
                     modifier = GlanceModifier
                         .size(34.dp)
@@ -188,6 +189,46 @@ private fun SalesPulseContent(
                 ),
                 maxLines = 2
             )
+        } else if (snapshot.isKitchenLocked) {
+            Text(
+                text = strings.kitchenModeLockedTitle,
+                style = TextStyle(
+                    color = KadaiWidgetPalette.textPrimary,
+                    fontSize = if (isCompact) 14.sp else 16.sp,
+                    fontWeight = FontWeight.Bold
+                ),
+                maxLines = 1
+            )
+            Spacer(modifier = GlanceModifier.height(4.dp))
+            Text(
+                text = strings.kitchenModeLockedSub,
+                style = TextStyle(
+                    color = KadaiWidgetPalette.textMuted,
+                    fontSize = 11.sp,
+                    fontWeight = FontWeight.Medium
+                ),
+                maxLines = 2
+            )
+            Spacer(modifier = GlanceModifier.height(8.dp))
+            Box(
+                modifier = GlanceModifier
+                    .background(ImageProvider(R.drawable.widget_pill_turmeric))
+                    .cornerRadius(10.dp)
+                    .padding(horizontal = 8.dp, vertical = 4.dp)
+            ) {
+                Text(
+                    text = strings.kitchenNewPrepCompact(
+                        snapshot.kitchenNewCount,
+                        snapshot.kitchenPreparingCount
+                    ),
+                    style = TextStyle(
+                        color = KadaiWidgetPalette.textPrimary,
+                        fontSize = 11.sp,
+                        fontWeight = FontWeight.Bold
+                    ),
+                    maxLines = 1
+                )
+            }
         } else {
             val totalDisplay = if (isMasked) {
                 strings.maskedSalesAmount

@@ -8,7 +8,8 @@ import android.os.Build
 enum class KadaiPinWidgetKind {
     QUICK_BILL,
     SALES_PULSE,
-    ACTIVE_FLOOR
+    ACTIVE_FLOOR,
+    KITCHEN_QUEUE
 }
 
 object KadaiWidgetPinHelper {
@@ -30,6 +31,7 @@ object KadaiWidgetPinHelper {
             KadaiPinWidgetKind.QUICK_BILL -> QuickBillWidgetReceiver::class.java
             KadaiPinWidgetKind.SALES_PULSE -> SalesPulseWidgetReceiver::class.java
             KadaiPinWidgetKind.ACTIVE_FLOOR -> ActiveFloorWidgetReceiver::class.java
+            KadaiPinWidgetKind.KITCHEN_QUEUE -> KitchenQueueWidgetReceiver::class.java
         }
         val provider = ComponentName(context, receiverClass)
         return runCatching {

@@ -5,8 +5,12 @@ import androidx.room.withTransaction
 import com.example.data.local.KadaiLocalDatabase
 import com.example.data.local.OrderRecordEntity
 import com.example.data.model.OrderStatus
+import com.example.data.preferences.SharedPrefsKdsPrefs
 import com.example.data.preferences.SharedPrefsSmartAlertPrefs
 import com.example.data.preferences.SharedPrefsTableManagementPrefs
+import com.example.kds.DeviceRole
+import com.example.kds.KdsStateMachine
+import com.example.kds.TicketStatus
 import com.example.ui.RestaurantSnapshot
 import com.example.util.BusinessDayUtils
 import kotlinx.coroutines.sync.Mutex
@@ -16,10 +20,14 @@ object KadaiWidgetDataReader {
     const val MAX_WIDGET_QUERY_LIMIT = 500
 
     /**
-     * Fast preferences-only snapshot for QuickBillWidget so 2x1 shortcut renders
-     * without opening or querying Room.
+     * Fast preferences-only snapshot for QuickBillWidget on Counter devices so 2x1 shortcut
+     * renders without opening Room. On Kitchen-locked devices, reads local Room kitchen_tickets
+     * only (zero order revenue data) to show live queue counts safely.
      */
-    fun loadQuickBillSnapshot(context: Context): KadaiWidgetSnapshot {
+    suspend fun loadQuickBillSnapshot(
+        context: Context,
+        nowMillis: Long = System.currentTimeMillis()
+    ): KadaiWidgetSnapshot {
         val appContext = context.applicationContext
         val alertPrefs = SharedPrefsSmartAlertPrefs(appContext)
         val activeUid = alertPrefs.getActiveUid().trim()
@@ -28,11 +36,39 @@ object KadaiWidgetDataReader {
         }
         val metrics = alertPrefs.getMetrics(activeUid)
         val tableMgmtEnabled = SharedPrefsTableManagementPrefs(appContext).isEnabled(activeUid)
+        val kdsConfig = SharedPrefsKdsPrefs(appContext).getConfig(activeUid)
+        val isKitchenLocked = kdsConfig.kdsEnabled && kdsConfig.deviceRole == DeviceRole.KITCHEN
+        if (!isKitchenLocked) {
+            return KadaiWidgetSnapshot(
+                isSignedIn = true,
+                shopName = metrics.shopName,
+                language = metrics.language,
+                tableManagementEnabled = tableMgmtEnabled,
+                kdsEnabled = kdsConfig.kdsEnabled,
+                isKitchenLocked = false
+            )
+        }
+        val bizDate = BusinessDayUtils.computeBusinessDate(nowMillis, metrics.businessDayEndMinutes)
+        val ticketEntities = runCatching {
+            KadaiLocalDatabase.getInstance(appContext)
+                .kitchenTicketDao()
+                .getTicketsForShop(activeUid)
+        }.getOrElse { emptyList() }
+        val activeTickets = KdsStateMachine.filterActiveShiftTickets(
+            tickets = ticketEntities.map { it.toDomain() },
+            todayBusinessDate = bizDate
+        )
         return KadaiWidgetSnapshot(
             isSignedIn = true,
             shopName = metrics.shopName,
             language = metrics.language,
-            tableManagementEnabled = tableMgmtEnabled
+            tableManagementEnabled = tableMgmtEnabled,
+            kdsEnabled = true,
+            isKitchenLocked = true,
+            businessDate = bizDate,
+            kitchenNewCount = activeTickets.count { it.status == TicketStatus.NEW },
+            kitchenPreparingCount = activeTickets.count { it.status == TicketStatus.PREPARING },
+            kitchenReadyCount = activeTickets.count { it.status == TicketStatus.READY }
         )
     }
 
@@ -53,16 +89,29 @@ object KadaiWidgetDataReader {
 
         val metrics = alertPrefs.getMetrics(activeUid)
         val tableMgmtEnabled = SharedPrefsTableManagementPrefs(appContext).isEnabled(activeUid)
+        val kdsConfig = SharedPrefsKdsPrefs(appContext).getConfig(activeUid)
+        val isKitchenLocked = kdsConfig.kdsEnabled && kdsConfig.deviceRole == DeviceRole.KITCHEN
         val bizDate = BusinessDayUtils.computeBusinessDate(nowMillis, metrics.businessDayEndMinutes)
-        val entities = runCatching {
-            KadaiLocalDatabase.getInstance(appContext)
-                .orderRecordDao()
-                .getWidgetRelevantOrders(
+
+        val db = runCatching { KadaiLocalDatabase.getInstance(appContext) }.getOrNull()
+        val entities = if (isKitchenLocked || db == null) {
+            emptyList()
+        } else {
+            runCatching {
+                db.orderRecordDao().getWidgetRelevantOrders(
                     uid = activeUid,
                     todayBizDate = bizDate,
                     limit = MAX_WIDGET_QUERY_LIMIT
                 )
-        }.getOrElse { emptyList() }
+            }.getOrElse { emptyList() }
+        }
+        val kitchenTickets = if (db != null && kdsConfig.kdsEnabled && (tableMgmtEnabled || isKitchenLocked)) {
+            runCatching {
+                db.kitchenTicketDao().getTicketsForShop(activeUid)
+            }.getOrElse { emptyList() }
+        } else {
+            emptyList()
+        }
 
         return KadaiWidgetSnapshotMapper.buildSnapshot(
             uid = activeUid,
@@ -71,7 +120,10 @@ object KadaiWidgetDataReader {
             tableManagementEnabled = tableMgmtEnabled,
             businessDayEndMinutes = metrics.businessDayEndMinutes,
             nowMillis = nowMillis,
-            entities = entities
+            entities = entities,
+            kdsEnabled = kdsConfig.kdsEnabled,
+            deviceRole = kdsConfig.deviceRole,
+            kitchenTickets = kitchenTickets
         )
     }
 }

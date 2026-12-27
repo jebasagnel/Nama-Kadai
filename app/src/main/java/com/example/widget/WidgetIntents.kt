@@ -13,7 +13,8 @@ internal object WidgetIntents {
         KadaiWidgetRoutes.ROUTE_NEW_ORDER,
         KadaiWidgetRoutes.ROUTE_TABLES,
         KadaiWidgetRoutes.ROUTE_SALES,
-        KadaiWidgetRoutes.ROUTE_ORDERS
+        KadaiWidgetRoutes.ROUTE_ORDERS,
+        KadaiWidgetRoutes.ROUTE_KITCHEN
     )
 
     fun actionForRoute(route: String): String =

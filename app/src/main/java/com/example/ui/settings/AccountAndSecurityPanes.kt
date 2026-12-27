@@ -170,9 +170,15 @@ internal fun ProfileSecurityAndAppHubPane(
                     viewModel.saveLanguage(snapshot.profile, AppLanguage.HINGLISH)
                 }
                 HorizontalDivider(color = KadaiTheme.colors.steel)
+                val tableManagementEnabled by viewModel.tableManagementEnabled.collectAsStateWithLifecycle()
+                val kdsConfig by viewModel.kdsConfig.collectAsStateWithLifecycle()
+                val isDeviceKitchenLocked by viewModel.isDeviceKitchenLocked.collectAsStateWithLifecycle()
                 HomeWidgetsSettingsCard(
                     strings = strings,
-                    onShowMessage = onShowMessage
+                    onShowMessage = onShowMessage,
+                    isKitchenLocked = isDeviceKitchenLocked,
+                    tableManagementEnabled = tableManagementEnabled,
+                    kdsEnabled = kdsConfig.kdsEnabled
                 )
                 AppUpdatesSettingsCard(viewModel = viewModel, strings = strings)
                 Text(
