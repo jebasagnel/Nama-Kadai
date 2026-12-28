@@ -343,29 +343,81 @@ jobs:
           set +x
           echo "Published release URL: $RELEASE_URL"
           API_URL="https://api.github.com/repos/jebasagnel/kadaiorder-releases/releases/tags/${RELEASE_TAG}"
-          if ! RESP=$(curl -fsSL \
-            -H "Accept: application/vnd.github+json" \
-            -H "X-GitHub-Api-Version: 2022-11-28" \
-            "$API_URL" 2>/dev/null); then
-            RESP=$(curl -fsSL \
-              -H "Authorization: Bearer ${RELEASES_REPO_TOKEN}" \
-              -H "Accept: application/vnd.github+json" \
-              -H "X-GitHub-Api-Version: 2022-11-28" \
-              "$API_URL")
-          fi
-          printf '%s' "$RESP" | python3 - "$EXPECTED_APK_NAME" "$EXPECTED_SHA_NAME" <<'PY'
-          import json, sys
-          expected_apk, expected_sha = sys.argv[1], sys.argv[2]
-          data = json.load(sys.stdin)
-          assets = {a.get("name"): a.get("size") for a in data.get("assets", [])}
+          TMP_BODY="${RUNNER_TEMP}/release-verify.json"
+          MAX_ATTEMPTS=6
+          SLEEP_SECS=5
+
+          for attempt in $(seq 1 "$MAX_ATTEMPTS"); do
+            : > "$TMP_BODY"
+            if [ -n "${RELEASES_REPO_TOKEN:-}" ]; then
+              HTTP_CODE=$(curl -sS -o "$TMP_BODY" -w '%{http_code}' \
+                -H "Authorization: Bearer ${RELEASES_REPO_TOKEN}" \
+                -H "Accept: application/vnd.github+json" \
+                -H "X-GitHub-Api-Version: 2022-11-28" \
+                "$API_URL" || true)
+            else
+              HTTP_CODE=$(curl -sS -o "$TMP_BODY" -w '%{http_code}' \
+                -H "Accept: application/vnd.github+json" \
+                -H "X-GitHub-Api-Version: 2022-11-28" \
+                "$API_URL" || true)
+            fi
+            HTTP_CODE="${HTTP_CODE:-000}"
+
+            if [ "$HTTP_CODE" = "200" ] && [ -s "$TMP_BODY" ]; then
+              VERIFY_STATUS=0
+              python3 - "$TMP_BODY" "$EXPECTED_APK_NAME" "$EXPECTED_SHA_NAME" <<'PY' || VERIFY_STATUS=$?
+          import json, pathlib, sys
+
+          body_path, expected_apk, expected_sha = sys.argv[1:4]
+          raw = pathlib.Path(body_path).read_text(encoding="utf-8", errors="replace").strip()
+          if not raw:
+              print("Verification attempt returned an empty response body.", file=sys.stderr)
+              raise SystemExit(1)
+
+          try:
+              data = json.loads(raw)
+          except json.JSONDecodeError as exc:
+              preview = raw[:200].replace("\n", " ")
+              print(f"Verification attempt returned non-JSON ({exc}): {preview}", file=sys.stderr)
+              raise SystemExit(1)
+
+          if not isinstance(data, dict):
+              print(f"Verification attempt returned unexpected JSON type: {type(data).__name__}", file=sys.stderr)
+              raise SystemExit(1)
+
+          assets = {
+              a.get("name"): a.get("size")
+              for a in (data.get("assets") or [])
+              if isinstance(a, dict)
+          }
           required = [expected_apk, expected_sha, "release-manifest.json"]
-          missing = [name for name in required if name not in assets]
+          missing = [name for name in required if name not in assets or not assets[name]]
           if missing:
-              raise SystemExit(f"ERROR: Missing attached release assets on jebasagnel/kadaiorder-releases: {missing}")
+              print(f"Release assets not ready yet on jebasagnel/kadaiorder-releases: {missing}", file=sys.stderr)
+              raise SystemExit(1)
+
           print(f"Verified release URL: {data.get('html_url')}")
           for name in required:
               print(f"Verified attached asset: {name} ({assets[name]} bytes)")
           PY
+              if [ "$VERIFY_STATUS" -eq 0 ]; then
+                rm -f "$TMP_BODY"
+                exit 0
+              fi
+            else
+              BODY_BYTES=$(wc -c < "$TMP_BODY" 2>/dev/null || echo 0)
+              echo "Attempt ${attempt}/${MAX_ATTEMPTS}: HTTP ${HTTP_CODE}, body_bytes=${BODY_BYTES}" >&2
+            fi
+
+            if [ "$attempt" -lt "$MAX_ATTEMPTS" ]; then
+              echo "Retrying release verification in ${SLEEP_SECS}s..." >&2
+              sleep "$SLEEP_SECS"
+            fi
+          done
+
+          rm -f "$TMP_BODY"
+          echo "ERROR: Failed to verify published release & attached assets on jebasagnel/kadaiorder-releases after ${MAX_ATTEMPTS} attempts." >&2
+          exit 1
 
       - name: Cleanup temporary keystore
         if: always()
